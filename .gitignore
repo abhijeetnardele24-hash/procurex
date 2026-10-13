@@ -1,0 +1,49 @@
+# Operating system and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# Java / Spring Boot
+target/
+build/
+.gradle/
+out/
+*.class
+
+# Node / React
+node_modules/
+dist/
+coverage/
+.npm/
+.pnpm-store/
+*.tsbuildinfo
+
+# Logs and runtime data
+*.log
+logs/
+tmp/
+data/
+
+# Test and tooling output
+.cache/
+.scannerwork/
+playwright-report/
+test-results/
+
+# Local containers and generated files
+docker-compose.override.yml
+*.pid
+
+# Original source document is preserved locally; the repository copy lives in docs/
+/SRS WT.pdf
