@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: procurex-app
+    runtime: docker
+    dockerfilePath: ./infra/deployment/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    healthCheckPath: /actuator/health/readiness
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: PORT
+        value: 8080
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SESSION_TIMEOUT_MINUTES
+        value: "30"
+      - key: STORAGE_TYPE
+        value: local
+      - key: STORAGE_LOCAL_PATH
+        value: /tmp/procurex/attachments
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_USERNAME
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+      - key: PROCUREX_BANK_ENCRYPTION_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        value: "ProcureX <onboarding@resend.dev>"
