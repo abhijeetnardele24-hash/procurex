@@ -1,6 +1,34 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { AppShell } from './components/layout/AppShell';
+
+// Auth Views
+import { LoginView } from './views/auth/LoginView';
+import { MfaChallengeView } from './views/auth/MfaChallengeView';
+import { ForgotPasswordView } from './views/auth/ForgotPasswordView';
+import { ResetPasswordView } from './views/auth/ResetPasswordView';
+import { AcceptInvitationView } from './views/auth/AcceptInvitationView';
+
+// Core Business Views
+import { RequisitionListView } from './views/requisitions/RequisitionListView';
+import { RequisitionFormView } from './views/requisitions/RequisitionFormView';
+import { RequisitionDetailView } from './views/requisitions/RequisitionDetailView';
+
+// Approval Views
+import { ApprovalInboxView } from './views/approvals/ApprovalInboxView';
+import { ApprovalRulesView } from './views/approvals/ApprovalRulesView';
+
+// Vendor Views
+import { VendorDirectoryView } from './views/vendors/VendorDirectoryView';
+import { VendorDetailView } from './views/vendors/VendorDetailView';
+import { VendorRegistrationView } from './views/vendors/VendorRegistrationView';
+
+// Governance & Reference Master Views
+import { CatalogView } from './views/catalog/CatalogView';
+import { OrganizationAdminView } from './views/organization/OrganizationAdminView';
+import { AuditTrailView } from './views/audit/AuditTrailView';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -11,18 +39,81 @@ const queryClient = new QueryClient({
   },
 });
 
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#F8FAFC' }}>
+        <div style={{ textAlign: 'center', color: '#64748B' }}>
+          <div className="spinner-border text-primary" role="status" style={{ marginBottom: '1rem' }} />
+          <div>Verifying security session...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+};
+
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <div className="app-container">
+      <AuthProvider>
+        <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Navigate to="/login" replace />} />
-            <Route path="/login" element={<div className="p-5 text-center"><h1>ProcureX Control Desk</h1><p>Authentication System Initializing...</p></div>} />
-            <Route path="*" element={<div className="p-5 text-center"><h2>Page Not Found</h2></div>} />
+            {/* Public Authentication & Onboarding Routes */}
+            <Route path="/login" element={<LoginView />} />
+            <Route path="/mfa-challenge" element={<MfaChallengeView />} />
+            <Route path="/forgot-password" element={<ForgotPasswordView />} />
+            <Route path="/reset-password" element={<ResetPasswordView />} />
+            <Route path="/accept-invitation" element={<AcceptInvitationView />} />
+            <Route path="/vendor-register" element={<VendorRegistrationView />} />
+
+            {/* Protected Enterprise Control Desk Routes */}
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <AppShell />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="/requisitions" replace />} />
+
+              {/* Requisitions */}
+              <Route path="requisitions" element={<RequisitionListView />} />
+              <Route path="requisitions/new" element={<RequisitionFormView />} />
+              <Route path="requisitions/:id" element={<RequisitionDetailView />} />
+              <Route path="requisitions/:id/edit" element={<RequisitionFormView />} />
+
+              {/* Approvals */}
+              <Route path="approvals" element={<ApprovalInboxView />} />
+              <Route path="approvals/rules" element={<ApprovalRulesView />} />
+
+              {/* Vendors */}
+              <Route path="vendors" element={<VendorDirectoryView />} />
+              <Route path="vendors/:id" element={<VendorDetailView />} />
+
+              {/* Catalog Master */}
+              <Route path="catalog" element={<CatalogView />} />
+
+              {/* Organization & Users */}
+              <Route path="organization" element={<OrganizationAdminView />} />
+
+              {/* Forensic Audit Trail */}
+              <Route path="audit" element={<AuditTrailView />} />
+            </Route>
+
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/requisitions" replace />} />
           </Routes>
-        </div>
-      </BrowserRouter>
+        </BrowserRouter>
+      </AuthProvider>
     </QueryClientProvider>
   );
 };

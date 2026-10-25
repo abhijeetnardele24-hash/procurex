@@ -1,0 +1,47 @@
+import { apiFetch } from './client';
+import { Department, Location, User, Delegation } from '../types';
+
+export const organizationApi = {
+  listDepartments: () => apiFetch<Department[]>('/api/v1/departments'),
+
+  createDepartment: (code: string, name: string) =>
+    apiFetch<Department>('/api/v1/departments', {
+      method: 'POST',
+      body: JSON.stringify({ code, name }),
+    }),
+
+  listLocations: () => apiFetch<Location[]>('/api/v1/locations'),
+
+  createLocation: (code: string, name: string) =>
+    apiFetch<Location>('/api/v1/locations', {
+      method: 'POST',
+      body: JSON.stringify({ code, name }),
+    }),
+
+  listUsers: () => apiFetch<User[]>('/api/v1/users'),
+
+  inviteUser: (payload: { email: string; firstName: string; lastName: string; roles: string[]; departmentId?: string }) =>
+    apiFetch<{ invitationId: string; token: string }>('/api/v1/users/invite', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listDelegations: () => apiFetch<Delegation[]>('/api/v1/delegations'),
+
+  createDelegation: (payload: {
+    delegateUserId: string;
+    startDate: string;
+    endDate: string;
+    reason: string;
+    roles: string[];
+  }) =>
+    apiFetch<Delegation>('/api/v1/delegations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  revokeDelegation: (id: string) =>
+    apiFetch<void>(`/api/v1/delegations/${id}/revoke`, {
+      method: 'POST',
+    }),
+};
