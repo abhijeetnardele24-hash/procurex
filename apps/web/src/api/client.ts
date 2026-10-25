@@ -61,7 +61,7 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
   }
 
   let data: any;
-  const contentType = response.headers.get('content-type') || '';
+  const contentType = response.headers?.get?.('content-type') || '';
   if (contentType.includes('application/json')) {
     try {
       data = await response.json();
