@@ -9,4 +9,5 @@ import java.util.UUID;
 
 @Repository
 public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID>, JpaSpecificationExecutor<AuditEvent> {
+    java.util.List<AuditEvent> findByEventTypeOrderByServerTimestampDesc(String eventType);
 }
