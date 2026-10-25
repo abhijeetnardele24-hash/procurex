@@ -1,0 +1,13 @@
+.git/
+.github/
+docs/
+tmp/
+data/
+*.log
+.env
+.env.*
+apps/web/node_modules/
+apps/web/dist/
+apps/api/target/
+.DS_Store
+Thumbs.db
