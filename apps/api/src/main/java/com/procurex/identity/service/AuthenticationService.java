@@ -1,0 +1,248 @@
+package com.procurex.identity.service;
+
+import com.procurex.audit.service.AuditService;
+import com.procurex.common.error.ApiException;
+import com.procurex.identity.domain.PasswordResetToken;
+import com.procurex.identity.domain.Role;
+import com.procurex.identity.domain.User;
+import com.procurex.identity.domain.UserSession;
+import com.procurex.identity.repository.PasswordResetTokenRepository;
+import com.procurex.identity.repository.UserRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+@Service
+public class AuthenticationService {
+
+    private final UserRepository userRepository;
+    private final PasswordService passwordService;
+    private final SessionService sessionService;
+    private final MfaService mfaService;
+    private final AuditService auditService;
+    private final PasswordResetTokenRepository resetTokenRepository;
+
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository) {
+        this.userRepository = userRepository;
+        this.passwordService = passwordService;
+        this.sessionService = sessionService;
+        this.mfaService = mfaService;
+        this.auditService = auditService;
+        this.resetTokenRepository = resetTokenRepository;
+    }
+
+    @Transactional
+    public LoginResult login(String email, String rawPassword, HttpServletRequest request, HttpServletResponse response) {
+        String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        Optional<User> optUser = userRepository.findByNormalizedEmail(normalizedEmail);
+
+        if (optUser.isEmpty()) {
+            auditService.recordEvent(null, "AUTH_FAILURE", null, normalizedEmail, null,
+                    "USER", "UNKNOWN", "LOGIN", "FAILURE", "Login failed: non-existent email", null);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password.");
+        }
+
+        User user = optUser.get();
+
+        if (user.isAccountLocked()) {
+            auditService.recordEvent(user.getOrganizationId(), "AUTH_LOCKED", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "LOGIN", "DENIED", "Login blocked: account temporarily locked", null);
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ACCOUNT_LOCKED", "Account is temporarily locked due to repeated failed attempts. Please try again later.");
+        }
+
+        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            auditService.recordEvent(user.getOrganizationId(), "AUTH_DENIED", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "LOGIN", "DENIED", "Login blocked: account status is " + user.getStatus(), null);
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Your account is " + user.getStatus().toLowerCase() + ". Please contact your administrator.");
+        }
+
+        if (!passwordService.matches(rawPassword, user.getPasswordHash())) {
+            int attempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(attempts);
+            if (attempts >= 5) {
+                user.setLockedUntil(Instant.now().plus(15, ChronoUnit.MINUTES));
+            }
+            userRepository.save(user);
+
+            auditService.recordEvent(user.getOrganizationId(), "AUTH_FAILURE", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "LOGIN", "FAILURE", "Login failed: incorrect password (attempt " + attempts + ")", null);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password.");
+        }
+
+        // Reset failed login attempts on success
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
+        // Check MFA
+        if (user.isMfaEnabled()) {
+            return new LoginResult(true, null, user.getId(), user.getEmail(), user.getRoles(), "MFA verification required.");
+        }
+
+        // Create Session
+        UserSession session = sessionService.createSession(user.getId(), user.getOrganizationId(),
+                request.getRemoteAddr(), request.getHeader("User-Agent"), response);
+
+        auditService.recordEvent(user.getOrganizationId(), "AUTH_SUCCESS", user.getId(), user.getEmail(),
+                user.getRoles().stream().findFirst().map(Role::name).orElse(null),
+                "USER", user.getId().toString(), "LOGIN", "SUCCESS", "User authenticated successfully", null);
+
+        return new LoginResult(false, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "Login successful.");
+    }
+
+    @Transactional
+    public LoginResult verifyMfa(UUID userId, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid session or user."));
+
+        boolean verified = false;
+
+        // Try numeric TOTP first
+        try {
+            int totpCode = Integer.parseInt(codeOrRecoveryCode.trim());
+            if (user.getMfaSecret() != null && mfaService.verifyCode(user.getMfaSecret(), totpCode)) {
+                verified = true;
+            }
+        } catch (NumberFormatException ignored) {}
+
+        // If not verified, try recovery codes
+        if (!verified && user.getMfaRecoveryCodes() != null) {
+            String trimmedCode = codeOrRecoveryCode.trim().toUpperCase(Locale.ROOT);
+            for (int i = 0; i < user.getMfaRecoveryCodes().size(); i++) {
+                String hashedCode = user.getMfaRecoveryCodes().get(i);
+                if (passwordService.matches(trimmedCode, hashedCode)) {
+                    verified = true;
+                    user.getMfaRecoveryCodes().remove(i);
+                    userRepository.save(user);
+                    break;
+                }
+            }
+        }
+
+        if (!verified) {
+            auditService.recordEvent(user.getOrganizationId(), "MFA_FAILURE", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "MFA_CHALLENGE", "FAILURE", "MFA challenge failed", null);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_MFA_CODE", "Invalid verification or recovery code.");
+        }
+
+        UserSession session = sessionService.createSession(user.getId(), user.getOrganizationId(),
+                request.getRemoteAddr(), request.getHeader("User-Agent"), response);
+
+        auditService.recordEvent(user.getOrganizationId(), "MFA_SUCCESS", user.getId(), user.getEmail(),
+                user.getRoles().stream().findFirst().map(Role::name).orElse(null),
+                "USER", user.getId().toString(), "MFA_CHALLENGE", "SUCCESS", "MFA verified successfully", null);
+
+        return new LoginResult(false, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "MFA verified successfully.");
+    }
+
+    @Transactional
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        String token = sessionService.extractSessionToken(request);
+        if (token != null) {
+            sessionService.revokeSession(token, response);
+        } else {
+            sessionService.clearSessionCookie(response);
+        }
+    }
+
+    @Transactional
+    public void requestPasswordReset(String email) {
+        String normalized = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        Optional<User> optUser = userRepository.findByNormalizedEmail(normalized);
+
+        // Always succeed non-enumerating
+        if (optUser.isPresent()) {
+            User user = optUser.get();
+            byte[] rawBytes = new byte[32];
+            secureRandom.nextBytes(rawBytes);
+            String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(rawBytes);
+            String tokenHash = sha256(rawToken);
+
+            Instant expiresAt = Instant.now().plus(15, ChronoUnit.MINUTES);
+            PasswordResetToken resetToken = new PasswordResetToken(user.getId(), tokenHash, expiresAt);
+            resetTokenRepository.save(resetToken);
+
+            auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_REQUESTED", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset requested", null);
+        }
+    }
+
+    @Transactional
+    public void completePasswordReset(String rawToken, String newPassword) {
+        String tokenHash = sha256(rawToken);
+        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", "Invalid or expired password reset link."));
+
+        if (!resetToken.isValid()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EXPIRED_RESET_TOKEN", "This password reset link has already been used or has expired.");
+        }
+
+        User user = userRepository.findById(resetToken.getUserId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        passwordService.validatePasswordPolicy(user.getId(), newPassword);
+        String newHash = passwordService.hashPassword(newPassword);
+
+        user.setPasswordHash(newHash);
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
+        passwordService.recordPasswordInHistory(user.getId(), newHash);
+        resetToken.setUsedAt(Instant.now());
+        resetTokenRepository.save(resetToken);
+
+        // Invalidate all existing sessions (FR-AUTH-004, FR-AUTH-007)
+        sessionService.revokeAllUserSessions(user.getId());
+
+        auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_COMPLETED", user.getId(), user.getEmail(),
+                null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset completed and all sessions revoked", null);
+    }
+
+    @Transactional
+    public void updateUserStatus(UUID actingAdminId, UUID targetUserId, String newStatus, String reason) {
+        User target = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Target user not found."));
+
+        String oldStatus = target.getStatus();
+        target.setStatus(newStatus.toUpperCase(Locale.ROOT));
+        userRepository.save(target);
+
+        // On suspension or deactivation, immediately revoke all active sessions (FR-AUTH-007)
+        if ("SUSPENDED".equalsIgnoreCase(newStatus) || "DEACTIVATED".equalsIgnoreCase(newStatus)) {
+            sessionService.revokeAllUserSessions(target.getId());
+        }
+
+        auditService.recordEvent(target.getOrganizationId(), "USER_STATUS_CHANGED", actingAdminId, null,
+                "ADMINISTRATOR", "USER", target.getId().toString(), "UPDATE_STATUS", "SUCCESS",
+                "User status changed from " + oldStatus + " to " + newStatus + ". Reason: " + reason, null);
+    }
+
+    private String sha256(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes());
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("SHA-256 algorithm missing", e);
+        }
+    }
+
+    public record LoginResult(boolean mfaRequired, String sessionToken, UUID userId, String email, Set<Role> roles, String message) {}
+}
