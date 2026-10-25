@@ -1,0 +1,87 @@
+package com.procurex.audit.controller;
+
+import com.procurex.audit.domain.AuditEvent;
+import com.procurex.audit.service.AuditService;
+import com.procurex.common.context.TenantContext;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.time.Instant;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/audit-events")
+public class AuditController {
+
+    private final AuditService auditService;
+
+    public AuditController(AuditService auditService) {
+        this.auditService = auditService;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('AUDITOR', 'ADMINISTRATOR')")
+    public ResponseEntity<Page<AuditEvent>> searchAuditEvents(
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) String targetType,
+            @RequestParam(required = false) String targetId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fromTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant toTime,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        UUID orgId = TenantContext.getCurrentTenant();
+        PageRequest pageRequest = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "serverTimestamp"));
+        Page<AuditEvent> results = auditService.searchEvents(orgId, eventType, targetType, targetId, fromTime, toTime, pageRequest);
+        return ResponseEntity.ok(results);
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("hasRole('AUDITOR')")
+    public void exportAuditEvents(
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) String targetType,
+            @RequestParam(required = false) String targetId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fromTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant toTime,
+            HttpServletResponse response
+    ) throws IOException {
+        UUID orgId = TenantContext.getCurrentTenant();
+        PageRequest pageRequest = PageRequest.of(0, 1000, Sort.by(Sort.Direction.DESC, "serverTimestamp"));
+        Page<AuditEvent> events = auditService.searchEvents(orgId, eventType, targetType, targetId, fromTime, toTime, pageRequest);
+
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"audit_events_export.csv\"");
+
+        PrintWriter writer = response.getWriter();
+        writer.println("EventID,Timestamp,EventType,ActorEmail,ActingRole,TargetType,TargetID,Action,Outcome,Summary");
+
+        for (AuditEvent e : events) {
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s,\"%s\"%n",
+                    e.getId(),
+                    e.getServerTimestamp(),
+                    escapeCsv(e.getEventType()),
+                    escapeCsv(e.getActorEmail()),
+                    escapeCsv(e.getActingRole()),
+                    escapeCsv(e.getTargetType()),
+                    escapeCsv(e.getTargetId()),
+                    escapeCsv(e.getAction()),
+                    e.getOutcome(),
+                    e.getSummary() != null ? e.getSummary().replace("\"", "\"\"") : ""
+            );
+        }
+        writer.flush();
+    }
+
+    private String escapeCsv(String val) {
+        return val != null ? val.replace(",", " ") : "";
+    }
+}
