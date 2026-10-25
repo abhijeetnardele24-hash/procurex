@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/audit-events")
+@RequestMapping({"/api/v1/audit-events", "/api/v1/audit/events"})
 public class AuditController {
 
     private final AuditService auditService;
