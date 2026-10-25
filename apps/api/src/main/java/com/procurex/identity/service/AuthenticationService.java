@@ -47,7 +47,7 @@ public class AuthenticationService {
         this.resetTokenRepository = resetTokenRepository;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public LoginResult login(String email, String rawPassword, HttpServletRequest request, HttpServletResponse response) {
         String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
         Optional<User> optUser = userRepository.findByNormalizedEmail(normalizedEmail);

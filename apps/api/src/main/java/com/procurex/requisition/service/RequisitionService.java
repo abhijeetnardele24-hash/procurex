@@ -1,6 +1,7 @@
 package com.procurex.requisition.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procurex.approval.service.ApprovalService;
 import com.procurex.audit.service.AuditService;
 import com.procurex.catalog.domain.CatalogItem;
 import com.procurex.catalog.domain.Category;
@@ -60,6 +61,7 @@ public class RequisitionService {
     private final CatalogService catalogService;
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
+    private final ApprovalService approvalService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public RequisitionService(RequisitionRepository requisitionRepository,
@@ -74,7 +76,8 @@ public class RequisitionService {
                               UserRepository userRepository,
                               CatalogService catalogService,
                               NumberingSequenceService numberingSequenceService,
-                              AuditService auditService) {
+                              AuditService auditService,
+                              ApprovalService approvalService) {
         this.requisitionRepository = requisitionRepository;
         this.requisitionLineRepository = requisitionLineRepository;
         this.attachmentRepository = attachmentRepository;
@@ -88,6 +91,7 @@ public class RequisitionService {
         this.catalogService = catalogService;
         this.numberingSequenceService = numberingSequenceService;
         this.auditService = auditService;
+        this.approvalService = approvalService;
     }
 
     private UUID getTenantId() {
@@ -201,6 +205,7 @@ public class RequisitionService {
         req.setUpdatedAt(Instant.now());
 
         Requisition saved = requisitionRepository.save(req);
+        approvalService.invalidateApprovalsOnMaterialChange(saved.getId(), requesterId);
 
         auditService.logEvent(
                 orgId,
@@ -336,6 +341,7 @@ public class RequisitionService {
         }
 
         Requisition saved = requisitionRepository.save(req);
+        approvalService.generateApprovalWorkflow(saved);
 
         auditService.logEvent(
                 orgId,

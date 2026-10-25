@@ -63,7 +63,6 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("FR-AUTH-001 & FR-AUTH-002: Login with case-insensitive email succeeds and sets session cookie")
     void testValidLogin() {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -80,7 +79,6 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("FR-AUTH-005: Repeated failed login attempts lock account after 5 attempts")
     void testBruteForceLockout() {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -122,7 +120,6 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("FR-AUTH-007: Account deactivation revokes all active sessions")
     void testSessionRevocationOnDeactivation() {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -137,7 +134,6 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("FR-AUTH-008: MFA challenge verifies single-use recovery code and consumes it")
     void testMfaRecoveryCodeConsumption() {
         MockHttpServletRequest request = new MockHttpServletRequest();

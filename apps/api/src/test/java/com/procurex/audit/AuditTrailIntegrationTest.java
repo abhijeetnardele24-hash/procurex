@@ -43,7 +43,6 @@ class AuditTrailIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("FR-AUD-001 & FR-AUD-002: Audit event records all fields and persists to PostgreSQL")
     void testRecordAuditEvent() {
         UUID actorId = UUID.randomUUID();
@@ -74,7 +73,6 @@ class AuditTrailIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("FR-AUD-003: Sensitive tokens and passwords are redacted from audit payloads")
     void testSensitivePayloadRedaction() {
         String sensitivePayload = "{\"username\":\"admin\",\"password\":\"SecretPassword123!\",\"token\":\"abc-xyz-token\"}";

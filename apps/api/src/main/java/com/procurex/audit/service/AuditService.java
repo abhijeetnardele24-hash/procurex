@@ -31,7 +31,7 @@ public class AuditService {
         this.auditEventRepository = auditEventRepository;
     }
 
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AuditEvent logEvent(UUID organizationId, String actorEmail, String eventType,
                               String targetType, String targetId, String outcome, Object payload) {
         String payloadJson = null;
@@ -45,7 +45,7 @@ public class AuditService {
         return recordEvent(organizationId, eventType, null, actorEmail, null, targetType, targetId, eventType, outcome, eventType, payloadJson);
     }
 
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AuditEvent recordEvent(UUID organizationId, String eventType, UUID actorId, String actorEmail,
                                  String actingRole, String targetType, String targetId, String action,
                                  String outcome, String summary, String changePayload) {
