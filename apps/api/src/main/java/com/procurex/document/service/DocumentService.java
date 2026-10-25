@@ -1,0 +1,396 @@
+package com.procurex.document.service;
+
+import com.procurex.audit.service.AuditService;
+import com.procurex.common.context.TenantContext;
+import com.procurex.common.error.ApiException;
+import com.procurex.document.domain.Document;
+import com.procurex.document.domain.DocumentVersion;
+import com.procurex.document.domain.DownloadToken;
+import com.procurex.document.dto.DocumentDtos.*;
+import com.procurex.document.repository.DocumentRepository;
+import com.procurex.document.repository.DocumentVersionRepository;
+import com.procurex.document.repository.DownloadTokenRepository;
+import com.procurex.identity.domain.User;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+@Service
+public class DocumentService {
+
+    private final DocumentRepository documentRepository;
+    private final DocumentVersionRepository versionRepository;
+    private final DownloadTokenRepository tokenRepository;
+    private final DocumentValidationService validationService;
+    private final AuditService auditService;
+    private final String storageRoot;
+
+    public DocumentService(DocumentRepository documentRepository,
+                           DocumentVersionRepository versionRepository,
+                           DownloadTokenRepository tokenRepository,
+                           DocumentValidationService validationService,
+                           AuditService auditService,
+                           @Value("${procurex.storage.directory:data/attachments}") String storageRoot) {
+        this.documentRepository = documentRepository;
+        this.versionRepository = versionRepository;
+        this.tokenRepository = tokenRepository;
+        this.validationService = validationService;
+        this.auditService = auditService;
+        this.storageRoot = storageRoot;
+    }
+
+    private UUID getTenantId() {
+        UUID tenantId = TenantContext.getCurrentTenant();
+        if (tenantId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Organization context missing");
+        }
+        return tenantId;
+    }
+
+    // --- Upload Document with Magic-Byte Inspection (FR-DOC-001, FR-DOC-002) ---
+
+    @Transactional
+    public DocumentResponse uploadDocument(String entityType, UUID entityId, MultipartFile file, User actor) {
+        UUID orgId = getTenantId();
+
+        // 1. Validate magic bytes, extensions, and size limit (FR-DOC-001)
+        String detectedContentType = validationService.validateAndDetectContentType(file);
+
+        // 2. Compute SHA-256 checksum (FR-DOC-002)
+        byte[] fileBytes;
+        try {
+            fileBytes = file.getBytes();
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file content");
+        }
+        String checksum = calculateSha256(fileBytes);
+
+        UUID docId = UUID.randomUUID();
+        String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file.bin";
+        String sanitizedFilename = sanitizeFilename(originalFilename);
+
+        // 3. Save physical file to storage path
+        String relativeStoragePath = String.format("%s/%s/%s_v1.bin", orgId, entityType.toLowerCase(), docId);
+        saveFileToDisk(relativeStoragePath, fileBytes);
+
+        // 4. Save metadata separately in database (FR-DOC-002)
+        Document document = new Document(
+                orgId,
+                entityType.toUpperCase(),
+                entityId,
+                sanitizedFilename,
+                originalFilename,
+                detectedContentType,
+                file.getSize(),
+                checksum,
+                relativeStoragePath,
+                actor.getId()
+        );
+
+        // 5. Create version 1 record (FR-DOC-006)
+        DocumentVersion version1 = new DocumentVersion(
+                1,
+                sanitizedFilename,
+                detectedContentType,
+                file.getSize(),
+                checksum,
+                relativeStoragePath,
+                actor.getId(),
+                "Initial upload"
+        );
+        document.addVersion(version1);
+
+        Document saved = documentRepository.save(document);
+
+        auditService.logEvent(
+                orgId,
+                actor.getEmail(),
+                "DOCUMENT_UPLOADED",
+                "DOCUMENT",
+                saved.getId().toString(),
+                "SUCCESS",
+                Map.of("fileName", originalFilename, "contentType", detectedContentType, "sizeBytes", file.getSize(), "checksum", checksum)
+        );
+
+        return mapDocument(saved);
+    }
+
+    // --- Replace Document with Version Retention (FR-DOC-006) ---
+
+    @Transactional
+    public DocumentResponse replaceDocument(UUID documentId, MultipartFile file, String changeSummary, User actor) {
+        UUID orgId = getTenantId();
+
+        Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        if (!"ACTIVE".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot replace a document with status: " + document.getStatus());
+        }
+
+        // Validate replacement file (FR-DOC-001)
+        String detectedContentType = validationService.validateAndDetectContentType(file);
+
+        byte[] fileBytes;
+        try {
+            fileBytes = file.getBytes();
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file content");
+        }
+        String checksum = calculateSha256(fileBytes);
+
+        int newVersionNumber = document.getCurrentVersion() + 1;
+        String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file.bin";
+        String sanitizedFilename = sanitizeFilename(originalFilename);
+
+        String relativeStoragePath = String.format("%s/%s/%s_v%d.bin", orgId, document.getEntityType().toLowerCase(), documentId, newVersionNumber);
+        saveFileToDisk(relativeStoragePath, fileBytes);
+
+        // Create new historical version (FR-DOC-006)
+        DocumentVersion newVersion = new DocumentVersion(
+                newVersionNumber,
+                sanitizedFilename,
+                detectedContentType,
+                file.getSize(),
+                checksum,
+                relativeStoragePath,
+                actor.getId(),
+                changeSummary != null ? changeSummary : "Replaced document"
+        );
+        document.addVersion(newVersion);
+
+        document.setCurrentVersion(newVersionNumber);
+        document.setFileName(sanitizedFilename);
+        document.setOriginalFileName(originalFilename);
+        document.setContentType(detectedContentType);
+        document.setFileSizeBytes(file.getSize());
+        document.setChecksumSha256(checksum);
+        document.setStoragePath(relativeStoragePath);
+        document.setUpdatedAt(Instant.now());
+
+        Document saved = documentRepository.save(document);
+
+        auditService.logEvent(
+                orgId,
+                actor.getEmail(),
+                "DOCUMENT_REPLACED",
+                "DOCUMENT",
+                saved.getId().toString(),
+                "SUCCESS",
+                Map.of("newVersion", newVersionNumber, "fileName", originalFilename, "changeSummary", changeSummary != null ? changeSummary : "")
+        );
+
+        return mapDocument(saved);
+    }
+
+    // --- Soft Delete Document (FR-DOC-006, FR-ADM-003) ---
+
+    @Transactional
+    public void softDeleteDocument(UUID documentId, User actor) {
+        UUID orgId = getTenantId();
+
+        Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        document.setStatus("DELETED");
+        document.setUpdatedAt(Instant.now());
+        documentRepository.save(document);
+
+        auditService.logEvent(
+                orgId,
+                actor.getEmail(),
+                "DOCUMENT_DELETED",
+                "DOCUMENT",
+                document.getId().toString(),
+                "SUCCESS",
+                Map.of("fileName", document.getOriginalFileName(), "currentVersion", document.getCurrentVersion())
+        );
+    }
+
+    // --- Short-Lived Download Token (FR-DOC-003) ---
+
+    @Transactional
+    public DownloadTokenResponse createDownloadToken(UUID documentId, User actor) {
+        UUID orgId = getTenantId();
+
+        Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        if ("DELETED".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
+        }
+
+        String token = UUID.randomUUID().toString();
+        Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES); // 5-minute validity (FR-DOC-003)
+
+        DownloadToken downloadToken = new DownloadToken(token, documentId, orgId, actor.getId(), expiresAt);
+        tokenRepository.save(downloadToken);
+
+        auditService.logEvent(
+                orgId,
+                actor.getEmail(),
+                "DOCUMENT_DOWNLOAD_TOKEN_CREATED",
+                "DOCUMENT",
+                documentId.toString(),
+                "SUCCESS",
+                Map.of("expiresAt", expiresAt.toString())
+        );
+
+        String downloadUrl = "/api/v1/documents/" + documentId + "/download?token=" + token;
+        return new DownloadTokenResponse(token, documentId, expiresAt, downloadUrl);
+    }
+
+    // --- Stream Document File with Anti-Executable Headers (FR-DOC-003, FR-DOC-005) ---
+
+    @Transactional
+    public DownloadResult getDownloadResource(UUID documentId, String token, User user, Integer versionNumber) {
+        UUID orgId;
+        Document document;
+
+        if (token != null && !token.isBlank()) {
+            DownloadToken dt = tokenRepository.findById(token)
+                    .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid download token"));
+
+            if (!dt.isValid() || !dt.getDocumentId().equals(documentId)) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Download token has expired or is invalid");
+            }
+            dt.setUsed(true);
+            tokenRepository.save(dt);
+
+            orgId = dt.getOrganizationId();
+            document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+        } else if (user != null) {
+            orgId = getTenantId();
+            document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+        } else {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication or valid download token required");
+        }
+
+        String storageRelPath = document.getStoragePath();
+        String downloadFileName = document.getOriginalFileName();
+        String contentType = document.getContentType();
+
+        // If specific historical version requested
+        if (versionNumber != null && versionNumber != document.getCurrentVersion()) {
+            DocumentVersion v = versionRepository.findByDocumentIdAndVersionNumber(documentId, versionNumber)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document version " + versionNumber + " not found"));
+            storageRelPath = v.getStoragePath();
+            downloadFileName = v.getFileName();
+            contentType = v.getContentType();
+        }
+
+        Path fullPath = Paths.get(storageRoot, storageRelPath);
+        File file = fullPath.toFile();
+        if (!file.exists()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Physical file missing from storage repository");
+        }
+
+        auditService.logEvent(
+                orgId,
+                user != null ? user.getEmail() : "TOKEN_ACCESS",
+                "DOCUMENT_DOWNLOADED",
+                "DOCUMENT",
+                documentId.toString(),
+                "SUCCESS",
+                Map.of("fileName", downloadFileName, "version", versionNumber != null ? versionNumber : document.getCurrentVersion())
+        );
+
+        return new DownloadResult(new FileSystemResource(file), downloadFileName, contentType, file.length());
+    }
+
+    // --- Detail & Version Query (FR-DOC-006) ---
+
+    @Transactional(readOnly = true)
+    public DocumentDetailResponse getDocumentDetail(UUID documentId) {
+        UUID orgId = getTenantId();
+        Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        List<DocumentVersionResponse> versions = versionRepository.findByDocumentIdOrderByVersionNumberDesc(documentId)
+                .stream().map(this::mapVersion).toList();
+
+        return new DocumentDetailResponse(mapDocument(document), versions);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentResponse> listDocumentsForEntity(String entityType, UUID entityId) {
+        UUID orgId = getTenantId();
+        return documentRepository.findByOrganizationIdAndEntityTypeAndEntityIdAndStatus(orgId, entityType.toUpperCase(), entityId, "ACTIVE")
+                .stream().map(this::mapDocument).toList();
+    }
+
+    // --- Helpers ---
+
+    private void saveFileToDisk(String relativePath, byte[] data) {
+        try {
+            Path fullPath = Paths.get(storageRoot, relativePath);
+            Files.createDirectories(fullPath.getParent());
+            try (FileOutputStream fos = new FileOutputStream(fullPath.toFile())) {
+                fos.write(data);
+            }
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to persist file to physical storage: " + e.getMessage());
+        }
+    }
+
+    private String calculateSha256(byte[] data) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(data);
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("SHA-256 algorithm not available", e);
+        }
+    }
+
+    private String sanitizeFilename(String filename) {
+        // Strip directory traversal components
+        String clean = filename.replace("\\", "/");
+        int lastSlash = clean.lastIndexOf('/');
+        if (lastSlash != -1) {
+            clean = clean.substring(lastSlash + 1);
+        }
+        return clean.replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
+
+    private DocumentResponse mapDocument(Document d) {
+        return new DocumentResponse(
+                d.getId(), d.getOrganizationId(), d.getEntityType(), d.getEntityId(),
+                d.getFileName(), d.getOriginalFileName(), d.getContentType(),
+                d.getFileSizeBytes(), d.getChecksumSha256(), d.getCurrentVersion(),
+                d.getStatus(), d.getUploadedBy(), d.getCreatedAt(), d.getUpdatedAt()
+        );
+    }
+
+    private DocumentVersionResponse mapVersion(DocumentVersion v) {
+        return new DocumentVersionResponse(
+                v.getId(), v.getDocument().getId(), v.getVersionNumber(),
+                v.getFileName(), v.getContentType(), v.getFileSizeBytes(),
+                v.getChecksumSha256(), v.getUploadedBy(), v.getChangeSummary(), v.getCreatedAt()
+        );
+    }
+
+    public record DownloadResult(Resource resource, String filename, String contentType, long contentLength) {}
+}

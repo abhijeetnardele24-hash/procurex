@@ -64,7 +64,8 @@ public class SecurityConfig {
                     "/api/v1/auth/reset-password",
                     "/api/v1/auth/invitations/accept",
                     "/api/v1/vendors/register",
-                    "/api/v1/vendors/invitations/verify"
+                    "/api/v1/vendors/invitations/verify",
+                    "/api/v1/documents/*/download"
                 ).permitAll()
                 // Frontend Static Resources & Single-Page Fallback
                 .requestMatchers("/", "/index.html", "/assets/**", "/vite.svg", "/*.ico", "/*.png", "/*.json").permitAll()
