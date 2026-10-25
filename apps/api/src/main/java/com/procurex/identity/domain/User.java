@@ -105,6 +105,12 @@ public class User {
     public String getLastName() { return lastName; }
     public void setLastName(String lastName) { this.lastName = lastName; }
 
+    public String getFullName() {
+        if (firstName == null) return lastName != null ? lastName : "";
+        if (lastName == null) return firstName;
+        return firstName + " " + lastName;
+    }
+
     public UUID getDepartmentId() { return departmentId; }
     public void setDepartmentId(UUID departmentId) { this.departmentId = departmentId; }
 

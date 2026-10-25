@@ -74,4 +74,15 @@ public class NumberingSequence {
     public void onUpdate() {
         this.updatedAt = Instant.now();
     }
+
+    public String formatPreview() {
+        int currentYear = java.time.Year.now().getValue();
+        String formatPattern = "%0" + paddingZeros + "d";
+        String paddedNum = String.format(formatPattern, currentNumber + 1);
+        if ("REQUISITION".equalsIgnoreCase(sequenceType) || "PURCHASE_ORDER".equalsIgnoreCase(sequenceType)) {
+            return prefix + currentYear + "-" + paddedNum;
+        } else {
+            return prefix + paddedNum;
+        }
+    }
 }

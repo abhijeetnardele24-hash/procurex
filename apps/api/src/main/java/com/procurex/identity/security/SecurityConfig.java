@@ -46,6 +46,7 @@ public class SecurityConfig {
                     "/api/v1/auth/mfa/challenge",
                     "/api/v1/auth/forgot-password",
                     "/api/v1/auth/reset-password",
+                    "/api/v1/auth/invitations/accept",
                     "/api/v1/vendors/register"
                 )
             )
@@ -61,6 +62,7 @@ public class SecurityConfig {
                     "/api/v1/auth/mfa/challenge",
                     "/api/v1/auth/forgot-password",
                     "/api/v1/auth/reset-password",
+                    "/api/v1/auth/invitations/accept",
                     "/api/v1/vendors/register",
                     "/api/v1/vendors/invitations/verify"
                 ).permitAll()

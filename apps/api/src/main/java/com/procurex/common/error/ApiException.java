@@ -10,6 +10,13 @@ public class ApiException extends RuntimeException {
     private final String errorCode;
     private final List<ApiErrorResponse.FieldViolation> fieldErrors;
 
+    public ApiException(HttpStatus status, String message) {
+        super(message);
+        this.status = status;
+        this.errorCode = status.name();
+        this.fieldErrors = List.of();
+    }
+
     public ApiException(HttpStatus status, String errorCode, String message) {
         super(message);
         this.status = status;

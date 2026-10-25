@@ -1,0 +1,94 @@
+package com.procurex.organization.controller;
+
+import com.procurex.identity.domain.User;
+import com.procurex.organization.dto.OrgDtos.*;
+import com.procurex.organization.service.UserManagementService;
+import com.procurex.organization.service.UserManagementService.InviteResult;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+public class UserController {
+
+    private final UserManagementService userManagementService;
+
+    public UserController(UserManagementService userManagementService) {
+        this.userManagementService = userManagementService;
+    }
+
+    @GetMapping("/api/v1/users")
+    public ResponseEntity<List<UserSummaryDto>> getUsers(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(userManagementService.getUsers(user.getOrganizationId()));
+    }
+
+    @GetMapping("/api/v1/users/{id}")
+    public ResponseEntity<UserSummaryDto> getUser(
+        @AuthenticationPrincipal User user,
+        @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(userManagementService.getUser(user.getOrganizationId(), id));
+    }
+
+    @PostMapping("/api/v1/users/invite")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<Map<String, Object>> inviteUser(
+        @AuthenticationPrincipal User user,
+        @Valid @RequestBody InviteUserRequest req
+    ) {
+        InviteResult result = userManagementService.inviteUser(user.getOrganizationId(), req, user.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+            "invitation", result.invitation(),
+            "invitationToken", result.rawToken()
+        ));
+    }
+
+    @GetMapping("/api/v1/users/invitations")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<List<UserInvitationDto>> listInvitations(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(userManagementService.listInvitations(user.getOrganizationId()));
+    }
+
+    @PostMapping("/api/v1/users/invitations/{id}/revoke")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<Void> revokeInvitation(
+        @AuthenticationPrincipal User user,
+        @PathVariable UUID id
+    ) {
+        userManagementService.revokeInvitation(user.getOrganizationId(), id, user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/v1/auth/invitations/accept")
+    public ResponseEntity<UserSummaryDto> acceptInvitation(@Valid @RequestBody AcceptInvitationRequest req) {
+        UserSummaryDto accepted = userManagementService.acceptInvitation(req);
+        return ResponseEntity.ok(accepted);
+    }
+
+    @PatchMapping("/api/v1/users/{id}/status")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<UserSummaryDto> updateUserStatus(
+        @AuthenticationPrincipal User user,
+        @PathVariable UUID id,
+        @Valid @RequestBody UpdateUserStatusRequest req
+    ) {
+        return ResponseEntity.ok(userManagementService.updateUserStatus(user.getOrganizationId(), id, req.status(), user.getId()));
+    }
+
+    @PatchMapping("/api/v1/users/{id}/roles")
+    @PreAuthorize("hasRole('ORG_ADMIN')")
+    public ResponseEntity<UserSummaryDto> updateUserRoles(
+        @AuthenticationPrincipal User user,
+        @PathVariable UUID id,
+        @Valid @RequestBody UpdateUserRolesRequest req
+    ) {
+        return ResponseEntity.ok(userManagementService.updateUserRoles(user.getOrganizationId(), id, req.roles(), user.getId()));
+    }
+}

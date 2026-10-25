@@ -8,5 +8,7 @@ public enum Role {
     VENDOR_USER,
     FINANCE_REVIEWER,
     AUDITOR,
-    ADMINISTRATOR
+    ADMINISTRATOR,
+    ORG_ADMIN,
+    BUYER
 }

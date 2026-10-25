@@ -25,11 +25,27 @@ public class AuditService {
 
     private final AuditEventRepository auditEventRepository;
 
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
     public AuditService(AuditEventRepository auditEventRepository) {
         this.auditEventRepository = auditEventRepository;
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.REQUIRED)
+    public AuditEvent logEvent(UUID organizationId, String actorEmail, String eventType,
+                              String targetType, String targetId, String outcome, Object payload) {
+        String payloadJson = null;
+        if (payload != null) {
+            try {
+                payloadJson = objectMapper.writeValueAsString(payload);
+            } catch (Exception e) {
+                payloadJson = payload.toString();
+            }
+        }
+        return recordEvent(organizationId, eventType, null, actorEmail, null, targetType, targetId, eventType, outcome, eventType, payloadJson);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
     public AuditEvent recordEvent(UUID organizationId, String eventType, UUID actorId, String actorEmail,
                                  String actingRole, String targetType, String targetId, String action,
                                  String outcome, String summary, String changePayload) {

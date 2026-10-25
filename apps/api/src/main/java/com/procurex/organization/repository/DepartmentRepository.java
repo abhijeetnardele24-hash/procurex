@@ -10,6 +10,7 @@ import java.util.UUID;
 
 @Repository
 public interface DepartmentRepository extends JpaRepository<Department, UUID> {
+    List<Department> findByOrganizationIdOrderByCodeAsc(UUID organizationId);
     List<Department> findByOrganizationIdAndStatus(UUID organizationId, String status);
     Optional<Department> findByIdAndOrganizationId(UUID id, UUID organizationId);
     Optional<Department> findByOrganizationIdAndCode(UUID organizationId, String code);
