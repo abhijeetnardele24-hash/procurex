@@ -445,14 +445,10 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private void createSequence(UUID orgId, String seqType, String prefix, int digits, long initialVal) {
-        NumberingSequence seq = new NumberingSequence();
-        seq.setOrganizationId(orgId);
-        seq.setSequenceType(seqType);
-        seq.setPrefix(prefix);
-        seq.setFormatPattern("{PREFIX}-{YYYY}-{SEQ:" + digits + "}");
-        seq.setNextValue(initialVal);
-        seq.setResetFrequency("YEARLY");
-        seq.setStatus("ACTIVE");
+        NumberingSequence seq = new NumberingSequence(orgId, seqType, prefix);
+        seq.setPaddingZeros(digits);
+        seq.setCurrentNumber(initialVal);
+        seq.setFiscalYear(java.time.Year.now().getValue());
         numberingSequenceRepository.save(seq);
     }
 }
