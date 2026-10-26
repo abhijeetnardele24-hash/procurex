@@ -226,13 +226,12 @@ public class RequisitionService {
         List<LineTotalResult> results = new ArrayList<>();
         BigDecimal grandTotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-        int lineNum = 1;
-        for (RequisitionLineInput line : request.lines()) {
+        for (CalculateLineInput line : request.lines()) {
             BigDecimal qty = line.quantity() != null ? line.quantity() : BigDecimal.ZERO;
             BigDecimal price = line.estimatedUnitPrice() != null ? line.estimatedUnitPrice() : BigDecimal.ZERO;
             BigDecimal lineTotal = qty.multiply(price).setScale(2, RoundingMode.HALF_UP);
 
-            results.add(new LineTotalResult(lineNum++, qty, price, lineTotal));
+            results.add(new LineTotalResult(line.lineNumber(), qty, price, lineTotal));
             grandTotal = grandTotal.add(lineTotal);
         }
 

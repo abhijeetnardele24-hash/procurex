@@ -67,8 +67,14 @@ public class RequisitionDtos {
             @Valid List<RequisitionLineInput> lines
     ) {}
 
+    public record CalculateLineInput(
+            int lineNumber,
+            @NotNull @Positive BigDecimal quantity,
+            @NotNull @DecimalMin(value = "0.01") BigDecimal estimatedUnitPrice
+    ) {}
+
     public record CalculateTotalsRequest(
-            @NotEmpty @Valid List<RequisitionLineInput> lines
+            @NotEmpty @Valid List<CalculateLineInput> lines
     ) {}
 
     public record LineTotalResult(

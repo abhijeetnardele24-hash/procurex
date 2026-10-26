@@ -212,28 +212,22 @@ public class RequisitionLifecycleIntegrationTest {
     @Test
     @DisplayName("FR-REQ-004: Standalone calculate-totals endpoint")
     void testCalculateTotalsEndpoint() throws Exception {
-        String calcJson = String.format("""
+        String calcJson = """
                 {
                     "lines": [
                         {
                             "lineNumber": 1,
-                            "categoryId": "%s",
-                            "description": "Item A",
                             "quantity": 7.00,
-                            "uomId": "%s",
                             "estimatedUnitPrice": 12.35
                         },
                         {
                             "lineNumber": 2,
-                            "categoryId": "%s",
-                            "description": "Item B",
                             "quantity": 3.25,
-                            "uomId": "%s",
                             "estimatedUnitPrice": 100.00
                         }
                     ]
                 }
-                """, testCategory.getId(), uomEach.getId(), testCategory.getId(), uomKg.getId());
+                """;
 
         mockMvc.perform(post("/api/v1/requisitions/calculate-totals")
                         .with(csrf())

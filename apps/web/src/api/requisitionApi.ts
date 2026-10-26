@@ -53,8 +53,8 @@ export const requisitionApi = {
     }),
 
   calculateTotals: (lines: Array<{ lineNumber: number; quantity: number; estimatedUnitPrice: number }>) =>
-    apiFetch<{ lineResults: Array<{ lineNumber: number; lineTotal: number }>; grandTotal: number }>(
-      '/api/v1/requisitions/calculate',
+    apiFetch<{ lineTotals: Array<{ lineNumber: number; lineTotal: number }>; grandTotal: number }>(
+      '/api/v1/requisitions/calculate-totals',
       {
         method: 'POST',
         body: JSON.stringify({ lines }),
@@ -62,7 +62,10 @@ export const requisitionApi = {
     ),
 
   validate: (id: string) =>
-    apiFetch<{ valid: boolean; errors: string[]; warnings: string[] }>(`/api/v1/requisitions/${id}/validate`),
+    apiFetch<{ valid: boolean; errors: string[]; warnings: string[] }>(
+      `/api/v1/requisitions/${id}/validate`,
+      { method: 'POST' }
+    ),
 
   submit: (id: string) =>
     apiFetch<Requisition>(`/api/v1/requisitions/${id}/submit`, {
