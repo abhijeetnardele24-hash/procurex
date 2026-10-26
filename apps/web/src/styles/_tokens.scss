@@ -1,0 +1,115 @@
+// ==============================================================================
+// ProcureX Warm Precision - Design Tokens
+// ==============================================================================
+
+// 1. Color Palette Tokens (SCSS Variables & CSS Custom Properties)
+$px-canvas-oat: #F2EEE6;
+$px-canvas-secondary: #EAE3D7;
+$px-surface-content: #FBFAF7;
+$px-surface-elevated: rgba(255, 255, 255, 0.72);
+$px-surface-strong-elevated: rgba(255, 255, 255, 0.88);
+
+// Inks & Typography
+$px-ink-primary: #20231F;
+$px-text-secondary: #626861;
+$px-text-quiet: #858A83;
+$px-border: rgba(51, 55, 49, 0.14);
+$px-border-strong: rgba(51, 55, 49, 0.24);
+
+// Primary Action - Deep Pine
+$px-pine-primary: #195C4A;
+$px-pine-hover: #12483A;
+$px-pine-pressed: #0D382D;
+$px-pine-soft-bg: #E2EEE9;
+$px-pine-focus-ring: rgba(25, 92, 74, 0.28);
+
+// Supporting Accent - Lapis Blue
+$px-lapis-primary: #3559A8;
+$px-lapis-hover: #294789;
+$px-lapis-soft-bg: #E8EDF8;
+
+// Semantic Feedback
+$px-success: #277A55;
+$px-success-bg: #E4F2EA;
+$px-warning: #9A650B;
+$px-warning-bg: #F8ECD1;
+$px-danger: #A83B35;
+$px-danger-bg: #F7E5E2;
+$px-info: #356888;
+$px-info-bg: #E5EFF5;
+
+// 2. Typography Stack
+$px-font-stack: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+$px-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+// 3. Spacing Scale
+$px-space-1: 4px;
+$px-space-2: 8px;
+$px-space-3: 12px;
+$px-space-4: 16px;
+$px-space-5: 20px;
+$px-space-6: 24px;
+$px-space-8: 32px;
+$px-space-10: 40px;
+$px-space-12: 48px;
+
+// 4. Radii Scale
+$px-radius-xs: 4px;
+$px-radius-sm: 6px;
+$px-radius-md: 8px;
+$px-radius-lg: 10px;
+$px-radius-xl: 12px;
+$px-radius-2xl: 16px;
+$px-radius-full: 9999px;
+
+// 5. Elevation Shadows
+$px-shadow-sm: 0 1px 2px rgba(32, 35, 31, 0.04), 0 1px 1px rgba(32, 35, 31, 0.02);
+$px-shadow-md: 0 4px 6px -1px rgba(32, 35, 31, 0.05), 0 2px 4px -2px rgba(32, 35, 31, 0.03);
+$px-shadow-lg: 0 10px 15px -3px rgba(32, 35, 31, 0.07), 0 4px 6px -4px rgba(32, 35, 31, 0.03);
+$px-shadow-glass: 0 8px 32px 0 rgba(32, 35, 31, 0.08);
+
+:root {
+  --px-canvas-oat: #{$px-canvas-oat};
+  --px-canvas-secondary: #{$px-canvas-secondary};
+  --px-surface-content: #{$px-surface-content};
+  --px-surface-elevated: #{$px-surface-elevated};
+  --px-surface-strong-elevated: #{$px-surface-strong-elevated};
+
+  --px-ink-primary: #{$px-ink-primary};
+  --px-text-secondary: #{$px-text-secondary};
+  --px-text-quiet: #{$px-text-quiet};
+  --px-border: #{$px-border};
+  --px-border-strong: #{$px-border-strong};
+
+  --px-pine-primary: #{$px-pine-primary};
+  --px-pine-hover: #{$px-pine-hover};
+  --px-pine-pressed: #{$px-pine-pressed};
+  --px-pine-soft-bg: #{$px-pine-soft-bg};
+  --px-pine-focus-ring: #{$px-pine-focus-ring};
+
+  --px-lapis-primary: #{$px-lapis-primary};
+  --px-lapis-hover: #{$px-lapis-hover};
+  --px-lapis-soft-bg: #{$px-lapis-soft-bg};
+
+  --px-success: #{$px-success};
+  --px-success-bg: #{$px-success-bg};
+  --px-warning: #{$px-warning};
+  --px-warning-bg: #{$px-warning-bg};
+  --px-danger: #{$px-danger};
+  --px-danger-bg: #{$px-danger-bg};
+  --px-info: #{$px-info};
+  --px-info-bg: #{$px-info-bg};
+
+  --px-font-stack: #{$px-font-stack};
+  --px-font-mono: #{$px-font-mono};
+
+  --px-radius-sm: #{$px-radius-sm};
+  --px-radius-md: #{$px-radius-md};
+  --px-radius-lg: #{$px-radius-lg};
+  --px-radius-xl: #{$px-radius-xl};
+
+  --px-shadow-sm: #{$px-shadow-sm};
+  --px-shadow-md: #{$px-shadow-md};
+  --px-shadow-lg: #{$px-shadow-lg};
+  --px-shadow-glass: #{$px-shadow-glass};
+}
