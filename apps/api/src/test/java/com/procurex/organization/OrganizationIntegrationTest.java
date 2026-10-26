@@ -97,7 +97,7 @@ class OrganizationIntegrationTest {
 
         // Create Admin User
         adminUser = new User(testOrg.getId(), "admin." + suffix + "@acme.com", passwordService.hashPassword("AdminPass123!@#"), "Alice", "Admin");
-        adminUser.setRoles(Set.of(Role.ORG_ADMIN));
+        adminUser.setRoles(Set.of(Role.ADMINISTRATOR));
         adminUser.setStatus("ACTIVE");
         adminUser = userRepository.save(adminUser);
 
@@ -187,9 +187,9 @@ class OrganizationIntegrationTest {
         InviteUserRequest inviteReq = new InviteUserRequest(
             "newjoiner." + UUID.randomUUID().toString().substring(0, 6) + "@acme.com",
             "Charlie",
-            "Buyer",
+            "Manager",
             null,
-            Set.of(Role.BUYER)
+            Set.of(Role.PROCUREMENT_MANAGER)
         );
 
         String responseStr = mockMvc.perform(post("/api/v1/users/invite")
@@ -213,7 +213,7 @@ class OrganizationIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value(inviteReq.email()))
             .andExpect(jsonPath("$.status").value("ACTIVE"))
-            .andExpect(jsonPath("$.roles[0]").value("BUYER"));
+            .andExpect(jsonPath("$.roles[0]").value("PROCUREMENT_MANAGER"));
 
         // Second redemption attempt rejected
         mockMvc.perform(post("/api/v1/auth/invitations/accept")

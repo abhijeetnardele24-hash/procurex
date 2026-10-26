@@ -149,7 +149,7 @@ public class ApprovalWorkflowIntegrationTest {
 
         // Create department head (Department Head approver)
         deptHead = new User(testOrg.getId(), "head." + suffix + "@acme.com", passwordService.hashPassword("HeadPass123!@#"), "Dave", "DeptHead");
-        deptHead.setRoles(Set.of(Role.DEPARTMENT_HEAD));
+        deptHead.setRoles(Set.of(Role.APPROVER));
         deptHead.setStatus("ACTIVE");
         deptHead = userRepository.save(deptHead);
         deptHeadSession = UUID.randomUUID().toString();
@@ -157,7 +157,7 @@ public class ApprovalWorkflowIntegrationTest {
 
         // Create finance reviewer
         financeManager = new User(testOrg.getId(), "fin." + suffix + "@acme.com", passwordService.hashPassword("FinPass123!@#"), "Fiona", "Finance");
-        financeManager.setRoles(Set.of(Role.FINANCE_REVIEWER));
+        financeManager.setRoles(Set.of(Role.APPROVER));
         financeManager.setStatus("ACTIVE");
         financeManager = userRepository.save(financeManager);
         financeSession = UUID.randomUUID().toString();
@@ -342,7 +342,7 @@ public class ApprovalWorkflowIntegrationTest {
                     "minAmount": 0.00,
                     "maxAmount": 100000.00,
                     "stepOrder": 1,
-                    "approverRole": "DEPARTMENT_HEAD",
+                    "approverRole": "APPROVER",
                     "dueDays": 3
                 }
                 """, testDept.getId());
@@ -363,7 +363,7 @@ public class ApprovalWorkflowIntegrationTest {
                     "minAmount": 30000.00,
                     "maxAmount": 100000.00,
                     "stepOrder": 2,
-                    "approverRole": "FINANCE_REVIEWER",
+                    "approverRole": "APPROVER",
                     "dueDays": 5
                 }
                 """, testDept.getId());
@@ -595,7 +595,7 @@ public class ApprovalWorkflowIntegrationTest {
                     "minAmount": 5000.00,
                     "maxAmount": 25000.00,
                     "stepOrder": 1,
-                    "approverRole": "DEPARTMENT_HEAD",
+                    "approverRole": "APPROVER",
                     "dueDays": 4
                 }
                 """, testDept.getId());

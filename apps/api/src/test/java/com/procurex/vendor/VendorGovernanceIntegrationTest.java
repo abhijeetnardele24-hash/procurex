@@ -117,9 +117,9 @@ class VendorGovernanceIntegrationTest {
         pmSessionToken = UUID.randomUUID().toString();
         sessionRepository.save(new UserSession(pmSessionToken, procurementManager.getId(), testOrg.getId(), "127.0.0.1", "Mozilla", Instant.now().plus(30, ChronoUnit.MINUTES)));
 
-        // Create Finance Reviewer User
-        financeReviewer = new User(testOrg.getId(), "fin." + suffix + "@acme.com", passwordService.hashPassword("FinancePass123!@#"), "Fiona", "Finance");
-        financeReviewer.setRoles(Set.of(Role.FINANCE_REVIEWER));
+        // Create Approver User (formerly Finance Reviewer)
+        financeReviewer = new User(testOrg.getId(), "fin." + suffix + "@acme.com", passwordService.hashPassword("FinancePass123!@#"), "Fiona", "Approver");
+        financeReviewer.setRoles(Set.of(Role.APPROVER));
         financeReviewer.setStatus("ACTIVE");
         financeReviewer = userRepository.save(financeReviewer);
 

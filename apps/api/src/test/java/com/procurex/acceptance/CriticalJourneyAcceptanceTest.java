@@ -120,7 +120,7 @@ public class CriticalJourneyAcceptanceTest {
         testAdmin.setPasswordHash(passwordService.hashPassword("SecureP@ssw0rd123!"));
         testAdmin.setFirstName("Acceptance");
         testAdmin.setLastName("Admin");
-        testAdmin.setRoles(new HashSet<>(Set.of(Role.ADMINISTRATOR, Role.ORG_ADMIN, Role.PROCUREMENT_OFFICER, Role.PROCUREMENT_MANAGER)));
+        testAdmin.setRoles(new HashSet<>(Set.of(Role.ADMINISTRATOR, Role.PROCUREMENT_MANAGER)));
         testAdmin = userRepository.save(testAdmin);
 
         requester = new User();
@@ -139,7 +139,7 @@ public class CriticalJourneyAcceptanceTest {
         approver.setPasswordHash(passwordService.hashPassword("SecureP@ssw0rd123!"));
         approver.setFirstName("Approver");
         approver.setLastName("Boss");
-        approver.setRoles(new HashSet<>(Set.of(Role.FINANCE_REVIEWER, Role.DEPARTMENT_HEAD)));
+        approver.setRoles(new HashSet<>(Set.of(Role.APPROVER)));
         approver = userRepository.save(approver);
 
         category = new Category();
@@ -219,7 +219,7 @@ public class CriticalJourneyAcceptanceTest {
                                 "email", "valid.invite@procurex.test",
                                 "firstName", "Valid",
                                 "lastName", "User",
-                                "roles", List.of("REQUESTER", "DEPARTMENT_HEAD")
+                                "roles", List.of("REQUESTER", "APPROVER")
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.invitationToken").isNotEmpty())
@@ -375,7 +375,7 @@ public class CriticalJourneyAcceptanceTest {
         rule.setName("Finance Approval Threshold");
         rule.setMinAmount(new BigDecimal("1000.00"));
         rule.setStepOrder(1);
-        rule.setApproverRole("FINANCE_REVIEWER");
+        rule.setApproverRole("APPROVER");
         rule.setDueDays(3);
         rule.setStatus("ACTIVE");
         approvalRuleRepository.save(rule);
