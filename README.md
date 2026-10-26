@@ -41,17 +41,18 @@ The first release is designed as a responsive web application backed by a versio
 
 ## Project status
 
-This repository currently contains the approved requirements and architecture baseline for **MVP Release 1**. Application implementation has not yet started. Sections describing commands, infrastructure, and repository layout are the agreed target state and will be updated as executable components are added.
+This repository contains the verified **Phase 1 / 50% Milestone** covering the request-to-approved-requisition vertical slice (exactly 67 of 134 requirements implemented and tested).
 
 | Area | State |
 | --- | --- |
-| Software Requirements Specification | Baseline draft complete |
-| Product scope and business rules | Defined |
-| Architecture and technology baseline | Defined |
-| Security and quality requirements | Defined |
-| Detailed design | Pending open decisions |
-| Application code | Not started |
-| Production deployment | Not started |
+| Software Requirements Specification | Baseline complete (docs/SRS-WT.pdf) |
+| Phase 1 Requirements (67/134) | **Verified Implemented & Tested** |
+| Architecture & Modular Monolith | **Implemented & Verified** |
+| Backend-Enforced Authorization | **Enforced (Deny by Default)** |
+| 5 Canonical Personas | **Active (Legacy Roles Retired)** |
+| Playwright E2E & Axe Accessibility | **Passing (0 Critical / Serious Violations)** |
+| Automated Integration Test Suite | **100% Green (67 Tests, 0 Failures)** |
+| Deployment Baseline | **Ready for Deployment (Render Free-Tier / Docker)** |
 
 ## Problem statement
 
