@@ -23,7 +23,7 @@ public class DataSourceConfig {
     @Value("${spring.datasource.username:postgres}")
     private String username;
 
-    @Value("${spring.datasource.password:}")
+    @Value("${spring.datasource.password:postgres}")
     private String password;
 
     @Value("${spring.datasource.hikari.maximum-pool-size:10}")
@@ -36,6 +36,10 @@ public class DataSourceConfig {
         String jdbcUrl = rawUrl;
         String dbUser = username;
         String dbPassword = password;
+
+        if ((dbPassword == null || dbPassword.isBlank()) && System.getenv("DATABASE_PASSWORD") != null) {
+            dbPassword = System.getenv("DATABASE_PASSWORD");
+        }
 
         try {
             if (rawUrl.startsWith("postgres://") || rawUrl.startsWith("postgresql://")) {
