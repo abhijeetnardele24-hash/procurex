@@ -206,9 +206,9 @@ public class UserManagementService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status: " + status);
         }
 
-        // FR-ORG-004: Ensure we do not deactivate the last active ORG_ADMIN
-        if (user.getRoles().contains(Role.ORG_ADMIN) && !"ACTIVE".equals(targetStatus)) {
-            long adminCount = userRepository.countByOrganizationIdAndRolesContainingAndStatus(organizationId, Role.ORG_ADMIN, "ACTIVE");
+        // FR-ORG-004: Ensure we do not deactivate the last active ADMINISTRATOR
+        if (user.getRoles().contains(Role.ADMINISTRATOR) && !"ACTIVE".equals(targetStatus)) {
+            long adminCount = userRepository.countByOrganizationIdAndRolesContainingAndStatus(organizationId, Role.ADMINISTRATOR, "ACTIVE");
             if (adminCount <= 1) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot deactivate the only active Organization Administrator");
             }
@@ -243,11 +243,11 @@ public class UserManagementService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "At least one role must be assigned");
         }
 
-        // FR-ORG-004: If removing ORG_ADMIN from user, ensure at least one active ORG_ADMIN remains
-        if (user.getRoles().contains(Role.ORG_ADMIN) && !newRoles.contains(Role.ORG_ADMIN)) {
-            long adminCount = userRepository.countByOrganizationIdAndRolesContainingAndStatus(organizationId, Role.ORG_ADMIN, "ACTIVE");
+        // FR-ORG-004: If removing ADMINISTRATOR from user, ensure at least one active ADMINISTRATOR remains
+        if (user.getRoles().contains(Role.ADMINISTRATOR) && !newRoles.contains(Role.ADMINISTRATOR)) {
+            long adminCount = userRepository.countByOrganizationIdAndRolesContainingAndStatus(organizationId, Role.ADMINISTRATOR, "ACTIVE");
             if (adminCount <= 1) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot remove ORG_ADMIN role from the only active Organization Administrator");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot remove ADMINISTRATOR role from the only active Organization Administrator");
             }
         }
 

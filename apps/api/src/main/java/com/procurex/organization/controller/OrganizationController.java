@@ -28,7 +28,7 @@ public class OrganizationController {
     }
 
     @PutMapping("/api/v1/organization")
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<OrganizationDto> updateOrganization(
         @AuthenticationPrincipal User user,
         @Valid @RequestBody UpdateOrganizationRequest req
@@ -42,7 +42,7 @@ public class OrganizationController {
     }
 
     @PostMapping({"/api/v1/organization/departments", "/api/v1/departments"})
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<DepartmentDto> createDepartment(
         @AuthenticationPrincipal User user,
         @Valid @RequestBody CreateDepartmentRequest req
@@ -52,7 +52,7 @@ public class OrganizationController {
     }
 
     @PutMapping({"/api/v1/organization/departments/{id}", "/api/v1/departments/{id}"})
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<DepartmentDto> updateDepartment(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -67,7 +67,7 @@ public class OrganizationController {
     }
 
     @PostMapping({"/api/v1/organization/locations", "/api/v1/locations"})
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<LocationDto> createLocation(
         @AuthenticationPrincipal User user,
         @Valid @RequestBody CreateLocationRequest req
@@ -77,7 +77,7 @@ public class OrganizationController {
     }
 
     @PutMapping({"/api/v1/organization/locations/{id}", "/api/v1/locations/{id}"})
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<LocationDto> updateLocation(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -87,13 +87,13 @@ public class OrganizationController {
     }
 
     @GetMapping({"/api/v1/organization/numbering-sequences", "/api/v1/numbering-sequences"})
-    @PreAuthorize("hasRole('ORG_ADMIN') or hasRole('AUDITOR')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<List<NumberingSequenceDto>> getNumberingSequences(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(organizationService.getNumberingSequences(user.getOrganizationId()));
     }
 
     @PutMapping({"/api/v1/organization/numbering-sequences/{id}", "/api/v1/numbering-sequences/{id}"})
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<NumberingSequenceDto> updateNumberingSequence(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,

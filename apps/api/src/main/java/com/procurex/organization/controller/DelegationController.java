@@ -44,7 +44,7 @@ public class DelegationController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ORG_ADMIN') or hasRole('AUDITOR')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<List<DelegationDto>> getAllOrganizationDelegations(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(delegationService.listAllOrganizationDelegations(user.getOrganizationId()));
     }
@@ -54,7 +54,7 @@ public class DelegationController {
         @AuthenticationPrincipal User user,
         @PathVariable UUID id
     ) {
-        boolean isAdmin = user.getRoles().contains(Role.ORG_ADMIN);
+        boolean isAdmin = user.getRoles().contains(Role.ADMINISTRATOR);
         delegationService.revokeDelegation(user.getOrganizationId(), id, user.getId(), isAdmin);
         return ResponseEntity.noContent().build();
     }

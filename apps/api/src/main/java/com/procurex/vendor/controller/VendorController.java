@@ -38,7 +38,7 @@ public class VendorController {
 
     // Staff Invitation Endpoint
     @PostMapping("/api/v1/vendors/invite")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
     public ResponseEntity<Map<String, Object>> inviteVendor(
         @AuthenticationPrincipal User user,
         @Valid @RequestBody InviteVendorRequest req
@@ -77,7 +77,7 @@ public class VendorController {
 
     // Update Vendor Master
     @PutMapping("/api/v1/vendors/{id}")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
     public ResponseEntity<VendorDetailDto> updateVendorMaster(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -88,7 +88,7 @@ public class VendorController {
 
     // Transition Vendor Status (Approve, Return, Suspend, Reactivate)
     @PostMapping("/api/v1/vendors/{id}/status")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
     public ResponseEntity<VendorDetailDto> transitionVendorStatus(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -107,9 +107,9 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.saveBankDetails(id, req, user.getId(), user));
     }
 
-    // Decrypt Bank Details (FINANCE_REVIEWER or ORG_ADMIN with Audit Log)
+    // Decrypt Bank Details (APPROVER or ADMINISTRATOR with Audit Log)
     @GetMapping("/api/v1/vendors/{id}/bank-details/decrypted")
-    @PreAuthorize("hasAnyRole('FINANCE_REVIEWER', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR')")
     public ResponseEntity<DecryptedBankDetailsDto> getDecryptedBankDetails(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id
@@ -119,7 +119,7 @@ public class VendorController {
 
     // Verify Document
     @PostMapping("/api/v1/vendors/{id}/documents/{docId}/verify")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
     public ResponseEntity<VendorDocumentDto> verifyDocument(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -131,7 +131,7 @@ public class VendorController {
 
     // List Expiring Documents
     @GetMapping("/api/v1/vendors/documents/expiring")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
     public ResponseEntity<List<VendorDocumentDto>> listExpiringDocuments(
         @AuthenticationPrincipal User user,
         @RequestParam(defaultValue = "30") int withinDays
