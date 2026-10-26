@@ -320,7 +320,19 @@ class VendorGovernanceIntegrationTest {
             "CURRENT"
         );
 
-        // Staff saves bank details
+        // 1. By default, vendor bank details are disabled at organization level -> 403 Forbidden
+        mockMvc.perform(put("/api/v1/vendors/" + vendor.getId() + "/bank-details")
+                .with(csrf())
+                .cookie(new Cookie("px_session", pmSessionToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(saveReq)))
+            .andExpect(status().isForbidden());
+
+        // 2. Enable bank details feature for testOrg
+        testOrg.setEnableVendorBankDetails(true);
+        testOrg = organizationRepository.save(testOrg);
+
+        // 3. Staff saves bank details -> succeeds
         mockMvc.perform(put("/api/v1/vendors/" + vendor.getId() + "/bank-details")
                 .with(csrf())
                 .cookie(new Cookie("px_session", pmSessionToken))
@@ -330,20 +342,25 @@ class VendorGovernanceIntegrationTest {
             .andExpect(jsonPath("$.bankName").value("HDFC Bank"))
             .andExpect(jsonPath("$.accountNumberMask").value("****9012"));
 
-        // Standard vendor details endpoint only returns masked account number
+        // 4. Standard vendor details endpoint only returns masked account number
         mockMvc.perform(get("/api/v1/vendors/" + vendor.getId())
                 .cookie(new Cookie("px_session", pmSessionToken)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.bankDetails.accountNumberMask").value("****9012"));
 
-        // Finance Reviewer calls decrypted endpoint -> returns full account number
+        // 5. APPROVER attempts to call decrypted endpoint -> must be 403 Forbidden
         mockMvc.perform(get("/api/v1/vendors/" + vendor.getId() + "/bank-details/decrypted")
                 .cookie(new Cookie("px_session", financeSessionToken)))
+            .andExpect(status().isForbidden());
+
+        // 6. Procurement Manager calls decrypted endpoint -> returns full account number
+        mockMvc.perform(get("/api/v1/vendors/" + vendor.getId() + "/bank-details/decrypted")
+                .cookie(new Cookie("px_session", pmSessionToken)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.decryptedAccountNumber").value("50100456789012"))
             .andExpect(jsonPath("$.routingCode").value("HDFC0001234"));
 
-        // Verify audit event VENDOR_BANK_DETAILS_ACCESSED was recorded
+        // 7. Verify audit event VENDOR_BANK_DETAILS_ACCESSED was recorded
         assertThat(auditEventRepository.findByEventTypeOrderByServerTimestampDesc("VENDOR_BANK_DETAILS_ACCESSED"))
             .isNotEmpty();
     }

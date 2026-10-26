@@ -52,10 +52,17 @@ public class VendorController {
 
     // List Vendors (Internal staff)
     @GetMapping("/api/v1/vendors")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'REQUESTER', 'APPROVER')")
     public ResponseEntity<List<VendorSummaryDto>> getVendors(
         @AuthenticationPrincipal User user,
         @RequestParam(required = false) String status
     ) {
+        if (user == null) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        if (user.getRoles().contains(com.procurex.identity.domain.Role.VENDOR_USER)) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.FORBIDDEN, "Vendor users are not authorized to view the vendor directory");
+        }
         return ResponseEntity.ok(vendorService.getVendors(user.getOrganizationId(), status));
     }
 
@@ -107,13 +114,20 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.saveBankDetails(id, req, user.getId(), user));
     }
 
-    // Decrypt Bank Details (APPROVER or ADMINISTRATOR with Audit Log)
+    // Decrypt Bank Details (PROCUREMENT_MANAGER or ADMINISTRATOR with Audit Log)
     @GetMapping("/api/v1/vendors/{id}/bank-details/decrypted")
-    @PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR')")
+    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
     public ResponseEntity<DecryptedBankDetailsDto> getDecryptedBankDetails(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id
     ) {
+        if (user == null) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        if (!user.getRoles().contains(com.procurex.identity.domain.Role.PROCUREMENT_MANAGER) &&
+            !user.getRoles().contains(com.procurex.identity.domain.Role.ADMINISTRATOR)) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.FORBIDDEN, "Only procurement managers and administrators may access decrypted bank details");
+        }
         return ResponseEntity.ok(vendorService.getDecryptedBankDetails(user.getOrganizationId(), id, user.getId()));
     }
 

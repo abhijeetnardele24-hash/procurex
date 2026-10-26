@@ -106,6 +106,7 @@ public class CriticalJourneyAcceptanceTest {
         organization.setCode("E2E" + suffix);
         organization.setName("Acceptance Test Org " + suffix);
         organization.setBaseCurrency("USD");
+        organization.setEnableVendorBankDetails(true);
         organization = organizationRepository.save(organization);
 
         department = new Department();
