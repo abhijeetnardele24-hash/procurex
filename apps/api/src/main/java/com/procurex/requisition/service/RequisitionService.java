@@ -124,6 +124,9 @@ public class RequisitionService {
 
         // FR-REQ-011: Sequential org-specific reference number (REQ-YYYY-XXXXX)
         String reqNumber = numberingSequenceService.nextFormattedNumber(orgId, "REQUISITION");
+        while (requisitionRepository.existsByOrgIdAndRequisitionNumber(orgId, reqNumber)) {
+            reqNumber = numberingSequenceService.nextFormattedNumber(orgId, "REQUISITION");
+        }
 
         Requisition requisition = new Requisition(
                 orgId,
