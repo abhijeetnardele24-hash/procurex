@@ -29,6 +29,7 @@ import { VendorRegistrationView } from './views/vendors/VendorRegistrationView';
 import { CatalogView } from './views/catalog/CatalogView';
 import { OrganizationAdminView } from './views/organization/OrganizationAdminView';
 import { AuditTrailView } from './views/audit/AuditTrailView';
+import { NotAuthorizedView } from './views/error/NotAuthorizedView';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,13 +40,18 @@ const queryClient = new QueryClient({
   },
 });
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+  allowedRoles?: string[];
+}
+
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#F8FAFC' }}>
-        <div style={{ textAlign: 'center', color: '#64748B' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: 'var(--px-canvas-oat, #F2EEE6)' }}>
+        <div style={{ textAlign: 'center', color: 'var(--px-ink-muted, #565C52)' }}>
           <div className="spinner-border text-primary" role="status" style={{ marginBottom: '1rem' }} />
           <div>Verifying security session...</div>
         </div>
@@ -55,6 +61,14 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && allowedRoles.length > 0) {
+    const userRoles = user.roles || [];
+    const isAllowed = userRoles.includes('ADMINISTRATOR') || allowedRoles.some((r) => userRoles.includes(r));
+    if (!isAllowed) {
+      return <NotAuthorizedView />;
+    }
   }
 
   return <>{children}</>;
@@ -74,6 +88,15 @@ export const App: React.FC = () => {
             <Route path="/accept-invitation" element={<AcceptInvitationView />} />
             <Route path="/vendor-register" element={<VendorRegistrationView />} />
 
+            {/* Authentication Path Compatibility Aliases */}
+            <Route path="/auth/login" element={<Navigate to="/login" replace />} />
+            <Route path="/auth/mfa" element={<Navigate to="/mfa-challenge" replace />} />
+            <Route path="/auth/forgot-password" element={<Navigate to="/forgot-password" replace />} />
+            <Route path="/auth/reset-password" element={<Navigate to="/reset-password" replace />} />
+            <Route path="/auth/invitations/accept" element={<Navigate to="/accept-invitation" replace />} />
+            <Route path="/auth/accept-invitation" element={<Navigate to="/accept-invitation" replace />} />
+            <Route path="/not-authorized" element={<NotAuthorizedView />} />
+
             {/* Protected Enterprise Control Desk Routes */}
             <Route
               path="/"
@@ -86,27 +109,104 @@ export const App: React.FC = () => {
               <Route index element={<Navigate to="/requisitions" replace />} />
 
               {/* Requisitions */}
-              <Route path="requisitions" element={<RequisitionListView />} />
-              <Route path="requisitions/new" element={<RequisitionFormView />} />
-              <Route path="requisitions/:id" element={<RequisitionDetailView />} />
-              <Route path="requisitions/:id/edit" element={<RequisitionFormView />} />
+              <Route
+                path="requisitions"
+                element={
+                  <ProtectedRoute allowedRoles={['REQUESTER', 'APPROVER', 'PROCUREMENT_MANAGER', 'ADMINISTRATOR']}>
+                    <RequisitionListView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="requisitions/new"
+                element={
+                  <ProtectedRoute allowedRoles={['REQUESTER', 'ADMINISTRATOR']}>
+                    <RequisitionFormView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="requisitions/:id"
+                element={
+                  <ProtectedRoute allowedRoles={['REQUESTER', 'APPROVER', 'PROCUREMENT_MANAGER', 'ADMINISTRATOR']}>
+                    <RequisitionDetailView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="requisitions/:id/edit"
+                element={
+                  <ProtectedRoute allowedRoles={['REQUESTER', 'ADMINISTRATOR']}>
+                    <RequisitionFormView />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Approvals */}
-              <Route path="approvals" element={<ApprovalInboxView />} />
-              <Route path="approvals/rules" element={<ApprovalRulesView />} />
+              <Route
+                path="approvals"
+                element={
+                  <ProtectedRoute allowedRoles={['APPROVER', 'ADMINISTRATOR']}>
+                    <ApprovalInboxView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="approvals/rules"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR']}>
+                    <ApprovalRulesView />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Vendors */}
-              <Route path="vendors" element={<VendorDirectoryView />} />
-              <Route path="vendors/:id" element={<VendorDetailView />} />
+              <Route
+                path="vendors"
+                element={
+                  <ProtectedRoute allowedRoles={['PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <VendorDirectoryView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="vendors/:id"
+                element={
+                  <ProtectedRoute allowedRoles={['PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <VendorDetailView />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Catalog Master */}
-              <Route path="catalog" element={<CatalogView />} />
+              <Route
+                path="catalog"
+                element={
+                  <ProtectedRoute allowedRoles={['PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'REQUESTER']}>
+                    <CatalogView />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Organization & Users */}
-              <Route path="organization" element={<OrganizationAdminView />} />
+              <Route
+                path="organization"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR']}>
+                    <OrganizationAdminView />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Forensic Audit Trail */}
-              <Route path="audit" element={<AuditTrailView />} />
+              <Route
+                path="audit"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR']}>
+                    <AuditTrailView />
+                  </ProtectedRoute>
+                }
+              />
             </Route>
 
             {/* Fallback */}

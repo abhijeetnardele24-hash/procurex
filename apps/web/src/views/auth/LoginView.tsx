@@ -35,7 +35,7 @@ export const LoginView: React.FC = () => {
     try {
       const res = await login(email, password);
       if (res.mfaRequired) {
-        navigate('/auth/mfa', { state: { userId: res.userId, email } });
+        navigate('/mfa-challenge', { state: { userId: res.userId, email } });
       } else if (res.roles?.includes('VENDOR_USER') && !res.roles?.includes('ADMINISTRATOR')) {
         navigate('/vendors');
       } else {
@@ -152,7 +152,7 @@ export const LoginView: React.FC = () => {
                   Password
                 </label>
                 <Link
-                  to="/auth/forgot-password"
+                  to="/forgot-password"
                   className="small text-decoration-none"
                   style={{ color: 'var(--px-lapis-primary, #3559A8)', fontSize: '0.8rem', fontWeight: 500 }}
                 >

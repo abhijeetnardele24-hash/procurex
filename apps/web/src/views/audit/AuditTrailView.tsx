@@ -61,6 +61,7 @@ export const AuditTrailView: React.FC = () => {
 
   useEffect(() => {
     fetchEvents(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleFilterSubmit = (e: React.FormEvent) => {

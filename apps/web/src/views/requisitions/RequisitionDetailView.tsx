@@ -85,6 +85,7 @@ export const RequisitionDetailView: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const handleCancelRequisition = async () => {

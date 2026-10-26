@@ -78,6 +78,7 @@ export const RequisitionFormView: React.FC = () => {
         setUnitsDefaults(uoms[0].id);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setUnitsDefaults = (defaultUomId: string) => {
@@ -127,7 +128,7 @@ export const RequisitionFormView: React.FC = () => {
       sum += Math.round(q * p * 100) / 100;
     }
     setGrandTotal(Math.round(sum * 100) / 100);
-  }, [lines.map((l) => `${l.quantity}-${l.estimatedUnitPrice}`).join(',')]);
+  }, [lines]);
 
   const handleLineChange = (index: number, field: keyof FormLine, value: any) => {
     setLines((prev) => {

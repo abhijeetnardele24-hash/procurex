@@ -50,6 +50,7 @@ export const RequisitionListView: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, status, departmentId]);
 
   const handleFilterSubmit = (e: React.FormEvent) => {
@@ -95,6 +96,7 @@ export const RequisitionListView: React.FC = () => {
                   type="text"
                   className="form-control form-control-sm border-start-0"
                   placeholder="Search by reference #..."
+                  aria-label="Search by reference number"
                   value={refNumber}
                   onChange={(e) => setRefNumber(e.target.value)}
                   style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}
@@ -105,6 +107,7 @@ export const RequisitionListView: React.FC = () => {
             <div className="col-6 col-md-2">
               <select
                 className="form-select form-select-sm"
+                aria-label="Filter by Status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
                 style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))', background: '#FFFFFF' }}
@@ -122,6 +125,7 @@ export const RequisitionListView: React.FC = () => {
             <div className="col-6 col-md-2">
               <select
                 className="form-select form-select-sm"
+                aria-label="Filter by Department"
                 value={departmentId}
                 onChange={(e) => setDepartmentId(e.target.value)}
                 style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))', background: '#FFFFFF' }}
@@ -140,6 +144,7 @@ export const RequisitionListView: React.FC = () => {
                 type="number"
                 className="form-control form-control-sm"
                 placeholder="Min Amount ($)"
+                aria-label="Minimum Amount"
                 value={minAmount}
                 onChange={(e) => setMinAmount(e.target.value)}
                 style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}
@@ -151,6 +156,7 @@ export const RequisitionListView: React.FC = () => {
                 type="number"
                 className="form-control form-control-sm"
                 placeholder="Max Amount ($)"
+                aria-label="Maximum Amount"
                 value={maxAmount}
                 onChange={(e) => setMaxAmount(e.target.value)}
                 style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}
