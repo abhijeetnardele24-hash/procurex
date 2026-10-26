@@ -43,7 +43,7 @@ export const authApi = {
       body: JSON.stringify({ token, firstName, lastName, password }),
     }),
 
-  getMe: () => apiFetch<{ user: User; organizations: Organization[] }>('/api/v1/auth/me'),
+  getMe: () => apiFetch<User>('/api/v1/auth/me'),
 
   logout: () =>
     apiFetch<{ message: string }>('/api/v1/auth/logout', {

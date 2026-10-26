@@ -1,7 +1,9 @@
 import { apiFetch } from './client';
-import { Department, Location, User, Delegation } from '../types';
+import { Department, Location, User, Delegation, Organization } from '../types';
 
 export const organizationApi = {
+  getOrganization: () => apiFetch<Organization>('/api/v1/organization'),
+
   listDepartments: () => apiFetch<Department[]>('/api/v1/departments'),
 
   createDepartment: (code: string, name: string) =>

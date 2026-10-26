@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/organization")
 public class OrganizationController {
 
     private final OrganizationService organizationService;
@@ -23,12 +22,12 @@ public class OrganizationController {
         this.organizationService = organizationService;
     }
 
-    @GetMapping
+    @GetMapping("/api/v1/organization")
     public ResponseEntity<OrganizationDto> getOrganization(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(organizationService.getOrganization(user.getOrganizationId()));
     }
 
-    @PutMapping
+    @PutMapping("/api/v1/organization")
     @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<OrganizationDto> updateOrganization(
         @AuthenticationPrincipal User user,
@@ -37,12 +36,12 @@ public class OrganizationController {
         return ResponseEntity.ok(organizationService.updateOrganization(user.getOrganizationId(), req, user.getId()));
     }
 
-    @GetMapping("/departments")
+    @GetMapping({"/api/v1/organization/departments", "/api/v1/departments"})
     public ResponseEntity<List<DepartmentDto>> getDepartments(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(organizationService.getDepartments(user.getOrganizationId()));
     }
 
-    @PostMapping("/departments")
+    @PostMapping({"/api/v1/organization/departments", "/api/v1/departments"})
     @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<DepartmentDto> createDepartment(
         @AuthenticationPrincipal User user,
@@ -52,7 +51,7 @@ public class OrganizationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PutMapping("/departments/{id}")
+    @PutMapping({"/api/v1/organization/departments/{id}", "/api/v1/departments/{id}"})
     @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<DepartmentDto> updateDepartment(
         @AuthenticationPrincipal User user,
@@ -62,12 +61,12 @@ public class OrganizationController {
         return ResponseEntity.ok(organizationService.updateDepartment(user.getOrganizationId(), id, req, user.getId()));
     }
 
-    @GetMapping("/locations")
+    @GetMapping({"/api/v1/organization/locations", "/api/v1/locations"})
     public ResponseEntity<List<LocationDto>> getLocations(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(organizationService.getLocations(user.getOrganizationId()));
     }
 
-    @PostMapping("/locations")
+    @PostMapping({"/api/v1/organization/locations", "/api/v1/locations"})
     @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<LocationDto> createLocation(
         @AuthenticationPrincipal User user,
@@ -77,7 +76,7 @@ public class OrganizationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PutMapping("/locations/{id}")
+    @PutMapping({"/api/v1/organization/locations/{id}", "/api/v1/locations/{id}"})
     @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<LocationDto> updateLocation(
         @AuthenticationPrincipal User user,
@@ -87,13 +86,13 @@ public class OrganizationController {
         return ResponseEntity.ok(organizationService.updateLocation(user.getOrganizationId(), id, req, user.getId()));
     }
 
-    @GetMapping("/numbering-sequences")
+    @GetMapping({"/api/v1/organization/numbering-sequences", "/api/v1/numbering-sequences"})
     @PreAuthorize("hasRole('ORG_ADMIN') or hasRole('AUDITOR')")
     public ResponseEntity<List<NumberingSequenceDto>> getNumberingSequences(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(organizationService.getNumberingSequences(user.getOrganizationId()));
     }
 
-    @PutMapping("/numbering-sequences/{id}")
+    @PutMapping({"/api/v1/organization/numbering-sequences/{id}", "/api/v1/numbering-sequences/{id}"})
     @PreAuthorize("hasRole('ORG_ADMIN')")
     public ResponseEntity<NumberingSequenceDto> updateNumberingSequence(
         @AuthenticationPrincipal User user,
@@ -103,7 +102,7 @@ public class OrganizationController {
         return ResponseEntity.ok(organizationService.updateNumberingSequence(user.getOrganizationId(), id, req, user.getId()));
     }
 
-    @GetMapping("/numbering-sequences/preview")
+    @GetMapping({"/api/v1/organization/numbering-sequences/preview", "/api/v1/numbering-sequences/preview"})
     public ResponseEntity<String> previewNextNumber(
         @AuthenticationPrincipal User user,
         @RequestParam String entityType

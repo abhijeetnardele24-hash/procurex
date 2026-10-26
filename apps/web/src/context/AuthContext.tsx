@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Organization } from '../types';
 import { authApi } from '../api/authApi';
+import { organizationApi } from '../api/organizationApi';
 
 interface AuthContextType {
   user: User | null;
@@ -24,18 +25,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const initAuth = async () => {
     try {
-      const data = await authApi.getMe();
-      setUser(data.user);
-      setOrganizations(data.organizations || []);
+      const profile = await authApi.getMe();
+      setUser(profile);
+      localStorage.setItem('px_tenant_id', profile.organizationId);
 
-      const savedOrgId = localStorage.getItem('px_tenant_id');
-      const matchedOrg = (data.organizations || []).find((o) => o.id === savedOrgId);
-      const activeOrg = matchedOrg || (data.organizations && data.organizations[0]) || null;
-
-      if (activeOrg) {
-        setCurrentOrg(activeOrg);
-        localStorage.setItem('px_tenant_id', activeOrg.id);
-      }
+      const organization = await organizationApi.getOrganization();
+      setOrganizations([organization]);
+      setCurrentOrg(organization);
     } catch {
       setUser(null);
       setOrganizations([]);
