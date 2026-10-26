@@ -4,7 +4,9 @@ import { organizationApi } from '../../api/organizationApi';
 import { catalogApi } from '../../api/catalogApi';
 import { ApprovalRule, Department, Category } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ControlStrip } from '../../components/layout/ControlStrip';
 import { formatRoleLabel } from '../../utils/roles';
+import { Plus, Shield, CheckCircle, AlertTriangle } from 'lucide-react';
 
 export const ApprovalRulesView: React.FC = () => {
   const [rules, setRules] = useState<ApprovalRule[]>([]);
@@ -114,292 +116,337 @@ export const ApprovalRulesView: React.FC = () => {
   };
 
   return (
-    <div className="view-container">
-      <div className="view-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>Approval Matrix & Routing Rules</h1>
-          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>
-            Configure multi-tiered, threshold-based approval steps and governance constraints (FR-APR-001, FR-APR-003, FR-APR-004).
-          </p>
-        </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => setShowCreateModal(true)}
-          id="btn-create-approval-rule"
-        >
-          + Add Approval Rule
-        </button>
-      </div>
-
-      {error && (
-        <div className="alert alert-danger" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#fee2e2', color: '#991b1b', borderRadius: '4px' }}>
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="alert alert-success" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: '4px' }}>
-          {success}
-        </div>
-      )}
-
-      {loading ? (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-secondary)' }}>
-          Loading approval rules...
-        </div>
-      ) : rules.length === 0 ? (
-        <div className="card" style={{ padding: '3rem', textAlign: 'center', background: 'var(--color-surface)' }}>
-          <h3>No Approval Rules Configured</h3>
-          <p style={{ color: 'var(--color-text-secondary)', maxWidth: '460px', margin: '0.5rem auto 1.5rem' }}>
-            Define routing rules specifying approver roles, minimum thresholds, and department criteria to route requisitions automatically.
-          </p>
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-            Create First Rule
+    <div>
+      <ControlStrip
+        title="Approval Matrix & Routing Rules"
+        subtitle="Configure multi-tiered, threshold-based approval steps and governance constraints (FR-APR-001, FR-APR-003, FR-APR-004)"
+        badge={
+          <span
+            className="badge px-2 py-1"
+            style={{
+              background: 'var(--px-pine-soft-bg, #E2EEE9)',
+              color: 'var(--px-pine-primary, #195C4A)',
+              border: '1px solid rgba(25, 92, 74, 0.2)',
+            }}
+          >
+            {rules.length} Configured Rules
+          </span>
+        }
+        breadcrumbs={[
+          { label: 'ProcureX', href: '/' },
+          { label: 'Approvals', href: '/approvals' },
+          { label: 'Routing Matrix' },
+        ]}
+        actions={
+          <button
+            className="btn btn-sm btn-px btn-px-primary d-inline-flex align-items-center gap-1"
+            onClick={() => setShowCreateModal(true)}
+            id="btn-create-approval-rule"
+            style={{ height: '34px' }}
+          >
+            <Plus size={14} /> Add Approval Rule
           </button>
-        </div>
-      ) : (
-        <div className="card" style={{ overflowX: 'auto', background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)' }}>
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Step Order</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Rule Name</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Role / Authority</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Threshold Range</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Department</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>SLA (Days)</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rules.map((rule) => {
-                const dept = departments.find((d) => d.id === rule.departmentId);
-                return (
-                  <tr key={rule.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>Step {rule.stepOrder}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <div style={{ fontWeight: 500 }}>{rule.name}</div>
-                      {rule.description && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>{rule.description}</div>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <span className="badge badge-secondary" style={{ padding: '0.2rem 0.5rem', borderRadius: '4px', background: 'var(--color-bg-secondary)', fontSize: '0.8rem' }}>
-                        {formatRoleLabel(rule.approverRole)}
-                      </span>
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      ${rule.minAmount.toLocaleString()} {rule.maxAmount ? `to $${rule.maxAmount.toLocaleString()}` : '+'}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-secondary)' }}>
-                      {dept ? dept.name : 'All Departments'}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{rule.dueDays}d</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <StatusBadge status={rule.status} />
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
-                      <button
-                        className="btn btn-sm btn-outline"
-                        onClick={() => handleToggleStatus(rule)}
-                        style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
-                      >
-                        {rule.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
+        }
+      />
+
+      <div className="container-fluid px-4 pb-5">
+        {error && (
+          <div
+            className="alert d-flex align-items-center gap-2 py-2 px-3 mb-4 small"
+            role="alert"
+            style={{
+              background: 'var(--px-danger-bg, #F7E5E2)',
+              color: 'var(--px-danger, #A83B35)',
+              border: '1px solid rgba(168, 59, 53, 0.25)',
+              borderRadius: '8px',
+            }}
+          >
+            <AlertTriangle size={18} className="flex-shrink-0" />
+            <div>{error}</div>
+          </div>
+        )}
+
+        {success && (
+          <div
+            className="alert d-flex align-items-center gap-2 py-2 px-3 mb-4 small"
+            role="alert"
+            style={{
+              background: 'var(--px-success-bg, #E4F2EA)',
+              color: 'var(--px-success, #277A55)',
+              border: '1px solid rgba(39, 122, 85, 0.25)',
+              borderRadius: '8px',
+            }}
+          >
+            <CheckCircle size={18} className="flex-shrink-0" />
+            <div>{success}</div>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="text-center py-5 text-secondary">
+            <div className="spinner-border spinner-border-sm text-primary me-2" role="status" />
+            Loading approval rules matrix...
+          </div>
+        ) : rules.length === 0 ? (
+          <div className="card surface-card border-0 p-5 text-center" style={{ background: '#FBFAF7', borderRadius: '12px' }}>
+            <Shield size={36} className="mx-auto mb-2 text-secondary" />
+            <h3 className="h6 fw-bold text-dark mb-1">No Approval Rules Configured</h3>
+            <p className="text-secondary small mb-3" style={{ maxWidth: '460px', margin: '0 auto' }}>
+              Define routing rules specifying approver roles, minimum thresholds, and department criteria to route requisitions automatically.
+            </p>
+            <div>
+              <button className="btn btn-sm btn-px btn-px-primary" onClick={() => setShowCreateModal(true)}>
+                Create First Rule
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="table-enterprise-container mb-4">
+            <div className="table-scroll">
+              <table className="table-enterprise">
+                <thead>
+                  <tr>
+                    <th scope="col" className="ps-4">Step sequence</th>
+                    <th scope="col">Rule name</th>
+                    <th scope="col">Authority role</th>
+                    <th scope="col" className="col-num">Threshold range</th>
+                    <th scope="col">Department scope</th>
+                    <th scope="col">SLA (Days)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" className="col-num pe-4">Actions</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                </thead>
+                <tbody>
+                  {rules.map((rule) => {
+                    const dept = departments.find((d) => d.id === rule.departmentId);
+                    return (
+                      <tr key={rule.id}>
+                        <td className="ps-4 font-monospace fw-semibold text-dark">Step {rule.stepOrder}</td>
+                        <td>
+                          <div className="fw-medium text-dark">{rule.name}</div>
+                          {rule.description && (
+                            <div className="text-secondary small" style={{ fontSize: '0.78rem' }}>{rule.description}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className="badge"
+                            style={{
+                              background: 'var(--px-pine-soft-bg, #E2EEE9)',
+                              color: 'var(--px-pine-primary, #195C4A)',
+                              border: '1px solid rgba(25, 92, 74, 0.2)',
+                              fontSize: '0.74rem',
+                            }}
+                          >
+                            {formatRoleLabel(rule.approverRole)}
+                          </span>
+                        </td>
+                        <td className="col-num num-currency" style={{ color: 'var(--px-ink-primary, #20231F)' }}>
+                          ${rule.minAmount.toLocaleString()} {rule.maxAmount ? `to $${rule.maxAmount.toLocaleString()}` : '+'}
+                        </td>
+                        <td className="text-secondary">
+                          {dept ? dept.name : 'All Departments'}
+                        </td>
+                        <td className="text-secondary font-monospace" style={{ fontSize: '0.8125rem' }}>{rule.dueDays}d</td>
+                        <td>
+                          <StatusBadge status={rule.status} />
+                        </td>
+                        <td className="col-num pe-4">
+                          <button
+                            className="btn btn-sm btn-px btn-px-secondary"
+                            onClick={() => handleToggleStatus(rule)}
+                            style={{ height: '28px', fontSize: '0.75rem', padding: '0 8px' }}
+                          >
+                            {rule.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Modal: Create Approval Rule */}
       {showCreateModal && (
         <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
+          className="modal show d-block"
+          tabIndex={-1}
+          style={{ backgroundColor: 'rgba(32, 35, 31, 0.45)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
         >
-          <div
-            className="modal-card"
-            style={{
-              background: 'var(--color-surface)',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              width: '100%',
-              maxWidth: '560px',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Create Approval Rule</h2>
-            <form onSubmit={handleCreateRule}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Rule Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Executive Budgetary Sign-off"
-                  value={newRule.name}
-                  onChange={(e) => setNewRule({ ...newRule, name: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                />
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px', background: '#FBFAF7', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.16))' }}>
+              <div className="modal-header border-bottom py-3 px-4">
+                <h5 className="modal-title fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '1.1rem' }}>
+                  Create Approval Rule
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowCreateModal(false)} />
               </div>
+              <form onSubmit={handleCreateRule}>
+                <div className="modal-body p-4">
+                  <div className="mb-3">
+                    <label className="form-label-px">
+                      Rule Name <span className="required-star">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Budgetary Manager Review"
+                      value={newRule.name}
+                      onChange={(e) => setNewRule({ ...newRule, name: e.target.value })}
+                      className="form-control-px"
+                      style={{ background: '#FFFFFF' }}
+                    />
+                  </div>
 
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Description
-                </label>
-                <input
-                  type="text"
-                  placeholder="Applies to expenditures exceeding capital allocation..."
-                  value={newRule.description}
-                  onChange={(e) => setNewRule({ ...newRule, description: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                />
-              </div>
+                  <div className="mb-3">
+                    <label className="form-label-px">Description</label>
+                    <input
+                      type="text"
+                      placeholder="Applies to expenditures exceeding capital allocation..."
+                      value={newRule.description}
+                      onChange={(e) => setNewRule({ ...newRule, description: e.target.value })}
+                      className="form-control-px"
+                      style={{ background: '#FFFFFF' }}
+                    />
+                  </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Approver Authority Role *
-                  </label>
-                  <select
-                    value={newRule.approverRole}
-                    onChange={(e) => setNewRule({ ...newRule, approverRole: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                  <div className="row g-3 mb-3">
+                    <div className="col-6">
+                      <label className="form-label-px">
+                        Authority Role <span className="required-star">*</span>
+                      </label>
+                      <select
+                        value={newRule.approverRole}
+                        onChange={(e) => setNewRule({ ...newRule, approverRole: e.target.value })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF' }}
+                      >
+                        <option value="APPROVER">Approver</option>
+                        <option value="PROCUREMENT_MANAGER">Procurement Manager</option>
+                      </select>
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label-px">
+                        Sequence Step Order <span className="required-star">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={newRule.stepOrder}
+                        onChange={(e) => setNewRule({ ...newRule, stepOrder: Number(e.target.value) })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="row g-3 mb-3">
+                    <div className="col-6">
+                      <label className="form-label-px">
+                        Minimum Amount ($) <span className="required-star">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        required
+                        value={newRule.minAmount}
+                        onChange={(e) => setNewRule({ ...newRule, minAmount: Number(e.target.value) })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF' }}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label-px">Maximum Amount ($)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="Unlimited"
+                        value={newRule.maxAmount}
+                        onChange={(e) => setNewRule({ ...newRule, maxAmount: e.target.value })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="row g-3 mb-2">
+                    <div className="col-4">
+                      <label className="form-label-px">Department</label>
+                      <select
+                        value={newRule.departmentId}
+                        onChange={(e) => setNewRule({ ...newRule, departmentId: e.target.value })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF', fontSize: '0.8125rem' }}
+                      >
+                        <option value="">All Depts</option>
+                        {departments.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-4">
+                      <label className="form-label-px">Category</label>
+                      <select
+                        value={newRule.categoryId}
+                        onChange={(e) => setNewRule({ ...newRule, categoryId: e.target.value })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF', fontSize: '0.8125rem' }}
+                      >
+                        <option value="">All Categories</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-4">
+                      <label className="form-label-px">
+                        SLA (Days) <span className="required-star">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="30"
+                        required
+                        value={newRule.dueDays}
+                        onChange={(e) => setNewRule({ ...newRule, dueDays: Number(e.target.value) })}
+                        className="form-control-px"
+                        style={{ background: '#FFFFFF' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="modal-footer border-top py-3 px-4">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-px btn-px-secondary"
+                    onClick={() => setShowCreateModal(false)}
+                    disabled={creating}
                   >
-                    <option value="APPROVER">Approver</option>
-                    <option value="PROCUREMENT_MANAGER">Procurement Manager</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Sequence Step Order *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={newRule.stepOrder}
-                    onChange={(e) => setNewRule({ ...newRule, stepOrder: Number(e.target.value) })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Minimum Amount ($) *
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={newRule.minAmount}
-                    onChange={(e) => setNewRule({ ...newRule, minAmount: Number(e.target.value) })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Maximum Amount ($) (Optional)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="Unlimited"
-                    value={newRule.maxAmount}
-                    onChange={(e) => setNewRule({ ...newRule, maxAmount: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Department Scope
-                  </label>
-                  <select
-                    value={newRule.departmentId}
-                    onChange={(e) => setNewRule({ ...newRule, departmentId: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-sm btn-px btn-px-primary"
+                    disabled={creating}
+                    id="btn-submit-rule"
                   >
-                    <option value="">All Departments</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} ({d.code})
-                      </option>
-                    ))}
-                  </select>
+                    {creating ? 'Saving...' : 'Save Approval Rule'}
+                  </button>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Category Scope
-                  </label>
-                  <select
-                    value={newRule.categoryId}
-                    onChange={(e) => setNewRule({ ...newRule, categoryId: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  >
-                    <option value="">All Categories</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Turnaround SLA (Days) *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    required
-                    value={newRule.dueDays}
-                    onChange={(e) => setNewRule({ ...newRule, dueDays: Number(e.target.value) })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setShowCreateModal(false)}
-                  disabled={creating}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={creating}
-                  id="btn-submit-rule"
-                >
-                  {creating ? 'Saving...' : 'Save Rule'}
-                </button>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
         </div>
       )}

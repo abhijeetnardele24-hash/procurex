@@ -1,45 +1,45 @@
-// ==============================================================================
-// ProcureX Design System & Scss Variables
-// Intentional Enterprise Procurement Control Desk
-// ==============================================================================
-
-// 1. Color Palette Tokens (Prompt Section 10)
-$procurement-ink: #152536;
-$ledger-blue: #1F5A7A;
-$action-cobalt: #175CD3;
-$verified-teal: #087E8B;
-$review-amber: #B54708;
-$work-surface: #F5F7F9;
-
-$surface-card: #FFFFFF;
-$surface-border: #D0D7DE;
-$surface-border-subtle: #E2E8F0;
+// Import Warm Precision Design System Tokens & Modules
+@use "styles/tokens" as *;
+@use "styles/materials" as *;
+@use "styles/motion" as *;
+@use "styles/utilities" as *;
 
 // Semantic Alert / Status Colors
-$color-success: #027A48;
-$color-success-bg: #ECFDF3;
-$color-warning: #B54708;
-$color-warning-bg: #FFFAEB;
-$color-danger: #B42318;
-$color-danger-bg: #FEF3F2;
-$color-info: #087E8B;
-$color-info-bg: #F0F9FF;
+$color-success: #277A55;
+$color-success-bg: #E4F2EA;
+$color-warning: #9A650B;
+$color-warning-bg: #F8ECD1;
+$color-danger: #A83B35;
+$color-danger-bg: #F7E5E2;
+$color-info: #356888;
+$color-info-bg: #E5EFF5;
+
+// Surfaces & Borders mapped to tokens
+$surface-border: $px-border;
+$surface-border-subtle: rgba(51, 55, 49, 0.08);
+$surface-card: $px-surface-content;
+
+// Legacy Aliases mapped to tokens
+$procurement-ink: $px-ink-primary;
+$ledger-blue: $px-lapis-primary;
+$action-cobalt: $px-pine-primary;
+$work-surface: $px-canvas-oat;
 
 // Typography Tokens
-$font-family-base: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-$font-family-mono: 'IBM Plex Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+$font-family-base: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Inter, Roboto, sans-serif;
+$font-family-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-// Override Bootstrap Theme Variables
-$primary: $action-cobalt;
-$secondary: $ledger-blue;
-$dark: $procurement-ink;
-$light: $work-surface;
-$body-bg: $work-surface;
-$body-color: $procurement-ink;
+// Override Bootstrap Theme Variables to Warm Precision
+$primary: #195C4A; // Deep Pine
+$secondary: #3559A8; // Lapis Blue
+$dark: #20231F; // Slate Ink
+$light: #F2EEE6; // Oat Canvas
+$body-bg: #F2EEE6;
+$body-color: #20231F;
 
-$border-radius: 8px;
+$border-radius: 10px;
 $border-radius-sm: 6px;
-$border-radius-lg: 10px;
+$border-radius-lg: 12px;
 
 // Import Bootstrap Core
 @import "bootstrap/scss/bootstrap";
@@ -47,8 +47,8 @@ $border-radius-lg: 10px;
 // Global Layout & Hierarchy
 body {
   font-family: $font-family-base;
-  background-color: $work-surface;
-  color: $procurement-ink;
+  background-color: #F2EEE6;
+  color: #20231F;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -61,11 +61,12 @@ body {
 // Left Navigation Rail
 .nav-rail {
   width: 250px;
-  background-color: $procurement-ink;
+  background-color: #1A1D1A;
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
 
   .nav-brand {
     padding: 1.25rem 1.5rem;
@@ -75,7 +76,7 @@ body {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .nav-menu {
@@ -89,9 +90,9 @@ body {
     }
 
     .nav-link {
-      color: #94A3B8;
+      color: #9DA39C;
       padding: 0.625rem 0.875rem;
-      border-radius: $border-radius-sm;
+      border-radius: 6px;
       display: flex;
       align-items: center;
       gap: 0.75rem;
@@ -105,17 +106,25 @@ body {
       }
 
       &.active {
-        background-color: $ledger-blue;
+        background-color: #195C4A;
         color: #FFFFFF;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
       }
     }
   }
 
   .nav-footer {
     padding: 1rem 1.25rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     font-size: 0.875rem;
   }
+}
+
+.card {
+  background-color: #FBFAF7;
+  border: 1px solid rgba(51, 55, 49, 0.14) !important;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(32, 35, 31, 0.04);
 }
 
 // Top Contextual Bar

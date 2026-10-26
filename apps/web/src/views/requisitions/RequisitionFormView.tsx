@@ -270,32 +270,35 @@ export const RequisitionFormView: React.FC = () => {
         ]}
         actions={
           <div className="d-flex align-items-center gap-2">
-            <Link to="/requisitions" className="btn btn-outline-secondary d-flex align-items-center gap-1">
-              <ArrowLeft size={16} /> Cancel
+            <Link to="/requisitions" className="btn btn-sm btn-px btn-px-secondary d-inline-flex align-items-center gap-1" style={{ height: '34px' }}>
+              <ArrowLeft size={14} /> Cancel
             </Link>
             <button
               type="button"
-              className="btn btn-outline-primary d-flex align-items-center gap-1"
+              className="btn btn-sm btn-px btn-px-secondary d-inline-flex align-items-center gap-1"
               onClick={handleValidate}
               disabled={loading}
+              style={{ height: '34px' }}
             >
-              <CheckCircle size={16} /> Validate
+              <CheckCircle size={14} /> Pre-Check
             </button>
             <button
               type="button"
-              className="btn btn-secondary d-flex align-items-center gap-1"
+              className="btn btn-sm btn-px btn-px-secondary d-inline-flex align-items-center gap-1"
               onClick={handleSaveDraft}
               disabled={loading}
+              style={{ height: '34px' }}
             >
-              <Save size={16} /> Save Draft
+              <Save size={14} /> Save Draft
             </button>
             <button
               type="button"
-              className="btn btn-primary d-flex align-items-center gap-1"
+              className="btn btn-sm btn-px btn-px-primary d-inline-flex align-items-center gap-1"
               onClick={handleSubmit}
               disabled={loading}
+              style={{ height: '34px' }}
             >
-              <Send size={16} /> Submit for Approval
+              <Send size={14} /> Submit Requisition
             </button>
           </div>
         }
@@ -345,17 +348,17 @@ export const RequisitionFormView: React.FC = () => {
         <div className="row g-4">
           {/* Header Card */}
           <div className="col-12 col-lg-8">
-            <div className="card border-0 shadow-sm p-4 mb-4">
-              <h2 className="h6 fw-bold text-dark mb-3">Requisition Information</h2>
+            <div className="card surface-card border-0 p-4 mb-4" style={{ background: '#FBFAF7', borderRadius: '12px' }}>
+              <h2 className="h6 fw-bold mb-3" style={{ color: 'var(--px-ink-primary, #20231F)' }}>Requisition Details</h2>
               <div className="row g-3">
                 <div className="col-12">
-                  <label className="form-label small fw-semibold text-secondary" htmlFor="reqTitle">
-                    Requisition Title *
+                  <label className="form-label-px" htmlFor="reqTitle">
+                    Requisition Title <span className="required-star">*</span>
                   </label>
                   <input
                     id="reqTitle"
                     type="text"
-                    className="form-control"
+                    className="form-control-px"
                     placeholder="e.g. Q4 Data Center Server Upgrades"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
@@ -364,15 +367,16 @@ export const RequisitionFormView: React.FC = () => {
                 </div>
 
                 <div className="col-12 col-md-6">
-                  <label className="form-label small fw-semibold text-secondary" htmlFor="reqDept">
-                    Requesting Department *
+                  <label className="form-label-px" htmlFor="reqDept">
+                    Requesting Department <span className="required-star">*</span>
                   </label>
                   <select
                     id="reqDept"
-                    className="form-select"
+                    className="form-control-px"
                     value={departmentId}
                     onChange={(e) => setDepartmentId(e.target.value)}
                     required
+                    style={{ background: '#FFFFFF' }}
                   >
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>
@@ -383,14 +387,15 @@ export const RequisitionFormView: React.FC = () => {
                 </div>
 
                 <div className="col-12 col-md-6">
-                  <label className="form-label small fw-semibold text-secondary" htmlFor="reqLoc">
+                  <label className="form-label-px" htmlFor="reqLoc">
                     Delivery Location
                   </label>
                   <select
                     id="reqLoc"
-                    className="form-select"
+                    className="form-control-px"
                     value={locationId}
                     onChange={(e) => setLocationId(e.target.value)}
+                    style={{ background: '#FFFFFF' }}
                   >
                     <option value="">Select Location</option>
                     {locations.map((l) => (
@@ -402,28 +407,30 @@ export const RequisitionFormView: React.FC = () => {
                 </div>
 
                 <div className="col-12 col-md-6">
-                  <label className="form-label small fw-semibold text-secondary" htmlFor="reqDate">
-                    Required-by Date *
+                  <label className="form-label-px" htmlFor="reqDate">
+                    Required-by Date <span className="required-star">*</span>
                   </label>
                   <input
                     id="reqDate"
                     type="date"
-                    className="form-control"
+                    className="form-control-px"
                     value={requiredByDate}
                     onChange={(e) => setRequiredByDate(e.target.value)}
                     required
+                    style={{ background: '#FFFFFF' }}
                   />
                 </div>
 
                 <div className="col-12 col-md-6">
-                  <label className="form-label small fw-semibold text-secondary" htmlFor="reqCurrency">
-                    Currency *
+                  <label className="form-label-px" htmlFor="reqCurrency">
+                    Base Currency <span className="required-star">*</span>
                   </label>
                   <select
                     id="reqCurrency"
-                    className="form-select"
+                    className="form-control-px"
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value)}
+                    style={{ background: '#FFFFFF' }}
                   >
                     <option value="USD">USD ($)</option>
                     <option value="EUR">EUR (€)</option>
@@ -433,14 +440,14 @@ export const RequisitionFormView: React.FC = () => {
                 </div>
 
                 <div className="col-12">
-                  <label className="form-label small fw-semibold text-secondary" htmlFor="reqJustification">
-                    Business Justification *
+                  <label className="form-label-px" htmlFor="reqJustification">
+                    Business Justification <span className="required-star">*</span>
                   </label>
                   <textarea
                     id="reqJustification"
-                    className="form-control"
+                    className="form-control-px"
                     rows={3}
-                    placeholder="Provide justification and budget context..."
+                    placeholder="Provide operational justification and budget context..."
                     value={justification}
                     onChange={(e) => setJustification(e.target.value)}
                     required
@@ -452,62 +459,76 @@ export const RequisitionFormView: React.FC = () => {
 
           {/* Totals Summary Card */}
           <div className="col-12 col-lg-4">
-            <div className="card border-0 shadow-sm p-4 bg-primary-subtle text-primary border-primary-subtle">
-              <h2 className="h6 fw-bold mb-3">Requisition Financial Summary</h2>
-              <div className="d-flex align-items-baseline justify-content-between mb-2">
-                <span className="small text-muted">Total Line Items:</span>
-                <span className="fw-bold">{lines.length} items</span>
+            <div
+              className="card surface-card border-0 p-4 h-100 d-flex flex-column justify-content-between"
+              style={{
+                background: 'linear-gradient(180deg, #FBFAF7 0%, rgba(234, 227, 215, 0.4) 100%)',
+                border: '1px solid var(--px-border, rgba(51, 55, 49, 0.14))',
+                borderRadius: '12px',
+              }}
+            >
+              <div>
+                <h2 className="h6 fw-bold mb-3" style={{ color: 'var(--px-ink-primary, #20231F)' }}>Requisition Summary</h2>
+                <div className="d-flex align-items-baseline justify-content-between mb-2">
+                  <span className="small text-secondary">Total Line Items:</span>
+                  <span className="fw-semibold text-dark">{lines.length} items</span>
+                </div>
+                <div className="d-flex align-items-baseline justify-content-between mb-3">
+                  <span className="small text-secondary">Estimated Total:</span>
+                  <span className="fs-3 fw-bold num-currency text-start" style={{ color: 'var(--px-pine-primary, #195C4A)', letterSpacing: '-0.02em' }}>
+                    ${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
-              <div className="d-flex align-items-baseline justify-content-between mb-3">
-                <span className="small text-muted">Estimated Grand Total:</span>
-                <span className="fs-3 fw-bold font-monospace text-primary">
-                  ${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-              <div className="border-top pt-3 small text-muted">
-                Calculated using fixed-precision arithmetic (FR-REQ-004). Approvals will route according to configured financial thresholds.
+              <div
+                className="border-top pt-3 small text-secondary"
+                style={{ fontSize: '0.78rem', borderColor: 'var(--px-border, rgba(51, 55, 49, 0.12))' }}
+              >
+                Calculated with fixed-precision arithmetic (FR-REQ-004). Approvals will route according to configured financial thresholds.
               </div>
             </div>
           </div>
 
-          {/* Line Items Table Card (FR-REQ-002, FR-REQ-003, FR-REQ-004) */}
+          {/* Line Items Table Card */}
           <div className="col-12">
-            <div className="card border-0 shadow-sm">
-              <div className="card-header bg-white py-3 d-flex align-items-center justify-content-between">
-                <h2 className="h6 mb-0 fw-bold">Line Items Specification</h2>
+            <div className="table-enterprise-container mb-4">
+              <div className="px-4 py-3 border-bottom d-flex align-items-center justify-content-between" style={{ background: '#FBFAF7' }}>
+                <h2 className="h6 mb-0 fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)' }}>Line Items Specification</h2>
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                  className="btn btn-sm btn-px btn-px-primary d-inline-flex align-items-center gap-1"
                   onClick={handleAddLine}
+                  style={{ height: '32px' }}
                 >
                   <Plus size={14} /> Add Line Item
                 </button>
               </div>
 
-              <div className="table-responsive">
-                <table className="table align-middle mb-0" style={{ fontSize: '0.875rem' }}>
-                  <thead className="table-light text-uppercase small text-muted">
+              <div className="table-scroll">
+                <table className="table-enterprise">
+                  <thead>
                     <tr>
-                      <th style={{ width: '4%' }}>#</th>
-                      <th style={{ width: '20%' }}>Category *</th>
-                      <th style={{ width: '30%' }}>Item Description *</th>
-                      <th style={{ width: '12%' }}>Quantity *</th>
-                      <th style={{ width: '14%' }}>Unit of Measure *</th>
-                      <th style={{ width: '14%' }}>Est. Unit Price ($) *</th>
-                      <th style={{ width: '14%' }} className="text-end">Line Total ($)</th>
-                      <th style={{ width: '4%' }}></th>
+                      <th scope="col" style={{ width: '4%' }} className="ps-4">Line #</th>
+                      <th scope="col" style={{ width: '20%' }}>Spend category *</th>
+                      <th scope="col" style={{ width: '30%' }}>Item description *</th>
+                      <th scope="col" style={{ width: '12%' }} className="col-num">Quantity *</th>
+                      <th scope="col" style={{ width: '12%' }}>Unit *</th>
+                      <th scope="col" style={{ width: '12%' }} className="col-num">Est. unit price *</th>
+                      <th scope="col" style={{ width: '14%' }} className="col-num">Line total</th>
+                      <th scope="col" style={{ width: '4%' }} className="pe-4"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {lines.map((line, idx) => (
                       <tr key={idx}>
-                        <td className="text-muted fw-bold">{idx + 1}</td>
+                        <td className="ps-4 text-muted fw-bold font-monospace" style={{ fontSize: '0.8125rem' }}>#{idx + 1}</td>
                         <td>
                           <select
-                            className="form-select form-select-sm"
+                            className="form-control-px"
                             value={line.categoryId}
                             onChange={(e) => handleLineChange(idx, 'categoryId', e.target.value)}
                             required
+                            style={{ height: '34px', fontSize: '0.8125rem', background: '#FFFFFF' }}
                           >
                             {categories.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -519,11 +540,12 @@ export const RequisitionFormView: React.FC = () => {
                         <td>
                           <input
                             type="text"
-                            className="form-control form-control-sm"
-                            placeholder="Detailed item or service description..."
+                            className="form-control-px"
+                            placeholder="Detailed item description..."
                             value={line.description}
                             onChange={(e) => handleLineChange(idx, 'description', e.target.value)}
                             required
+                            style={{ height: '34px', fontSize: '0.8125rem', background: '#FFFFFF' }}
                           />
                         </td>
                         <td>
@@ -531,18 +553,20 @@ export const RequisitionFormView: React.FC = () => {
                             type="number"
                             step="any"
                             min="0.01"
-                            className="form-control form-control-sm text-end"
+                            className="form-control-px text-end num-qty"
                             value={line.quantity}
                             onChange={(e) => handleLineChange(idx, 'quantity', parseFloat(e.target.value) || 0)}
                             required
+                            style={{ height: '34px', fontSize: '0.8125rem', background: '#FFFFFF' }}
                           />
                         </td>
                         <td>
                           <select
-                            className="form-select form-select-sm"
+                            className="form-control-px"
                             value={line.uomId}
                             onChange={(e) => handleLineChange(idx, 'uomId', e.target.value)}
                             required
+                            style={{ height: '34px', fontSize: '0.8125rem', background: '#FFFFFF' }}
                           >
                             {units.map((u) => (
                               <option key={u.id} value={u.id}>
@@ -556,24 +580,26 @@ export const RequisitionFormView: React.FC = () => {
                             type="number"
                             step="0.01"
                             min="0.01"
-                            className="form-control form-control-sm text-end"
+                            className="form-control-px text-end num-currency"
                             value={line.estimatedUnitPrice}
                             onChange={(e) =>
                               handleLineChange(idx, 'estimatedUnitPrice', parseFloat(e.target.value) || 0)
                             }
                             required
+                            style={{ height: '34px', fontSize: '0.8125rem', background: '#FFFFFF' }}
                           />
                         </td>
-                        <td className="text-end fw-bold font-monospace text-dark">
+                        <td className="col-num num-currency fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)' }}>
                           ${line.lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </td>
-                        <td>
+                        <td className="pe-4 text-center">
                           <button
                             type="button"
-                            className="btn btn-sm btn-outline-danger border-0 p-1"
+                            className="btn btn-sm btn-px btn-px-quiet p-1"
                             disabled={lines.length <= 1}
                             onClick={() => handleRemoveLine(idx)}
                             title="Remove line"
+                            style={{ color: 'var(--px-danger, #A83B35)', height: '28px', width: '28px' }}
                           >
                             <Trash2 size={14} />
                           </button>

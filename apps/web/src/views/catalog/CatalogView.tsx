@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { catalogApi } from '../../api/catalogApi';
 import { Category, UnitOfMeasure } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ControlStrip } from '../../components/layout/ControlStrip';
+import { Plus, Layers, Scale, AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 export const CatalogView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'CATEGORIES' | 'UOM'>('CATEGORIES');
@@ -110,210 +112,207 @@ export const CatalogView: React.FC = () => {
 
   return (
     <div className="view-container">
-      <div className="view-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>Catalog Taxonomy & Units</h1>
-          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>
-            Manage hierarchical spend categories and mathematical measurement units (FR-CAT-001..005).
-          </p>
-        </div>
-        <div>
-          {activeTab === 'CATEGORIES' ? (
+      <ControlStrip
+        breadcrumbs={['ProcureX', 'Catalog', 'Taxonomy & Units']}
+        title="Catalog Taxonomy & Units"
+        actions={
+          activeTab === 'CATEGORIES' ? (
             <button
-              className="btn btn-primary"
+              className="btn-px btn-px-primary"
               onClick={() => setShowCategoryModal(true)}
               id="btn-add-category"
             >
-              + Add Spend Category
+              <Plus size={16} /> Add spend category
             </button>
           ) : (
             <button
-              className="btn btn-primary"
+              className="btn-px btn-px-primary"
               onClick={() => setShowUomModal(true)}
               id="btn-add-uom"
             >
-              + Add Unit of Measure
+              <Plus size={16} /> Add unit of measure
             </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {error && (
-        <div className="alert alert-danger" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#fee2e2', color: '#991b1b', borderRadius: '4px' }}>
-          {error}
+        <div className="alert-px alert-px-danger mb-4" role="alert">
+          <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="alert alert-success" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: '4px' }}>
-          {success}
+        <div className="alert-px alert-px-success mb-4" role="status">
+          <CheckCircle2 size={18} className="me-2 text-success flex-shrink-0" />
+          <span>{success}</span>
         </div>
       )}
 
-      {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--color-border)', marginBottom: '1.5rem' }}>
+      {/* Tab Pills */}
+      <div className="d-flex align-items-center gap-2 mb-4">
         <button
+          className={`btn-px btn-px-sm ${activeTab === 'CATEGORIES' ? 'btn-px-primary' : 'btn-px-ghost'}`}
           onClick={() => setActiveTab('CATEGORIES')}
-          style={{
-            padding: '0.5rem 1rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'CATEGORIES' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'CATEGORIES' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
         >
-          Hierarchical Categories ({categories.length})
+          <Layers size={14} className="me-1" />
+          Hierarchical categories ({categories.length})
         </button>
         <button
+          className={`btn-px btn-px-sm ${activeTab === 'UOM' ? 'btn-px-primary' : 'btn-px-ghost'}`}
           onClick={() => setActiveTab('UOM')}
-          style={{
-            padding: '0.5rem 1rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'UOM' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'UOM' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
         >
-          Units of Measure ({uoms.length})
+          <Scale size={14} className="me-1" />
+          Units of measure ({uoms.length})
         </button>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-secondary)' }}>
+        <div className="surface-card p-5 text-center text-muted">
           Loading catalog reference master...
         </div>
       ) : activeTab === 'CATEGORIES' ? (
         /* Categories Table */
-        <div className="card" style={{ background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)', overflowX: 'auto' }}>
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Code</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Category Name</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Taxonomy Path</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {categories.map((cat) => (
-                <tr key={cat.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontWeight: 600 }}>{cat.code}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <div style={{ fontWeight: 500 }}>{cat.name}</div>
-                    {cat.description && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>{cat.description}</div>
-                    )}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>
-                    {cat.path || `/${cat.code}`}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <StatusBadge status={cat.status} />
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
-                    <button
-                      className="btn btn-sm btn-outline"
-                      onClick={() => handleToggleCategoryStatus(cat)}
-                      style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem' }}
-                    >
-                      {cat.status === 'ACTIVE' ? 'Soft Deactivate' : 'Activate'}
-                    </button>
-                  </td>
+        <div className="table-enterprise-container">
+          <div className="table-scroll">
+            <table className="table-enterprise">
+              <thead>
+                <tr>
+                  <th style={{ width: '140px' }}>Code</th>
+                  <th>Category name</th>
+                  <th>Taxonomy path</th>
+                  <th style={{ width: '130px' }}>Status</th>
+                  <th style={{ width: '140px', textAlign: 'right' }}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {categories.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-4 text-muted">
+                      No categories registered yet.
+                    </td>
+                  </tr>
+                ) : (
+                  categories.map((cat) => (
+                    <tr key={cat.id}>
+                      <td>
+                        <span className="font-monospace fw-semibold px-2 py-0.5 rounded bg-surface-subtle border">
+                          {cat.code}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="fw-medium text-dark">{cat.name}</div>
+                        {cat.description && (
+                          <div className="small text-muted">{cat.description}</div>
+                        )}
+                      </td>
+                      <td>
+                        <span className="font-monospace small text-muted">
+                          {cat.path || `/${cat.code}`}
+                        </span>
+                      </td>
+                      <td>
+                        <StatusBadge status={cat.status} />
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          className="btn-px btn-px-sm btn-px-secondary"
+                          onClick={() => handleToggleCategoryStatus(cat)}
+                        >
+                          {cat.status === 'ACTIVE' ? 'Soft deactivate' : 'Activate'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         /* UOM Table */
         <div>
-          <div className="alert alert-info" style={{ background: '#eff6ff', color: '#1e40af', padding: '0.75rem 1rem', borderRadius: '4px', marginBottom: '1rem', border: '1px solid #bfdbfe' }}>
-            <strong>Quantity Rule Enforcement (FR-CAT-003):</strong> Discrete units (e.g. Each, Piece) strictly reject decimal and fractional line quantities during requisition validation. Continuous units (e.g. Kilogram, Meter, Hour) permit fractional quantities.
+          <div className="alert-px alert-px-info mb-3 d-flex align-items-start gap-2">
+            <ShieldCheck size={18} className="mt-0.5 flex-shrink-0 text-primary" />
+            <div>
+              <strong>Quantity rule enforcement (FR-CAT-003):</strong> Discrete units (e.g., Each, Piece) strictly reject decimal and fractional line quantities during requisition validation. Continuous units (e.g., Kilogram, Meter, Hour) permit fractional quantities.
+            </div>
           </div>
-          <div className="card" style={{ background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)', overflowX: 'auto' }}>
-            <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Symbol / Code</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Unit Name</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Quantity Precision</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {uoms.map((uom) => (
-                  <tr key={uom.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontWeight: 600 }}>{uom.code}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <div style={{ fontWeight: 500 }}>{uom.name}</div>
-                      {uom.description && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>{uom.description}</div>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      {uom.allowFractions ? (
-                        <span className="badge badge-success" style={{ background: '#dcfce7', color: '#166534', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.75rem' }}>
-                          Fractions Allowed (Continuous)
-                        </span>
-                      ) : (
-                        <span className="badge badge-secondary" style={{ background: '#f3f4f6', color: '#374151', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.75rem' }}>
-                          Whole Numbers Only (Discrete)
-                        </span>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <StatusBadge status={uom.status} />
-                    </td>
+
+          <div className="table-enterprise-container">
+            <div className="table-scroll">
+              <table className="table-enterprise">
+                <thead>
+                  <tr>
+                    <th style={{ width: '140px' }}>Symbol / code</th>
+                    <th>Unit name</th>
+                    <th>Quantity precision</th>
+                    <th style={{ width: '130px' }}>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {uoms.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-4 text-muted">
+                        No units of measure registered yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    uoms.map((uom) => (
+                      <tr key={uom.id}>
+                        <td>
+                          <span className="font-monospace fw-semibold px-2 py-0.5 rounded bg-surface-subtle border">
+                            {uom.code}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="fw-medium text-dark">{uom.name}</div>
+                          {uom.description && (
+                            <div className="small text-muted">{uom.description}</div>
+                          )}
+                        </td>
+                        <td>
+                          {uom.allowFractions ? (
+                            <span className="badge-px badge-px-success">
+                              Fractions allowed (continuous)
+                            </span>
+                          ) : (
+                            <span className="badge-px badge-px-neutral">
+                              Whole numbers only (discrete)
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <StatusBadge status={uom.status} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
       {/* Modal: Add Category */}
       {showCategoryModal && (
-        <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          <div
-            className="modal-card"
-            style={{
-              background: 'var(--color-surface)',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              width: '100%',
-              maxWidth: '480px',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Add Spend Category</h2>
+        <div className="modal-backdrop-px">
+          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
+            <div className="modal-header-px mb-3">
+              <h3 className="modal-title-px">Add spend category</h3>
+              <p className="text-muted small mb-0">Create a hierarchical procurement spend category.</p>
+            </div>
             <form onSubmit={handleCreateCategory}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Parent Category (Hierarchy)
-                </label>
+              <div className="mb-3">
+                <label className="form-label-px">Parent category (hierarchy)</label>
                 <select
+                  className="form-control-px"
                   value={newCat.parentId}
                   onChange={(e) => setNewCat({ ...newCat, parentId: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
                 >
-                  <option value="">Root Category (Top-Level)</option>
+                  <option value="">Root category (top-level)</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.code})
@@ -322,50 +321,44 @@ export const CatalogView: React.FC = () => {
                 </select>
               </div>
 
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Category Code *
-                </label>
+              <div className="mb-3">
+                <label className="form-label-px">Category code *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g., IT-HW-SRV"
                   value={newCat.code}
                   onChange={(e) => setNewCat({ ...newCat, code: e.target.value.toUpperCase() })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
+                  className="form-control-px font-monospace"
                 />
               </div>
 
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Category Name *
-                </label>
+              <div className="mb-3">
+                <label className="form-label-px">Category name *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g., Enterprise Server Hardware"
                   value={newCat.name}
                   onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                  className="form-control-px"
                 />
               </div>
 
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Description
-                </label>
+              <div className="mb-4">
+                <label className="form-label-px">Description</label>
                 <textarea
                   rows={2}
                   value={newCat.description}
                   onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'inherit' }}
+                  className="form-control-px"
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <div className="d-flex justify-content-end gap-2">
                 <button
                   type="button"
-                  className="btn btn-outline"
+                  className="btn-px btn-px-ghost"
                   onClick={() => setShowCategoryModal(false)}
                   disabled={savingCategory}
                 >
@@ -373,10 +366,10 @@ export const CatalogView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn-px btn-px-primary"
                   disabled={savingCategory}
                 >
-                  {savingCategory ? 'Saving...' : 'Save Category'}
+                  {savingCategory ? 'Saving...' : 'Save category'}
                 </button>
               </div>
             </form>
@@ -386,91 +379,67 @@ export const CatalogView: React.FC = () => {
 
       {/* Modal: Add Unit of Measure */}
       {showUomModal && (
-        <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          <div
-            className="modal-card"
-            style={{
-              background: 'var(--color-surface)',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              width: '100%',
-              maxWidth: '480px',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Add Unit of Measure</h2>
+        <div className="modal-backdrop-px">
+          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
+            <div className="modal-header-px mb-3">
+              <h3 className="modal-title-px">Add unit of measure</h3>
+              <p className="text-muted small mb-0">Define mathematical measurement and quantity precision rules.</p>
+            </div>
             <form onSubmit={handleCreateUom}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Unit Code / Symbol *
-                </label>
+              <div className="mb-3">
+                <label className="form-label-px">Unit code / symbol *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g., EA, KG, LTR, HR"
                   value={newUom.code}
                   onChange={(e) => setNewUom({ ...newUom, code: e.target.value.toUpperCase() })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
+                  className="form-control-px font-monospace"
                 />
               </div>
 
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Unit Display Name *
-                </label>
+              <div className="mb-3">
+                <label className="form-label-px">Unit display name *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g., Each, Kilogram, Consulting Hours"
                   value={newUom.name}
                   onChange={(e) => setNewUom({ ...newUom, name: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                  className="form-control-px"
                 />
               </div>
 
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Description
-                </label>
+              <div className="mb-3">
+                <label className="form-label-px">Description</label>
                 <input
                   type="text"
                   value={newUom.description}
                   onChange={(e) => setNewUom({ ...newUom, description: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                  className="form-control-px"
                 />
               </div>
 
-              <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+              <div className="mb-4 d-flex align-items-start gap-2 p-2 rounded bg-surface-subtle border">
                 <input
                   type="checkbox"
                   id="chk-allow-fractions"
                   checked={newUom.allowFractions}
                   onChange={(e) => setNewUom({ ...newUom, allowFractions: e.target.checked })}
-                  style={{ marginTop: '0.25rem' }}
+                  className="mt-1"
                 />
-                <label htmlFor="chk-allow-fractions" style={{ fontSize: '0.85rem', cursor: 'pointer' }}>
-                  <strong>Allow Fractional / Decimal Quantities (FR-CAT-003)</strong>
-                  <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', marginTop: '0.15rem' }}>
+                <label htmlFor="chk-allow-fractions" className="form-label-px mb-0" style={{ cursor: 'pointer' }}>
+                  <div className="fw-semibold">Allow fractional / decimal quantities (FR-CAT-003)</div>
+                  <div className="text-muted small">
                     Check for continuous goods (weight, volume, duration). Leave unchecked for discrete countable items.
                   </div>
                 </label>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <div className="d-flex justify-content-end gap-2">
                 <button
                   type="button"
-                  className="btn btn-outline"
+                  className="btn-px btn-px-ghost"
                   onClick={() => setShowUomModal(false)}
                   disabled={savingUom}
                 >
@@ -478,10 +447,10 @@ export const CatalogView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn-px btn-px-primary"
                   disabled={savingUom}
                 >
-                  {savingUom ? 'Saving...' : 'Save Unit of Measure'}
+                  {savingUom ? 'Saving...' : 'Save unit of measure'}
                 </button>
               </div>
             </form>
