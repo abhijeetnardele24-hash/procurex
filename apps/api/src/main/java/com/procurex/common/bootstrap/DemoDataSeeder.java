@@ -405,8 +405,13 @@ public class DemoDataSeeder implements ApplicationRunner {
                 }
                 userSessionRepository.deleteByUserId(legacy.getId());
                 passwordHistoryRepository.deleteByUserId(legacy.getId());
-                userRepository.delete(legacy);
-                log.info("Cleaned up legacy demo persona: {}", email);
+                legacy.setStatus("DEACTIVATED");
+                legacy.setEmail("retired." + legacy.getId() + "@retired.local");
+                legacy.setNormalizedEmail("retired." + legacy.getId() + "@retired.local");
+                legacy.setPasswordHash("$argon2id$v=19$m=65536,t=3,p=1$retired$invalidhash");
+                legacy.setRoles(new HashSet<>());
+                userRepository.save(legacy);
+                log.info("Deactivated legacy demo persona and preserved historical references: {}", email);
             }
         }
 
