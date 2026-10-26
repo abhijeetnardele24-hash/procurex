@@ -10,4 +10,5 @@ import java.util.UUID;
 @Repository
 public interface PasswordHistoryRepository extends JpaRepository<PasswordHistory, UUID> {
     List<PasswordHistory> findTop5ByUserIdOrderByCreatedAtDesc(UUID userId);
+    void deleteByUserId(UUID userId);
 }
