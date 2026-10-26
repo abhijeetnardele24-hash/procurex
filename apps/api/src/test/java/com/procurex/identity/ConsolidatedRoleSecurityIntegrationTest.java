@@ -292,4 +292,134 @@ public class ConsolidatedRoleSecurityIntegrationTest {
                         .content(objectMapper.writeValueAsString(deptReq)))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    @DisplayName("Approval Rules Authorization: Only ADMINISTRATOR can view/create; APPROVER, REQUESTER, PM, VENDOR receive 403")
+    void testApprovalRulesAuthorization() throws Exception {
+        // Permitted: Administrator lists approval rules
+        mockMvc.perform(get("/api/v1/approval-rules")
+                        .cookie(new Cookie("px_session", adminSessionToken)))
+                .andExpect(status().isOk());
+
+        // Forbidden: Approver must NOT see approval rules
+        mockMvc.perform(get("/api/v1/approval-rules")
+                        .cookie(new Cookie("px_session", approverSessionToken)))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Requester must NOT see approval rules
+        mockMvc.perform(get("/api/v1/approval-rules")
+                        .cookie(new Cookie("px_session", requesterSessionToken)))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Procurement Manager must NOT see approval rules
+        mockMvc.perform(get("/api/v1/approval-rules")
+                        .cookie(new Cookie("px_session", pmSessionToken)))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Vendor user must NOT see approval rules
+        mockMvc.perform(get("/api/v1/approval-rules")
+                        .cookie(new Cookie("px_session", vendorSessionToken)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Catalog Mutation Authorization: Only PM and ADMIN can mutate; REQUESTER, APPROVER, VENDOR receive 403")
+    void testCatalogMutationAuthorization() throws Exception {
+        String catJson = """
+                {
+                    "code": "TEST_CAT_%s",
+                    "name": "Test Category",
+                    "description": "Category for auth test"
+                }
+                """.formatted(UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+
+        // Permitted: Procurement Manager creates category
+        mockMvc.perform(post("/api/v1/categories")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", pmSessionToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(catJson))
+                .andExpect(status().isCreated());
+
+        String catJson2 = """
+                {
+                    "code": "TEST_CAT_%s",
+                    "name": "Test Category 2",
+                    "description": "Category for auth test"
+                }
+                """.formatted(UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+
+        // Forbidden: Requester cannot create category
+        mockMvc.perform(post("/api/v1/categories")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", requesterSessionToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(catJson2))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Approver cannot create category
+        mockMvc.perform(post("/api/v1/categories")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", approverSessionToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(catJson2))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Vendor cannot create category
+        mockMvc.perform(post("/api/v1/categories")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendorSessionToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(catJson2))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Vendor Directory Isolation: Vendor user cannot access internal vendor directory (/api/v1/vendors)")
+    void testVendorDirectoryAccessRestriction() throws Exception {
+        // Permitted: Procurement Manager accesses vendor directory
+        mockMvc.perform(get("/api/v1/vendors")
+                        .cookie(new Cookie("px_session", pmSessionToken)))
+                .andExpect(status().isOk());
+
+        // Forbidden: Vendor user is blocked from viewing organization's vendor directory
+        mockMvc.perform(get("/api/v1/vendors")
+                        .cookie(new Cookie("px_session", vendorSessionToken)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Bank Details Decryption Authorization: APPROVER receives 403; only PM and ADMIN allowed")
+    void testBankDetailsDecryptionRoleRestriction() throws Exception {
+        testOrg.setEnableVendorBankDetails(true);
+        testOrg = organizationRepository.save(testOrg);
+
+        // Forbidden: Approver cannot view decrypted bank details
+        mockMvc.perform(get("/api/v1/vendors/" + testVendor.getId() + "/bank-details/decrypted")
+                        .cookie(new Cookie("px_session", approverSessionToken)))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Requester cannot view decrypted bank details
+        mockMvc.perform(get("/api/v1/vendors/" + testVendor.getId() + "/bank-details/decrypted")
+                        .cookie(new Cookie("px_session", requesterSessionToken)))
+                .andExpect(status().isForbidden());
+
+        // Forbidden: Vendor user cannot view decrypted bank details
+        mockMvc.perform(get("/api/v1/vendors/" + testVendor.getId() + "/bank-details/decrypted")
+                        .cookie(new Cookie("px_session", vendorSessionToken)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Cross-Tenant Isolation: User from Org A cannot access vendor of Org B")
+    void testCrossTenantVendorIsolation() throws Exception {
+        String suffix2 = UUID.randomUUID().toString().substring(0, 8);
+        Organization org2 = organizationRepository.save(new Organization("TENANT2_" + suffix2, "Second Org " + suffix2, "USD"));
+        Vendor foreignVendor = vendorRepository.save(new Vendor(org2.getId(), "VEN-TENANT2-" + suffix2, "Foreign Vendor", "Foreign Legal", "TAX999", "Foreign Contact", "contact@foreign.com"));
+
+        // User from testOrg querying foreign vendor receives 404 (Not Found) without revealing existence
+        mockMvc.perform(get("/api/v1/vendors/" + foreignVendor.getId())
+                        .cookie(new Cookie("px_session", pmSessionToken)))
+                .andExpect(status().isNotFound());
+    }
 }
