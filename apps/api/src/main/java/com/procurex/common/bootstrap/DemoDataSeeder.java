@@ -128,11 +128,11 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         // 1. Organization
         Organization org = new Organization();
+        org.setCode("APEX-CORP");
         org.setName("Apex Global Enterprise");
-        org.setDomain("procurex.io");
         org.setFiscalYearStartMonth(1);
         org.setBaseCurrency("USD");
-        org.setTimezone("America/Los_Angeles");
+        org.setTimeZone("America/Los_Angeles");
         org.setStatus("ACTIVE");
         org = organizationRepository.save(org);
         UUID orgId = org.getId();
