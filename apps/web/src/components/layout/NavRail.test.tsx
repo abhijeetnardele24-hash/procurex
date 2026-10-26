@@ -50,6 +50,7 @@ describe('NavRail (5-Role Navigation Permissions)', () => {
     expect(screen.getByText('Administrator')).toBeDefined();
     expect(screen.getByText('Requisitions')).toBeDefined();
     expect(screen.getByText('Approvals')).toBeDefined();
+    expect(screen.getByText('Approval Matrix')).toBeDefined();
     expect(screen.getByText('Vendors')).toBeDefined();
     expect(screen.getByText('Catalog Master')).toBeDefined();
     expect(screen.getByText('Org & Users')).toBeDefined();
@@ -74,7 +75,7 @@ describe('NavRail (5-Role Navigation Permissions)', () => {
     expect(screen.getByText('Approver')).toBeDefined();
     expect(screen.getByText('Requisitions')).toBeDefined();
     expect(screen.getByText('Approvals')).toBeDefined();
-    expect(screen.getByText('Approval Matrix')).toBeDefined();
+    expect(screen.queryByText('Approval Matrix')).toBeNull();
 
     expect(screen.queryByText('Org & Users')).toBeNull();
     expect(screen.queryByText('Audit Trail')).toBeNull();
