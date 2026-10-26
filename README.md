@@ -93,16 +93,17 @@ Initial acceptance targets from the SRS are:
 
 ## Users and roles
 
-| Role | Primary capabilities | Key restriction |
-| --- | --- | --- |
-| Requester | Create, edit, submit, and track own requisitions | Cannot approve own requisition or select a vendor |
-| Approver | Review assigned requests and approve, reject, or return them | Cannot act outside assigned authority |
-| Procurement officer | Manage RFQs, evaluations, awards, and purchase orders | Cannot alter vendor-submitted quotations |
-| Procurement manager | Configure sourcing ownership, approve awards, view reports | Cannot bypass mandatory audit records |
-| Vendor user | Maintain own profile and submit quotations | Cannot view competitors or internal evaluations |
-| Finance reviewer | Review budget, tax, and commercial data when assigned | Cannot modify unrelated procurement decisions |
-| Auditor | Inspect authorized records, versions, documents, and events | Read-only access |
-| Administrator | Manage users, access, reference data, and system settings | Cannot silently impersonate users or erase protected audits |
+ProcureX consolidates enterprise procurement into five permanent canonical roles that balance comprehensive governance with operational simplicity:
+
+| Role | Human-Facing Label | Primary capabilities | Key restriction |
+| :--- | :--- | :--- | :--- |
+| ADMINISTRATOR | Administrator | Organization configuration, user management, security policies, approval rules, and audit trail inspection. (Consolidates System Admin, Org Admin, and Auditor). | Cannot silently bypass audit trails or alter immutable system audit events. |
+| REQUESTER | Requester | Create, edit, attach items, validate, submit, and track purchase requisitions. | Strictly barred from approving own requisitions (FR-APR-005) or managing vendors. |
+| APPROVER | Approver | Review assigned inbox tasks, evaluate requisition line items, and approve, reject, or return with comments. (Consolidates Department Head, Finance Reviewer, and Finance Manager). | Actions restricted strictly to tasks assigned to them via configured routing conditions. |
+| PROCUREMENT_MANAGER | Procurement Manager | Strategic and operational procurement oversight: vendor directory governance, compliance review, and item catalog pricing. (Consolidates Procurement Manager, Officer, and Buyer). | Isolated from tenant organization user administration; cannot approve requisitions unless assigned as approver. |
+| VENDOR_USER | Vendor | External supplier portal: self-registration, company profile maintenance, compliance documents upload, viewing active purchase orders/quotation requests. | Strictly isolated from internal requisitions, approval matrix, organization settings, and competitor data. |
+
+For full details on the consolidation from the SRS baseline and demo accounts, see [Role Model Consolidation Architecture](docs/architecture/role-model-consolidation.md).
 
 Separation of duties is a default control. Emergency overrides, if enabled, require elevated permission, a reason, and a permanent audit event.
 
