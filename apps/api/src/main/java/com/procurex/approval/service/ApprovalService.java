@@ -160,13 +160,13 @@ public class ApprovalService {
                 stepsToCreate.add(step);
             }
         } else {
-            // Standard fallback 2-stage workflow: Department Head (under 50k), Finance Manager (above 50k)
+            // Standard fallback 2-stage workflow: Department Level (under 50k), Executive Review (above 50k)
             Instant d1 = Instant.now().plus(3, ChronoUnit.DAYS);
-            stepsToCreate.add(new ApprovalStep(1, "Department Head Approval", "DEPARTMENT_HEAD", null, new BigDecimal("50000.00"), d1));
+            stepsToCreate.add(new ApprovalStep(1, "Department Review", "APPROVER", null, new BigDecimal("50000.00"), d1));
 
             if (requisition.getTotalAmount().compareTo(new BigDecimal("50000.00")) > 0) {
                 Instant d2 = Instant.now().plus(5, ChronoUnit.DAYS);
-                stepsToCreate.add(new ApprovalStep(2, "Finance Executive Approval", "FINANCE_REVIEWER", null, null, d2));
+                stepsToCreate.add(new ApprovalStep(2, "Executive Approval", "APPROVER", null, null, d2));
             }
         }
 

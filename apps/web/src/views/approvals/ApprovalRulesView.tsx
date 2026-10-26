@@ -4,6 +4,7 @@ import { organizationApi } from '../../api/organizationApi';
 import { catalogApi } from '../../api/catalogApi';
 import { ApprovalRule, Department, Category } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { formatRoleLabel } from '../../utils/roles';
 
 export const ApprovalRulesView: React.FC = () => {
   const [rules, setRules] = useState<ApprovalRule[]>([]);
@@ -34,7 +35,7 @@ export const ApprovalRulesView: React.FC = () => {
     minAmount: 0,
     maxAmount: '',
     stepOrder: 1,
-    approverRole: 'FINANCE_MANAGER',
+    approverRole: 'APPROVER',
     dueDays: 3,
   });
 
@@ -101,7 +102,7 @@ export const ApprovalRulesView: React.FC = () => {
         minAmount: 0,
         maxAmount: '',
         stepOrder: 1,
-        approverRole: 'FINANCE_MANAGER',
+        approverRole: 'APPROVER',
         dueDays: 3,
       });
       loadData();
@@ -185,7 +186,7 @@ export const ApprovalRulesView: React.FC = () => {
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
                       <span className="badge badge-secondary" style={{ padding: '0.2rem 0.5rem', borderRadius: '4px', background: 'var(--color-bg-secondary)', fontSize: '0.8rem' }}>
-                        {rule.approverRole}
+                        {formatRoleLabel(rule.approverRole)}
                       </span>
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
@@ -279,10 +280,8 @@ export const ApprovalRulesView: React.FC = () => {
                     onChange={(e) => setNewRule({ ...newRule, approverRole: e.target.value })}
                     style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
                   >
-                    <option value="DEPARTMENT_HEAD">Department Head</option>
-                    <option value="FINANCE_MANAGER">Finance Manager</option>
-                    <option value="PROCUREMENT_ADMIN">Procurement Admin</option>
-                    <option value="VP_FINANCE">VP Finance / Executive</option>
+                    <option value="APPROVER">Approver</option>
+                    <option value="PROCUREMENT_MANAGER">Procurement Manager</option>
                   </select>
                 </div>
                 <div>
