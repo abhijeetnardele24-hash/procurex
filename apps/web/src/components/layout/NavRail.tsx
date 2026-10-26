@@ -11,9 +11,11 @@ import {
   Layers,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getPrimaryRoleLabel } from '../../utils/roles';
 
 export const NavRail: React.FC = () => {
   const { user, logout, hasRole } = useAuth();
+  const isVendor = user?.roles?.includes('VENDOR_USER');
 
   return (
     <aside className="nav-rail" aria-label="Main Navigation">
@@ -27,13 +29,16 @@ export const NavRail: React.FC = () => {
           Core Procurement
         </div>
         <ul className="list-unstyled mb-3">
-          <li className="nav-item">
-            <NavLink to="/requisitions" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <FileText size={18} />
-              <span>Requisitions</span>
-            </NavLink>
-          </li>
-          {(hasRole('APPROVER') || hasRole('DEPARTMENT_HEAD') || hasRole('FINANCE_MANAGER') || hasRole('FINANCE_REVIEWER') || hasRole('PROCUREMENT_ADMIN') || hasRole('PROCUREMENT_MANAGER') || hasRole('SYSTEM_ADMIN') || hasRole('ADMINISTRATOR')) && (
+          {!isVendor && (
+            <li className="nav-item">
+              <NavLink to="/requisitions" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <FileText size={18} />
+                <span>Requisitions</span>
+              </NavLink>
+            </li>
+          )}
+
+          {(hasRole('APPROVER') || hasRole('ADMINISTRATOR')) && (
             <>
               <li className="nav-item">
                 <NavLink to="/approvals" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
@@ -49,21 +54,27 @@ export const NavRail: React.FC = () => {
               </li>
             </>
           )}
-          <li className="nav-item">
-            <NavLink to="/vendors" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <Building2 size={18} />
-              <span>Vendors</span>
-            </NavLink>
-          </li>
-          <li className="nav-item">
-            <NavLink to="/catalog" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <FolderTree size={18} />
-              <span>Catalog Master</span>
-            </NavLink>
-          </li>
+
+          {(hasRole('PROCUREMENT_MANAGER') || hasRole('ADMINISTRATOR') || isVendor) && (
+            <li className="nav-item">
+              <NavLink to="/vendors" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <Building2 size={18} />
+                <span>{isVendor ? 'Vendor Profile' : 'Vendors'}</span>
+              </NavLink>
+            </li>
+          )}
+
+          {(hasRole('PROCUREMENT_MANAGER') || hasRole('ADMINISTRATOR') || hasRole('REQUESTER')) && !isVendor && (
+            <li className="nav-item">
+              <NavLink to="/catalog" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <FolderTree size={18} />
+                <span>Catalog Master</span>
+              </NavLink>
+            </li>
+          )}
         </ul>
 
-        {(hasRole('ADMINISTRATOR') || hasRole('ORG_ADMIN') || hasRole('SYSTEM_ADMIN') || hasRole('PROCUREMENT_ADMIN') || hasRole('AUDITOR')) && (
+        {hasRole('ADMINISTRATOR') && (
           <>
             <div className="text-uppercase text-muted px-3 py-2 small fw-bold" style={{ fontSize: '0.7rem' }}>
               Governance & Admin
@@ -92,7 +103,7 @@ export const NavRail: React.FC = () => {
             {user ? `${user.firstName} ${user.lastName}` : 'User'}
           </div>
           <div className="text-muted" style={{ fontSize: '0.75rem' }}>
-            {user?.roles?.[0] || 'Member'}
+            {getPrimaryRoleLabel(user?.roles)}
           </div>
         </div>
         <button

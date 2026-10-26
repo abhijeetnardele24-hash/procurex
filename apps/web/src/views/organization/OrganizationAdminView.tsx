@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { organizationApi } from '../../api/organizationApi';
 import { Department, Location, User, Delegation } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { PERMANENT_ROLES, getPrimaryRoleLabel } from '../../utils/roles';
 
 export const OrganizationAdminView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'USERS' | 'DEPARTMENTS' | 'LOCATIONS' | 'DELEGATIONS'>('USERS');
@@ -28,7 +29,7 @@ export const OrganizationAdminView: React.FC = () => {
     email: '',
     firstName: '',
     lastName: '',
-    roles: ['REQUISITIONER'],
+    roles: ['REQUESTER'],
     departmentId: '',
   });
   const [inviteResult, setInviteResult] = useState<{ token: string; link: string } | null>(null);
@@ -38,7 +39,7 @@ export const OrganizationAdminView: React.FC = () => {
     startDate: '',
     endDate: '',
     reason: '',
-    roles: ['FINANCE_MANAGER'],
+    roles: ['APPROVER'],
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -146,7 +147,7 @@ export const OrganizationAdminView: React.FC = () => {
       });
       setSuccess('Approval authority delegation successfully registered with dual audit attribution (FR-ORG-005).');
       setShowDelegationModal(false);
-      setNewDelegation({ delegateUserId: '', startDate: '', endDate: '', reason: '', roles: ['FINANCE_MANAGER'] });
+      setNewDelegation({ delegateUserId: '', startDate: '', endDate: '', reason: '', roles: ['APPROVER'] });
       loadData();
     } catch (err: any) {
       setError(err.message || 'Failed to create delegation');
@@ -319,17 +320,19 @@ export const OrganizationAdminView: React.FC = () => {
                       {u.email}
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
-                      <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                        {u.roles?.map((r) => (
-                          <span
-                            key={r}
-                            className="badge badge-secondary"
-                            style={{ padding: '0.15rem 0.4rem', borderRadius: '4px', background: 'var(--color-bg-secondary)', fontSize: '0.75rem' }}
-                          >
-                            {r}
-                          </span>
-                        ))}
-                      </div>
+                      <span
+                        className="badge badge-secondary"
+                        style={{
+                          padding: '0.2rem 0.6rem',
+                          borderRadius: '4px',
+                          background: 'var(--color-bg-secondary)',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          color: 'var(--color-text-primary)'
+                        }}
+                      >
+                        {getPrimaryRoleLabel(u.roles)}
+                      </span>
                     </td>
                     <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-secondary)' }}>
                       {dept ? dept.name : '—'}
@@ -546,14 +549,14 @@ export const OrganizationAdminView: React.FC = () => {
                     Assigned Roles (Select up to 3) *
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                    {['REQUISITIONER', 'DEPARTMENT_HEAD', 'FINANCE_MANAGER', 'PROCUREMENT_ADMIN', 'SYSTEM_ADMIN'].map((r) => (
-                      <label key={r} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                    {PERMANENT_ROLES.map((r) => (
+                      <label key={r.value} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                         <input
                           type="checkbox"
-                          checked={newInvite.roles.includes(r)}
-                          onChange={() => toggleInviteRole(r)}
+                          checked={newInvite.roles.includes(r.value)}
+                          onChange={() => toggleInviteRole(r.value)}
                         />
-                        {r}
+                        {r.label}
                       </label>
                     ))}
                   </div>

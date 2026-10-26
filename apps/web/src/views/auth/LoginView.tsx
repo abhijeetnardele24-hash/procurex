@@ -3,6 +3,15 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Layers, AlertCircle, Lock, Mail } from 'lucide-react';
 
+const DEMO_ACCOUNTS = [
+  { label: 'Administrator', email: 'admin@procurex.io', role: 'ADMINISTRATOR' },
+  { label: 'Requester', email: 'requester@procurex.io', role: 'REQUESTER' },
+  { label: 'Approver', email: 'approver@procurex.io', role: 'APPROVER' },
+  { label: 'Procurement Manager', email: 'manager@procurex.io', role: 'PROCUREMENT_MANAGER' },
+  { label: 'Vendor', email: 'vendor@apexsupplies.com', role: 'VENDOR_USER' },
+];
+const DEMO_PASSWORD = 'Demo@ProcureX2026!';
+
 export const LoginView: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -11,6 +20,12 @@ export const LoginView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const fillDemoAccount = (demoEmail: string) => {
+    setEmail(demoEmail);
+    setPassword(DEMO_PASSWORD);
+    setError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +48,7 @@ export const LoginView: React.FC = () => {
 
   return (
     <div className="d-flex align-items-center justify-content-center min-vh-100 bg-light p-3">
-      <div className="card shadow-sm border-0" style={{ maxWidth: '420px', width: '100%', borderRadius: '12px' }}>
+      <div className="card shadow-sm border-0" style={{ maxWidth: '440px', width: '100%', borderRadius: '12px' }}>
         <div className="card-body p-4 p-sm-5">
           <div className="text-center mb-4">
             <div className="d-inline-flex align-items-center justify-content-center p-3 rounded-circle bg-primary-subtle mb-3">
@@ -97,7 +112,7 @@ export const LoginView: React.FC = () => {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary w-100 py-2 fw-semibold mt-2" disabled={loading}>
+            <button type="submit" className="btn btn-primary w-100 py-2 fw-semibold mt-2" disabled={loading} id="btn-login-submit">
               {loading ? (
                 <>
                   <span className="spinner-border spinner-border-sm me-2" role="status" />
@@ -108,6 +123,39 @@ export const LoginView: React.FC = () => {
               )}
             </button>
           </form>
+
+          {/* Quick Demo Credentials for Local / Evaluation environments */}
+          <div className="mt-4 p-3 bg-body-tertiary rounded-3 border" style={{ fontSize: '0.8rem' }}>
+            <div className="d-flex align-items-center justify-content-between mb-2">
+              <span className="fw-semibold text-uppercase text-secondary" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>
+                Development Demo Personas
+              </span>
+              <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style={{ fontSize: '0.65rem' }}>
+                Non-Production
+              </span>
+            </div>
+            <p className="text-muted mb-2" style={{ fontSize: '0.75rem' }}>
+              Select a persona to auto-fill credentials:
+            </p>
+            <div className="d-flex flex-wrap gap-1 mb-2">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  id={`btn-demo-${acc.role.toLowerCase()}`}
+                  onClick={() => fillDemoAccount(acc.email)}
+                  className="btn btn-sm btn-outline-secondary py-1 px-2 text-start"
+                  style={{ fontSize: '0.72rem', borderRadius: '4px' }}
+                  title={`Fill ${acc.label} (${acc.email})`}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-muted" style={{ fontSize: '0.7rem' }}>
+              Demo Password: <code>{DEMO_PASSWORD}</code>
+            </div>
+          </div>
 
           <div className="mt-4 pt-3 border-top text-center text-muted small">
             Protected by enterprise MFA, Argon2id encryption & tenant isolation.

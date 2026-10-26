@@ -77,7 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hasRole = (role: string) => {
     if (!user || !user.roles) return false;
-    return user.roles.includes(role) || user.roles.includes('ADMINISTRATOR') || user.roles.includes('ORG_ADMIN');
+    return user.roles.includes(role) || user.roles.includes('ADMINISTRATOR');
   };
 
   return (
