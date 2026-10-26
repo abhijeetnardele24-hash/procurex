@@ -407,7 +407,6 @@ public class DemoDataSeeder implements ApplicationRunner {
                 passwordHistoryRepository.deleteByUserId(legacy.getId());
                 legacy.setStatus("DEACTIVATED");
                 legacy.setEmail("retired." + legacy.getId() + "@retired.local");
-                legacy.setNormalizedEmail("retired." + legacy.getId() + "@retired.local");
                 legacy.setPasswordHash("$argon2id$v=19$m=65536,t=3,p=1$retired$invalidhash");
                 legacy.setRoles(new HashSet<>());
                 userRepository.save(legacy);
