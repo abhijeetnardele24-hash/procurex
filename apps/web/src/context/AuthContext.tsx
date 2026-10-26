@@ -8,7 +8,7 @@ interface AuthContextType {
   organizations: Organization[];
   currentOrg: Organization | null;
   loading: boolean;
-  login: (email: string, pass: string) => Promise<{ mfaRequired: boolean; userId: string }>;
+  login: (email: string, pass: string) => Promise<{ mfaRequired: boolean; userId: string; roles: string[] }>;
   verifyMfa: (userId: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   selectOrganization: (org: Organization) => void;
@@ -48,10 +48,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (email: string, pass: string) => {
     const res = await authApi.login(email, pass);
     if (res.mfaRequired) {
-      return { mfaRequired: true, userId: res.userId };
+      return { mfaRequired: true, userId: res.userId, roles: [] };
     }
     await initAuth();
-    return { mfaRequired: false, userId: res.userId };
+    return { mfaRequired: false, userId: res.userId, roles: res.roles || [] };
   };
 
   const verifyMfa = async (userId: string, code: string) => {
