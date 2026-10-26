@@ -257,3 +257,62 @@ body {
   outline: 2px solid $action-cobalt;
   outline-offset: 2px;
 }
+
+// Backdrop for mobile navigation drawer
+.nav-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(15, 18, 16, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 1040;
+}
+
+// Responsive Navigation Drawer & Mobile Viewport Rules (390px, 768px)
+@media (max-width: 767.98px) {
+  .nav-rail {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 280px;
+    z-index: 1050;
+    transform: translateX(-100%);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.4);
+
+    &.mobile-open {
+      transform: translateX(0);
+    }
+  }
+
+  .content-strip,
+  .control-strip {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+}
+
+// Accessibility: Prefers reduced motion
+@media (prefers-reduced-motion: reduce) {
+  .nav-rail,
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+// Global overflow safety for mobile 390px (no horizontal overflow except intentionally scrollable data regions)
+body, html, #root, .app-container {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+.table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+

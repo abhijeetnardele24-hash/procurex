@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   FileText,
@@ -9,20 +9,69 @@ import {
   ShieldCheck,
   LogOut,
   Layers,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getPrimaryRoleLabel } from '../../utils/roles';
 
-export const NavRail: React.FC = () => {
+export interface NavRailProps {
+  mobileOpen?: boolean;
+  onClose?: () => void;
+}
+
+export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose }) => {
   const { user, logout, hasRole } = useAuth();
   const isVendor = user?.roles?.includes('VENDOR_USER');
 
+  // Handle Escape key to close mobile drawer
+  useEffect(() => {
+    if (!mobileOpen || !onClose) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onClose]);
+
+  const handleLinkClick = () => {
+    if (mobileOpen && onClose) {
+      onClose();
+    }
+  };
+
   return (
-    <aside className="nav-rail" aria-label="Main Navigation">
-      <div className="nav-brand">
-        <Layers className="text-primary" size={24} />
-        <span>ProcureX</span>
-      </div>
+    <>
+      {mobileOpen && (
+        <div
+          className="nav-backdrop d-md-none"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`nav-rail ${mobileOpen ? 'mobile-open' : ''}`}
+        aria-label="Main Navigation"
+        role={mobileOpen ? 'dialog' : undefined}
+        aria-modal={mobileOpen ? true : undefined}
+      >
+        <div className="nav-brand justify-content-between">
+          <div className="d-flex align-items-center gap-2">
+            <Layers className="text-primary" size={24} />
+            <span>ProcureX</span>
+          </div>
+          {mobileOpen && (
+            <button
+              type="button"
+              className="btn btn-sm btn-link text-white d-md-none p-1"
+              onClick={onClose}
+              aria-label="Close navigation"
+            >
+              <X size={20} />
+            </button>
+          )}
+        </div>
 
       <nav className="nav-menu">
         <div className="text-uppercase text-muted px-3 py-2 small fw-bold" style={{ fontSize: '0.7rem' }}>
@@ -31,7 +80,7 @@ export const NavRail: React.FC = () => {
         <ul className="list-unstyled mb-3">
           {!isVendor && (
             <li className="nav-item">
-              <NavLink to="/requisitions" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to="/requisitions" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <FileText size={18} />
                 <span>Requisitions</span>
               </NavLink>
@@ -39,25 +88,26 @@ export const NavRail: React.FC = () => {
           )}
 
           {(hasRole('APPROVER') || hasRole('ADMINISTRATOR')) && (
-            <>
-              <li className="nav-item">
-                <NavLink to="/approvals" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <CheckSquare size={18} />
-                  <span>Approvals</span>
-                </NavLink>
-              </li>
-              <li className="nav-item">
-                <NavLink to="/approvals/rules" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <Layers size={18} />
-                  <span>Approval Matrix</span>
-                </NavLink>
-              </li>
-            </>
+            <li className="nav-item">
+              <NavLink to="/approvals" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <CheckSquare size={18} />
+                <span>Approvals</span>
+              </NavLink>
+            </li>
+          )}
+
+          {user?.roles?.includes('ADMINISTRATOR') && (
+            <li className="nav-item">
+              <NavLink to="/approvals/rules" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <Layers size={18} />
+                <span>Approval Matrix</span>
+              </NavLink>
+            </li>
           )}
 
           {(hasRole('PROCUREMENT_MANAGER') || hasRole('ADMINISTRATOR') || isVendor) && (
             <li className="nav-item">
-              <NavLink to="/vendors" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <Building2 size={18} />
                 <span>{isVendor ? 'Vendor Profile' : 'Vendors'}</span>
               </NavLink>
@@ -66,7 +116,7 @@ export const NavRail: React.FC = () => {
 
           {(hasRole('PROCUREMENT_MANAGER') || hasRole('ADMINISTRATOR') || hasRole('REQUESTER')) && !isVendor && (
             <li className="nav-item">
-              <NavLink to="/catalog" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to="/catalog" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <FolderTree size={18} />
                 <span>Catalog Master</span>
               </NavLink>
@@ -81,13 +131,13 @@ export const NavRail: React.FC = () => {
             </div>
             <ul className="list-unstyled">
               <li className="nav-item">
-                <NavLink to="/organization" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <NavLink to="/organization" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                   <Users size={18} />
                   <span>Org & Users</span>
                 </NavLink>
               </li>
               <li className="nav-item">
-                <NavLink to="/audit" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <NavLink to="/audit" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                   <ShieldCheck size={18} />
                   <span>Audit Trail</span>
                 </NavLink>
@@ -116,5 +166,6 @@ export const NavRail: React.FC = () => {
         </button>
       </div>
     </aside>
+    </>
   );
 };

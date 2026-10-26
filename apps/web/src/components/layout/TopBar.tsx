@@ -1,27 +1,44 @@
 import React from 'react';
-import { Building, Shield, ChevronDown } from 'lucide-react';
+import { Building, Shield, ChevronDown, Menu } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getPrimaryRoleLabel } from '../../utils/roles';
 
-export const TopBar: React.FC = () => {
+export interface TopBarProps {
+  onToggleMobileNav?: () => void;
+  isMobileNavOpen?: boolean;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileNav, isMobileNavOpen = false }) => {
   const { user, organizations, currentOrg, selectOrganization } = useAuth();
   const primaryRole = getPrimaryRoleLabel(user?.roles);
 
   return (
-    <header className="px-4 py-2 border-bottom d-flex align-items-center justify-content-between glass-topbar" style={{ height: '56px', background: 'var(--px-surface-elevated, rgba(255,255,255,0.85))', backdropFilter: 'blur(12px)' }}>
-      <div className="d-flex align-items-center gap-3">
+    <header className="px-3 px-md-4 py-2 border-bottom d-flex align-items-center justify-content-between glass-topbar" style={{ height: '56px', background: 'var(--px-surface-elevated, rgba(255,255,255,0.85))', backdropFilter: 'blur(12px)' }}>
+      <div className="d-flex align-items-center gap-2">
+        {/* Mobile Navigation Drawer Toggle */}
+        <button
+          type="button"
+          className="btn btn-sm border d-md-none d-flex align-items-center justify-content-center p-2 text-dark"
+          onClick={onToggleMobileNav}
+          aria-label="Toggle navigation menu"
+          aria-expanded={isMobileNavOpen}
+          style={{ background: 'var(--px-surface-content, #FBFAF7)', borderColor: 'var(--px-border, rgba(51,55,49,0.14))' }}
+        >
+          <Menu size={18} />
+        </button>
+
         {/* Tenant Switcher Dropdown */}
         <div className="dropdown">
           <button
-            className="btn btn-sm border d-flex align-items-center gap-2 px-3 fw-medium"
+            className="btn btn-sm border d-flex align-items-center gap-2 px-2 px-md-3 fw-medium"
             type="button"
             data-bs-toggle="dropdown"
             aria-expanded="false"
             style={{ background: 'var(--px-surface-content, #FBFAF7)', borderColor: 'var(--px-border, rgba(51,55,49,0.14))' }}
           >
             <Building size={16} className="text-secondary" />
-            <span className="text-dark fw-semibold" style={{ fontSize: '0.85rem' }}>{currentOrg?.name || 'Select Organization'}</span>
-            <span className="badge bg-secondary-subtle text-secondary ms-1">{currentOrg?.code || 'ORG'}</span>
+            <span className="text-dark fw-semibold text-truncate" style={{ fontSize: '0.85rem', maxWidth: '120px' }}>{currentOrg?.name || 'Select Organization'}</span>
+            <span className="badge bg-secondary-subtle text-secondary ms-1 d-none d-sm-inline">{currentOrg?.code || 'ORG'}</span>
             <ChevronDown size={14} className="text-muted ms-1" />
           </button>
           <ul className="dropdown-menu shadow-sm">
