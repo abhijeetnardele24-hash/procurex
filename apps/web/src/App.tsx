@@ -16,6 +16,10 @@ import { RequisitionListView } from './views/requisitions/RequisitionListView';
 import { RequisitionFormView } from './views/requisitions/RequisitionFormView';
 import { RequisitionDetailView } from './views/requisitions/RequisitionDetailView';
 
+// Sourcing & RFQ Views
+import { RfqListView } from './views/sourcing/RfqListView';
+import { RfqDetailView } from './views/sourcing/RfqDetailView';
+
 // Approval Views
 import { ApprovalInboxView } from './views/approvals/ApprovalInboxView';
 import { ApprovalRulesView } from './views/approvals/ApprovalRulesView';
@@ -138,6 +142,24 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute allowedRoles={['REQUESTER', 'ADMINISTRATOR']}>
                     <RequisitionFormView />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Sourcing & RFQs */}
+              <Route
+                path="rfqs"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <RfqListView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="rfqs/:id"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <RfqDetailView />
                   </ProtectedRoute>
                 }
               />

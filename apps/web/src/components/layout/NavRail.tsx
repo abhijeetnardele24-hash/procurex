@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   LogOut,
   Layers,
+  Compass,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -86,6 +87,13 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
               </NavLink>
             </li>
           )}
+
+          <li className="nav-item">
+            <NavLink to="/rfqs" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <Compass size={18} />
+              <span>Sourcing & RFQ</span>
+            </NavLink>
+          </li>
 
           {(hasRole('APPROVER') || hasRole('ADMINISTRATOR')) && (
             <li className="nav-item">
