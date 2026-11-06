@@ -47,4 +47,11 @@ public class DocumentDtos {
             Instant expiresAt,
             String downloadUrl
     ) {}
+
+    public record ScanResultResponse(
+            UUID documentId,
+            String status,
+            boolean clean,
+            String message
+    ) {}
 }

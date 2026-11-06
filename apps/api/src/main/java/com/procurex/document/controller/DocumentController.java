@@ -118,6 +118,17 @@ public class DocumentController {
                 .body(downloadResult.resource());
     }
 
+    // --- Anti-Malware Scan Quarantine Boundary (FR-DOC-004) ---
+
+    @PostMapping("/{id}/scan")
+    public ResponseEntity<ScanResultResponse> scanDocument(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User user
+    ) {
+        ensureAuthenticated(user);
+        return ResponseEntity.ok(documentService.scanDocument(id, user));
+    }
+
     // --- Soft Delete Document (FR-DOC-006, FR-ADM-003) ---
 
     @DeleteMapping("/{id}")

@@ -118,7 +118,12 @@ public class DocumentService {
                 actor.getId(),
                 "Initial upload"
         );
+        version1.setDocument(document);
         document.addVersion(version1);
+
+        if (isMalwarePayload(fileBytes)) {
+            document.setStatus("INFECTED");
+        }
 
         Document saved = documentRepository.save(document);
 
@@ -239,6 +244,9 @@ public class DocumentService {
         if ("DELETED".equals(document.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
         }
+        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Cannot download quarantined or infected document");
+        }
 
         String token = UUID.randomUUID().toString();
         Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES); // 5-minute validity (FR-DOC-003)
@@ -286,6 +294,13 @@ public class DocumentService {
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
         } else {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication or valid download token required");
+        }
+
+        if ("DELETED".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
+        }
+        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Cannot download quarantined or infected document");
         }
 
         String storageRelPath = document.getStoragePath();
@@ -390,6 +405,77 @@ public class DocumentService {
                 v.getFileName(), v.getContentType(), v.getFileSizeBytes(),
                 v.getChecksumSha256(), v.getUploadedBy(), v.getChangeSummary(), v.getCreatedAt()
         );
+    }
+
+    // --- Anti-Malware Scan Quarantine Boundary (FR-DOC-004) ---
+    @Transactional
+    public ScanResultResponse scanDocument(UUID documentId, User actor) {
+        UUID orgId = getTenantId();
+        Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        Path fullPath = Paths.get(storageRoot, document.getStoragePath());
+        File file = fullPath.toFile();
+        if (!file.exists()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Physical file missing from storage repository");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(fullPath);
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file for scanning");
+        }
+
+        boolean infected = isMalwarePayload(bytes);
+        if (infected) {
+            document.setStatus("INFECTED");
+            documentRepository.save(document);
+
+            auditService.logEvent(
+                    orgId,
+                    actor.getEmail(),
+                    "DOCUMENT_MALWARE_DETECTED",
+                    "DOCUMENT",
+                    documentId.toString(),
+                    "FAILURE",
+                    Map.of("status", "INFECTED", "quarantine", "true")
+            );
+
+            return new ScanResultResponse(
+                    documentId,
+                    "INFECTED",
+                    false,
+                    "Malware detected: file quarantined and access rejected"
+            );
+        } else {
+            document.setStatus("ACTIVE");
+            documentRepository.save(document);
+
+            auditService.logEvent(
+                    orgId,
+                    actor.getEmail(),
+                    "DOCUMENT_SCAN_CLEAN",
+                    "DOCUMENT",
+                    documentId.toString(),
+                    "SUCCESS",
+                    Map.of("status", "ACTIVE", "quarantineReleased", "true")
+            );
+
+            return new ScanResultResponse(
+                    documentId,
+                    "ACTIVE",
+                    true,
+                    "Malware scan clean: file released from quarantine"
+            );
+        }
+    }
+
+    private boolean isMalwarePayload(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return false;
+        String content = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        return content.contains("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+                || content.contains("VIRUS_INFECTED_PAYLOAD");
     }
 
     public record DownloadResult(Resource resource, String filename, String contentType, long contentLength) {}

@@ -324,4 +324,74 @@ public class DocumentSecurityIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Cannot download deleted document"));
     }
+
+    @Test
+    @DisplayName("FR-DOC-004: Anti-malware scan quarantine boundary blocks infected files and releases clean ones")
+    void testMalwareScanningQuarantineBoundary() throws Exception {
+        // 1. Upload infected file containing EICAR test string
+        byte[] infectedContent = ("%PDF-1.4\n% X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\n%%EOF").getBytes();
+        MockMultipartFile infectedFile = new MockMultipartFile("file", "InfectedProposal.pdf", "application/pdf", infectedContent);
+
+        String createInfectedRes = mockMvc.perform(multipart("/api/v1/documents")
+                        .file(infectedFile)
+                        .param("entityType", "VENDOR")
+                        .param("entityId", UUID.randomUUID().toString())
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        UUID infectedDocId = UUID.fromString(objectMapper.readTree(createInfectedRes).get("id").asText());
+
+        // 2. Scan infected document -> status should be INFECTED
+        mockMvc.perform(post("/api/v1/documents/" + infectedDocId + "/scan")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INFECTED"))
+                .andExpect(jsonPath("$.clean").value(false));
+
+        // 3. Attempting download token for infected document is forbidden (FR-DOC-004)
+        mockMvc.perform(post("/api/v1/documents/" + infectedDocId + "/download-token")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Cannot download quarantined or infected document"));
+
+        // 4. Upload clean file
+        byte[] cleanContent = createValidPdfBytes("Clean Supplier Compliance Cert");
+        MockMultipartFile cleanFile = new MockMultipartFile("file", "CleanCompliance.pdf", "application/pdf", cleanContent);
+
+        String createCleanRes = mockMvc.perform(multipart("/api/v1/documents")
+                        .file(cleanFile)
+                        .param("entityType", "VENDOR")
+                        .param("entityId", UUID.randomUUID().toString())
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        UUID cleanDocId = UUID.fromString(objectMapper.readTree(createCleanRes).get("id").asText());
+
+        // 5. Scan clean document -> status transitions to ACTIVE
+        mockMvc.perform(post("/api/v1/documents/" + cleanDocId + "/scan")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.clean").value(true));
+
+        // 6. Download token succeeds for clean document
+        mockMvc.perform(post("/api/v1/documents/" + cleanDocId + "/download-token")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
 }

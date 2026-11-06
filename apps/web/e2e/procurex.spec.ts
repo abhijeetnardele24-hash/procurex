@@ -4,15 +4,14 @@ import AxeBuilder from '@axe-core/playwright';
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
 const DEMO_PASSWORD = 'Demo@ProcureX2026!';
 
-test.describe('ProcureX Phase 1 - 5-Persona Verification & Security Gates', () => {
+test.describe('ProcureX 100% SRS Full Product - 4-Role Verification & Security Gates', () => {
 
-  test('TC-AUTH-01: Login for all 5 active demonstration personas', async ({ page }) => {
+  test('TC-AUTH-01: Login for all 4 permanent demonstration personas', async ({ page }) => {
     const personas = [
-      { id: '#btn-demo-admin', email: 'admin@procurex.io', expectedRole: 'Administrator', targetUrl: '**/requisitions' },
+      { id: '#btn-demo-admin', email: 'admin@procurex.io', expectedRole: 'Procurement Administrator', targetUrl: '**/requisitions' },
       { id: '#btn-demo-requester', email: 'requester@procurex.io', expectedRole: 'Requester', targetUrl: '**/requisitions' },
       { id: '#btn-demo-approver', email: 'approver@procurex.io', expectedRole: 'Approver', targetUrl: '**/requisitions' },
-      { id: '#btn-demo-manager', email: 'manager@procurex.io', expectedRole: 'Procurement Manager', targetUrl: '**/requisitions' },
-      { id: '#btn-demo-vendor', email: 'vendor@apexsupplies.com', expectedRole: 'Vendor', targetUrl: '**/vendors' },
+      { id: '#btn-demo-vendor', email: 'vendor@apexsupplies.com', expectedRole: 'Vendor User', targetUrl: '**/vendors' },
     ];
 
     for (const persona of personas) {
@@ -46,7 +45,7 @@ test.describe('ProcureX Phase 1 - 5-Persona Verification & Security Gates', () =
 
   test('TC-AUTH-03: Retired legacy accounts cannot log in', async ({ page }) => {
     await page.goto(`${BASE_URL}/login`);
-    // Attempt authentication with retired legacy persona
+    // Attempt authentication with retired legacy personas
     await page.fill('#loginEmail', 'legacy.approver@procurex.io');
     await page.fill('#loginPassword', DEMO_PASSWORD);
     await page.click('#btn-login-submit');
@@ -125,6 +124,78 @@ test.describe('ProcureX Phase 1 - 5-Persona Verification & Security Gates', () =
     }
 
     // Logout
+    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+  });
+
+  test('TC-RFQ-01: RFQ & Sourcing lifecycle navigation and bid matrix', async ({ page }) => {
+    await page.goto(`${BASE_URL}/login`);
+    await page.click('#btn-demo-admin');
+    await page.click('#btn-login-submit');
+    await page.waitForURL('**/requisitions**');
+
+    // Navigate to RFQ list
+    await page.goto(`${BASE_URL}/rfqs`);
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('h2')).toContainText(/Sourcing & Requests for Quotation|RFQs/i);
+
+    // Verify New RFQ button is visible for Administrator
+    const newRfqBtn = page.locator('button:has-text("Create RFQ"), a:has-text("New RFQ")');
+    await expect(newRfqBtn).toBeVisible();
+
+    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+  });
+
+  test('TC-ORD-01: Purchase order lifecycle and printable document navigation', async ({ page }) => {
+    await page.goto(`${BASE_URL}/login`);
+    await page.click('#btn-demo-admin');
+    await page.click('#btn-login-submit');
+    await page.waitForURL('**/requisitions**');
+
+    // Navigate to Orders list
+    await page.goto(`${BASE_URL}/orders`);
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('h2')).toContainText(/Purchase Orders/i);
+
+    // Verify Create PO button
+    const createPoBtn = page.locator('button:has-text("Create Purchase Order")');
+    await expect(createPoBtn).toBeVisible();
+
+    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+  });
+
+  test('TC-RPT-01: Analytics dashboard & safe CSV export navigation', async ({ page }) => {
+    await page.goto(`${BASE_URL}/login`);
+    await page.click('#btn-demo-admin');
+    await page.click('#btn-login-submit');
+    await page.waitForURL('**/requisitions**');
+
+    // Navigate to Analytics & Reports
+    await page.goto(`${BASE_URL}/reports`);
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('h2')).toContainText(/Procurement Analytics & Intelligence/i);
+
+    // Verify Safe CSV export button is present
+    const exportBtn = page.locator('button:has-text("Export Safe CSV")');
+    await expect(exportBtn).toBeVisible();
+
+    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+  });
+
+  test('TC-NOT-01: In-app notification center dropdown toggle', async ({ page }) => {
+    await page.goto(`${BASE_URL}/login`);
+    await page.click('#btn-demo-requester');
+    await page.click('#btn-login-submit');
+    await page.waitForURL('**/requisitions**');
+
+    // Click Notification bell in TopBar
+    const bellBtn = page.locator('button[aria-label="Notifications"]');
+    await expect(bellBtn).toBeVisible();
+    await bellBtn.click();
+
+    // Verify dropdown panel opened
+    const dropdown = page.locator('.dropdown-menu:has-text("Procurement Notifications")');
+    await expect(dropdown).toBeVisible();
+
     await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
   });
 
