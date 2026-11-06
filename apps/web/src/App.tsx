@@ -20,6 +20,7 @@ import { RequisitionDetailView } from './views/requisitions/RequisitionDetailVie
 import { RfqListView } from './views/sourcing/RfqListView';
 import { RfqDetailView } from './views/sourcing/RfqDetailView';
 import { QuotationEditorView } from './views/quotations/QuotationEditorView';
+import { RfqEvaluationMatrixView } from './views/evaluation/RfqEvaluationMatrixView';
 
 // Approval Views
 import { ApprovalInboxView } from './views/approvals/ApprovalInboxView';
@@ -161,6 +162,14 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
                     <RfqDetailView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="rfqs/:id/evaluation"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER']}>
+                    <RfqEvaluationMatrixView />
                   </ProtectedRoute>
                 }
               />

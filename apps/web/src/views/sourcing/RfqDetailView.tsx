@@ -13,6 +13,7 @@ import {
   CheckCircle,
   AlertTriangle,
   UserPlus,
+  Award,
 } from 'lucide-react';
 
 export const RfqDetailView: React.FC = () => {
@@ -253,6 +254,15 @@ export const RfqDetailView: React.FC = () => {
                 >
                   <FileText size={16} /> Start Evaluation
                 </button>
+              )}
+
+              {!isVendor && (rfq.status === 'EVALUATING' || rfq.status === 'AWARDED' || rfq.status === 'NO_AWARD') && (
+                <Link
+                  to={`/rfqs/${rfq.id}/evaluation`}
+                  className="btn btn-outline-primary d-inline-flex align-items-center gap-2"
+                >
+                  <Award size={16} /> Evaluation & Scoring Matrix
+                </Link>
               )}
 
               {isVendor && rfq.status === 'OPEN' && (
