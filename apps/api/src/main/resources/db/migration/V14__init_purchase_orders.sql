@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS purchase_order_lines (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     po_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
     line_number INT NOT NULL,
-    category_id UUID REFERENCES catalog_categories(id) ON DELETE SET NULL,
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     description VARCHAR(255) NOT NULL,
     quantity NUMERIC(15, 4) NOT NULL,
     unit_of_measure VARCHAR(50) NOT NULL DEFAULT 'UNIT',
