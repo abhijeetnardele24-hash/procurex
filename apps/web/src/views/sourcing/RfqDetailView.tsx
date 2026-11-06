@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rfqApi, RfqDetail, RfqClarification } from '../../api/rfqApi';
+import { quotationApi, QuotationSummary } from '../../api/quotationApi';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import {
   Clock,
@@ -22,9 +23,10 @@ export const RfqDetailView: React.FC = () => {
 
   const [rfq, setRfq] = useState<RfqDetail | null>(null);
   const [clarifications, setClarifications] = useState<RfqClarification[]>([]);
+  const [quotations, setQuotations] = useState<QuotationSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'lines' | 'vendors' | 'clarifications'>('lines');
+  const [activeTab, setActiveTab] = useState<'lines' | 'vendors' | 'quotations' | 'clarifications'>('lines');
 
   // Modals
   const [showExtendModal, setShowExtendModal] = useState(false);
@@ -50,6 +52,8 @@ export const RfqDetailView: React.FC = () => {
       setRfq(data);
       const clars = await rfqApi.getClarifications(id);
       setClarifications(clars);
+      const quotes = await quotationApi.listByRfq(id);
+      setQuotations(quotes);
     } catch (err: any) {
       setError(err.message || 'Failed to load RFQ');
     } finally {
@@ -302,6 +306,16 @@ export const RfqDetailView: React.FC = () => {
             <li className="nav-item">
               <button
                 className={`nav-link border-0 border-bottom border-2 py-3 px-3 fw-semibold ${
+                  activeTab === 'quotations' ? 'border-primary text-primary active' : 'text-muted'
+                }`}
+                onClick={() => setActiveTab('quotations')}
+              >
+                Quotations ({quotations.length})
+              </button>
+            </li>
+            <li className="nav-item">
+              <button
+                className={`nav-link border-0 border-bottom border-2 py-3 px-3 fw-semibold ${
                   activeTab === 'clarifications' ? 'border-primary text-primary active' : 'text-muted'
                 }`}
                 onClick={() => setActiveTab('clarifications')}
@@ -430,7 +444,97 @@ export const RfqDetailView: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 3: Clarifications */}
+      {/* Tab 3: Quotations */}
+      {activeTab === 'quotations' && (
+        <div
+          className="card border-0 shadow-sm"
+          style={{
+            background: 'rgba(255, 255, 255, 0.95)',
+            borderRadius: 12,
+            border: '1px solid rgba(220, 210, 200, 0.4)',
+          }}
+        >
+          <div className="card-body p-4">
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <div>
+                <h5 className="h6 fw-bold mb-0">Vendor Quotations & Sealed Bids</h5>
+                <p className="text-muted small mb-0">
+                  Commercial bids submitted for this sourcing event. Sealed bids remain encrypted until opening.
+                </p>
+              </div>
+              {isVendor && rfq.status === 'OPEN' && (
+                <Link
+                  to={`/quotations/new?rfqId=${rfq.id}`}
+                  className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                >
+                  <Send size={14} /> Prepare / Update Quotation
+                </Link>
+              )}
+            </div>
+
+            {quotations.length === 0 ? (
+              <div className="text-center py-5 text-muted">
+                No quotations submitted yet for this RFQ.
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-hover align-middle mb-0">
+                  <thead className="table-light text-muted small text-uppercase">
+                    <tr>
+                      <th>Quote Number</th>
+                      <th>Vendor Organization</th>
+                      <th>Version</th>
+                      <th>Submitted At</th>
+                      <th>Status</th>
+                      <th className="text-end">Total Amount</th>
+                      <th className="text-end">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {quotations.map((q) => (
+                      <tr key={q.id}>
+                        <td>
+                          <span className="fw-bold">{q.quotationNumber}</span>
+                          {q.isLate && (
+                            <span className="badge bg-warning text-dark ms-2 small">Late</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="fw-semibold text-dark">{q.vendorName}</div>
+                        </td>
+                        <td>
+                          <span className="badge bg-secondary">v{q.version}</span>
+                        </td>
+                        <td className="text-muted small">
+                          {q.submittedAt ? new Date(q.submittedAt).toLocaleString() : 'Draft'}
+                        </td>
+                        <td>
+                          <StatusBadge status={q.status} />
+                        </td>
+                        <td className="text-end fw-bold">
+                          {q.totalAmount != null ? `$${Number(q.totalAmount).toFixed(2)}` : (
+                            <span className="text-muted fst-italic">[Sealed Bid]</span>
+                          )}
+                        </td>
+                        <td className="text-end">
+                          <Link
+                            to={`/quotations/${q.id}`}
+                            className="btn btn-sm btn-outline-primary"
+                          >
+                            View
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 4: Clarifications */}
       {activeTab === 'clarifications' && (
         <div
           className="card border-0 shadow-sm"
