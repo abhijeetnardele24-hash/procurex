@@ -326,7 +326,6 @@ export const ApprovalRulesView: React.FC = () => {
                         style={{ background: '#FFFFFF' }}
                       >
                         <option value="APPROVER">Approver</option>
-                        <option value="PROCUREMENT_MANAGER">Procurement Manager</option>
                       </select>
                     </div>
                     <div className="col-6">

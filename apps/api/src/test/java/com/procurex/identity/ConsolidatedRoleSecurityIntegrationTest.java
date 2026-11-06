@@ -28,13 +28,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -45,25 +43,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-public class ConsolidatedRoleSecurityIntegrationTest {
+@Transactional
+class ConsolidatedRoleSecurityIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private DepartmentRepository departmentRepository;
 
     @Autowired
     private UserRepository userRepository;
 
     @Autowired
     private UserSessionRepository sessionRepository;
+
+    @Autowired
+    private OrganizationRepository organizationRepository;
+
+    @Autowired
+    private DepartmentRepository departmentRepository;
 
     @Autowired
     private VendorRepository vendorRepository;
@@ -74,9 +70,11 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     @Autowired
     private PasswordService passwordService;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     private Organization testOrg;
     private Department testDept;
-    private Vendor testVendor;
 
     private User adminUser;
     private String adminSessionToken;
@@ -87,20 +85,19 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     private User approverUser;
     private String approverSessionToken;
 
-    private User pmUser;
-    private String pmSessionToken;
-
     private User vendorUser;
     private String vendorSessionToken;
+
+    private Vendor testVendor;
 
     @BeforeEach
     void setUp() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        testOrg = organizationRepository.save(new Organization("ROLE_ORG_" + suffix, "Role Test Org " + suffix, "USD"));
+        testOrg = organizationRepository.save(new Organization("TENANT_" + suffix, "Acme Corp " + suffix, "USD"));
         testDept = departmentRepository.save(new Department(testOrg.getId(), "DEPT_" + suffix, "Test Department"));
 
-        // 1. Administrator
-        adminUser = createUser("admin." + suffix + "@procurex.test", "Admin", "User", Role.ADMINISTRATOR);
+        // 1. Administrator (Procurement Administrator)
+        adminUser = createUser("admin." + suffix + "@procurex.test", "Procurement", "Administrator", Role.ADMINISTRATOR);
         adminSessionToken = createSession(adminUser);
 
         // 2. Requester
@@ -111,11 +108,7 @@ public class ConsolidatedRoleSecurityIntegrationTest {
         approverUser = createUser("approver." + suffix + "@procurex.test", "Alex", "Approver", Role.APPROVER);
         approverSessionToken = createSession(approverUser);
 
-        // 4. Procurement Manager
-        pmUser = createUser("manager." + suffix + "@procurex.test", "Margaret", "Manager", Role.PROCUREMENT_MANAGER);
-        pmSessionToken = createSession(pmUser);
-
-        // 5. Vendor User
+        // 4. Vendor User
         vendorUser = createUser("vendor." + suffix + "@apexsupplies.test", "Victor", "Vendor", Role.VENDOR_USER);
         vendorSessionToken = createSession(vendorUser);
 
@@ -138,43 +131,47 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("Verify strictly 5 permanent roles are defined in Role enum")
-    void testStrictlyFivePermanentRoles() {
+    @DisplayName("Verify strictly 4 permanent roles are defined in Role enum")
+    void testStrictlyFourPermanentRoles() {
         List<String> roleNames = Arrays.stream(Role.values()).map(Role::name).toList();
         assertThat(roleNames).containsExactlyInAnyOrder(
                 "ADMINISTRATOR",
                 "REQUESTER",
                 "APPROVER",
-                "PROCUREMENT_MANAGER",
                 "VENDOR_USER"
         );
-        assertThat(roleNames).doesNotContain("ORG_ADMIN", "SYSTEM_ADMIN", "DEPARTMENT_HEAD", "FINANCE_REVIEWER", "FINANCE_MANAGER", "AUDITOR", "PROCUREMENT_OFFICER", "BUYER");
+        assertThat(roleNames).doesNotContain("PROCUREMENT_MANAGER", "ORG_ADMIN", "SYSTEM_ADMIN", "DEPARTMENT_HEAD", "FINANCE_REVIEWER", "FINANCE_MANAGER", "AUDITOR", "PROCUREMENT_OFFICER", "BUYER");
     }
 
     @Test
-    @DisplayName("ADMINISTRATOR: Permitted to access organization admin, audit trail, and user management")
+    @DisplayName("ADMINISTRATOR: Permitted to access organization admin, audit trail, catalog, vendor management, and user management")
     void testAdministratorPermissions() throws Exception {
         // Can view organization
         mockMvc.perform(get("/api/v1/organization")
                         .cookie(new Cookie("px_session", adminSessionToken)))
                 .andExpect(status().isOk());
 
-        // Can access audit trail
+        // Can list audit events
         mockMvc.perform(get("/api/v1/audit")
                         .cookie(new Cookie("px_session", adminSessionToken)))
                 .andExpect(status().isOk());
 
-        // Can create department
-        CreateDepartmentRequest deptReq = new CreateDepartmentRequest("NEW_DEPT_" + UUID.randomUUID().toString().substring(0, 4), "New Department");
-        mockMvc.perform(post("/api/v1/departments")
+        // Can list vendors
+        mockMvc.perform(get("/api/v1/vendors")
+                        .cookie(new Cookie("px_session", adminSessionToken)))
+                .andExpect(status().isOk());
+
+        // Can invite vendor
+        InviteVendorRequest inviteVendor = new InviteVendorRequest("supplier." + UUID.randomUUID().toString().substring(0, 4) + "@vendor.com", "Apex Logistics");
+        mockMvc.perform(post("/api/v1/vendors/invite")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(deptReq)))
+                        .content(objectMapper.writeValueAsString(inviteVendor)))
                 .andExpect(status().isCreated());
 
-        // Can invite users
-        InviteUserRequest inviteReq = new InviteUserRequest("invitee." + UUID.randomUUID().toString().substring(0, 4) + "@acme.com", "John", "Doe", null, Set.of(Role.REQUESTER));
+        // Can invite internal user
+        InviteUserRequest inviteReq = new InviteUserRequest("invitee@acme.com", "Jane", "Doe", testDept.getId(), Set.of(Role.REQUESTER));
         mockMvc.perform(post("/api/v1/users/invite")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionToken))
@@ -184,9 +181,9 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("REQUESTER: Permitted to search requisitions; Forbidden from admin, audit, and user invitation")
+    @DisplayName("REQUESTER: Permitted to access requisitions; Forbidden from user admin, audit, and org settings")
     void testRequesterPermissionsAndRestrictions() throws Exception {
-        // Permitted: Requisitions search
+        // Permitted: Requisitions endpoint
         mockMvc.perform(get("/api/v1/requisitions")
                         .cookie(new Cookie("px_session", requesterSessionToken)))
                 .andExpect(status().isOk());
@@ -196,7 +193,7 @@ public class ConsolidatedRoleSecurityIntegrationTest {
                         .cookie(new Cookie("px_session", requesterSessionToken)))
                 .andExpect(status().isForbidden());
 
-        // Forbidden: Create department
+        // Forbidden: Organization settings mutation
         CreateDepartmentRequest deptReq = new CreateDepartmentRequest("ILLEGAL_DEPT", "Illegal Department");
         mockMvc.perform(post("/api/v1/departments")
                         .with(csrf())
@@ -205,7 +202,7 @@ public class ConsolidatedRoleSecurityIntegrationTest {
                         .content(objectMapper.writeValueAsString(deptReq)))
                 .andExpect(status().isForbidden());
 
-        // Forbidden: Invite user
+        // Forbidden: Invite internal user
         InviteUserRequest inviteReq = new InviteUserRequest("invitee@acme.com", "John", "Doe", null, Set.of(Role.REQUESTER));
         mockMvc.perform(post("/api/v1/users/invite")
                         .with(csrf())
@@ -216,10 +213,10 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("APPROVER: Permitted to view pending approval tasks; Forbidden from user admin and audit trail")
+    @DisplayName("APPROVER: Permitted to view approval tasks; Forbidden from user admin, audit, and approval matrix config")
     void testApproverPermissionsAndRestrictions() throws Exception {
-        // Permitted: Approval pending tasks inbox
-        mockMvc.perform(get("/api/v1/approval-tasks/pending")
+        // Permitted: Approval tasks inbox
+        mockMvc.perform(get("/api/v1/approval-tasks")
                         .cookie(new Cookie("px_session", approverSessionToken)))
                 .andExpect(status().isOk());
 
@@ -235,38 +232,6 @@ public class ConsolidatedRoleSecurityIntegrationTest {
                         .cookie(new Cookie("px_session", approverSessionToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(inviteReq)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @DisplayName("PROCUREMENT_MANAGER: Permitted to view vendors and invite vendors; Forbidden from user admin and audit")
-    void testProcurementManagerPermissionsAndRestrictions() throws Exception {
-        // Permitted: List vendors
-        mockMvc.perform(get("/api/v1/vendors")
-                        .cookie(new Cookie("px_session", pmSessionToken)))
-                .andExpect(status().isOk());
-
-        // Permitted: Invite vendor
-        InviteVendorRequest inviteReq = new InviteVendorRequest("supplier." + UUID.randomUUID().toString().substring(0, 4) + "@vendor.com", "Apex Logistics");
-        mockMvc.perform(post("/api/v1/vendors/invite")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", pmSessionToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(inviteReq)))
-                .andExpect(status().isCreated());
-
-        // Forbidden: Audit trail
-        mockMvc.perform(get("/api/v1/audit")
-                        .cookie(new Cookie("px_session", pmSessionToken)))
-                .andExpect(status().isForbidden());
-
-        // Forbidden: Invite internal user
-        InviteUserRequest userInvite = new InviteUserRequest("invitee@acme.com", "John", "Doe", null, Set.of(Role.REQUESTER));
-        mockMvc.perform(post("/api/v1/users/invite")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", pmSessionToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(userInvite)))
                 .andExpect(status().isForbidden());
     }
 
@@ -294,7 +259,7 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("Approval Rules Authorization: Only ADMINISTRATOR can view/create; APPROVER, REQUESTER, PM, VENDOR receive 403")
+    @DisplayName("Approval Rules Authorization: Only ADMINISTRATOR can view/create; APPROVER, REQUESTER, VENDOR receive 403")
     void testApprovalRulesAuthorization() throws Exception {
         // Permitted: Administrator lists approval rules
         mockMvc.perform(get("/api/v1/approval-rules")
@@ -311,11 +276,6 @@ public class ConsolidatedRoleSecurityIntegrationTest {
                         .cookie(new Cookie("px_session", requesterSessionToken)))
                 .andExpect(status().isForbidden());
 
-        // Forbidden: Procurement Manager must NOT see approval rules
-        mockMvc.perform(get("/api/v1/approval-rules")
-                        .cookie(new Cookie("px_session", pmSessionToken)))
-                .andExpect(status().isForbidden());
-
         // Forbidden: Vendor user must NOT see approval rules
         mockMvc.perform(get("/api/v1/approval-rules")
                         .cookie(new Cookie("px_session", vendorSessionToken)))
@@ -323,7 +283,7 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("Catalog Mutation Authorization: Only PM and ADMIN can mutate; REQUESTER, APPROVER, VENDOR receive 403")
+    @DisplayName("Catalog Mutation Authorization: Only ADMINISTRATOR can mutate; REQUESTER, APPROVER, VENDOR receive 403")
     void testCatalogMutationAuthorization() throws Exception {
         String catJson = """
                 {
@@ -333,10 +293,10 @@ public class ConsolidatedRoleSecurityIntegrationTest {
                 }
                 """.formatted(UUID.randomUUID().toString().substring(0, 8).toUpperCase());
 
-        // Permitted: Procurement Manager creates category
+        // Permitted: Administrator creates category
         mockMvc.perform(post("/api/v1/categories")
                         .with(csrf())
-                        .cookie(new Cookie("px_session", pmSessionToken))
+                        .cookie(new Cookie("px_session", adminSessionToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(catJson))
                 .andExpect(status().isCreated());
@@ -377,9 +337,9 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     @Test
     @DisplayName("Vendor Directory Isolation: Vendor user cannot access internal vendor directory (/api/v1/vendors)")
     void testVendorDirectoryAccessRestriction() throws Exception {
-        // Permitted: Procurement Manager accesses vendor directory
+        // Permitted: Administrator accesses vendor directory
         mockMvc.perform(get("/api/v1/vendors")
-                        .cookie(new Cookie("px_session", pmSessionToken)))
+                        .cookie(new Cookie("px_session", adminSessionToken)))
                 .andExpect(status().isOk());
 
         // Forbidden: Vendor user is blocked from viewing organization's vendor directory
@@ -389,10 +349,15 @@ public class ConsolidatedRoleSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("Bank Details Decryption Authorization: APPROVER receives 403; only PM and ADMIN allowed")
+    @DisplayName("Bank Details Decryption Authorization: APPROVER, REQUESTER, VENDOR receive 403; only ADMINISTRATOR allowed")
     void testBankDetailsDecryptionRoleRestriction() throws Exception {
         testOrg.setEnableVendorBankDetails(true);
         testOrg = organizationRepository.save(testOrg);
+
+        // Permitted: Administrator can decrypt bank details
+        mockMvc.perform(get("/api/v1/vendors/" + testVendor.getId() + "/bank-details/decrypted")
+                        .cookie(new Cookie("px_session", adminSessionToken)))
+                .andExpect(status().isOk());
 
         // Forbidden: Approver cannot view decrypted bank details
         mockMvc.perform(get("/api/v1/vendors/" + testVendor.getId() + "/bank-details/decrypted")
@@ -419,7 +384,7 @@ public class ConsolidatedRoleSecurityIntegrationTest {
 
         // User from testOrg querying foreign vendor receives 404 (Not Found) without revealing existence
         mockMvc.perform(get("/api/v1/vendors/" + foreignVendor.getId())
-                        .cookie(new Cookie("px_session", pmSessionToken)))
+                        .cookie(new Cookie("px_session", adminSessionToken)))
                 .andExpect(status().isNotFound());
     }
 }

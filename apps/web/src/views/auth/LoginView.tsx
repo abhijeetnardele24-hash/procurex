@@ -4,11 +4,10 @@ import { useAuth } from '../../context/AuthContext';
 import { Layers, AlertCircle, Lock, Mail } from 'lucide-react';
 
 const DEMO_ACCOUNTS = [
-  { id: 'btn-demo-admin', label: 'Administrator', email: 'admin@procurex.io', role: 'ADMINISTRATOR' },
+  { id: 'btn-demo-admin', label: 'Procurement Administrator', email: 'admin@procurex.io', role: 'ADMINISTRATOR' },
   { id: 'btn-demo-requester', label: 'Requester', email: 'requester@procurex.io', role: 'REQUESTER' },
   { id: 'btn-demo-approver', label: 'Approver', email: 'approver@procurex.io', role: 'APPROVER' },
-  { id: 'btn-demo-manager', label: 'Procurement Manager', email: 'manager@procurex.io', role: 'PROCUREMENT_MANAGER' },
-  { id: 'btn-demo-vendor', label: 'Vendor', email: 'vendor@apexsupplies.com', role: 'VENDOR_USER' },
+  { id: 'btn-demo-vendor', label: 'Vendor User', email: 'vendor@apexsupplies.com', role: 'VENDOR_USER' },
 ];
 const DEMO_PASSWORD = 'Demo@ProcureX2026!';
 

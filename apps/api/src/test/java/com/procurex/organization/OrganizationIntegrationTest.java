@@ -189,7 +189,7 @@ class OrganizationIntegrationTest {
             "Charlie",
             "Manager",
             null,
-            Set.of(Role.PROCUREMENT_MANAGER)
+            Set.of(Role.APPROVER)
         );
 
         String responseStr = mockMvc.perform(post("/api/v1/users/invite")
@@ -213,7 +213,7 @@ class OrganizationIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value(inviteReq.email()))
             .andExpect(jsonPath("$.status").value("ACTIVE"))
-            .andExpect(jsonPath("$.roles[0]").value("PROCUREMENT_MANAGER"));
+            .andExpect(jsonPath("$.roles[0]").value("APPROVER"));
 
         // Second redemption attempt rejected
         mockMvc.perform(post("/api/v1/auth/invitations/accept")

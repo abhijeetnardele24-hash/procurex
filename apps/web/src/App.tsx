@@ -112,7 +112,7 @@ export const App: React.FC = () => {
               <Route
                 path="requisitions"
                 element={
-                  <ProtectedRoute allowedRoles={['REQUESTER', 'APPROVER', 'PROCUREMENT_MANAGER', 'ADMINISTRATOR']}>
+                  <ProtectedRoute allowedRoles={['REQUESTER', 'APPROVER', 'ADMINISTRATOR']}>
                     <RequisitionListView />
                   </ProtectedRoute>
                 }
@@ -128,7 +128,7 @@ export const App: React.FC = () => {
               <Route
                 path="requisitions/:id"
                 element={
-                  <ProtectedRoute allowedRoles={['REQUESTER', 'APPROVER', 'PROCUREMENT_MANAGER', 'ADMINISTRATOR']}>
+                  <ProtectedRoute allowedRoles={['REQUESTER', 'APPROVER', 'ADMINISTRATOR']}>
                     <RequisitionDetailView />
                   </ProtectedRoute>
                 }
@@ -164,7 +164,7 @@ export const App: React.FC = () => {
               <Route
                 path="vendors"
                 element={
-                  <ProtectedRoute allowedRoles={['PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
                     <VendorDirectoryView />
                   </ProtectedRoute>
                 }
@@ -172,7 +172,7 @@ export const App: React.FC = () => {
               <Route
                 path="vendors/:id"
                 element={
-                  <ProtectedRoute allowedRoles={['PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
                     <VendorDetailView />
                   </ProtectedRoute>
                 }
@@ -182,7 +182,7 @@ export const App: React.FC = () => {
               <Route
                 path="catalog"
                 element={
-                  <ProtectedRoute allowedRoles={['PROCUREMENT_MANAGER', 'ADMINISTRATOR', 'REQUESTER']}>
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'REQUESTER']}>
                     <CatalogView />
                   </ProtectedRoute>
                 }

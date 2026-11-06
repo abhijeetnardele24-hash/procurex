@@ -1,14 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as AuthContextModule from '../../context/AuthContext';
 import { NavRail } from './NavRail';
-import { useAuth } from '../../context/AuthContext';
 
 vi.mock('../../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
-describe('NavRail (5-Role Navigation Permissions)', () => {
+describe('NavRail (4-Role Navigation Permissions)', () => {
   const mockLogout = vi.fn();
 
   beforeEach(() => {
@@ -16,9 +16,9 @@ describe('NavRail (5-Role Navigation Permissions)', () => {
   });
 
   const renderNavRailWithRole = (roles: string[], email: string, firstName: string, lastName: string) => {
-    vi.mocked(useAuth).mockReturnValue({
+    vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({
       user: {
-        id: 'u-1',
+        id: 'usr-1',
         organizationId: 'org-1',
         email,
         firstName,
@@ -44,10 +44,10 @@ describe('NavRail (5-Role Navigation Permissions)', () => {
     );
   };
 
-  it('renders administrator navigation with governance, audit trail, and user management', () => {
+  it('renders procurement administrator navigation with governance, audit trail, catalog, and user management', () => {
     renderNavRailWithRole(['ADMINISTRATOR'], 'admin@procurex.io', 'Alex', 'Admin');
 
-    expect(screen.getByText('Administrator')).toBeDefined();
+    expect(screen.getByText('Procurement Administrator')).toBeDefined();
     expect(screen.getByText('Requisitions')).toBeDefined();
     expect(screen.getByText('Approvals')).toBeDefined();
     expect(screen.getByText('Approval Matrix')).toBeDefined();
@@ -69,7 +69,7 @@ describe('NavRail (5-Role Navigation Permissions)', () => {
     expect(screen.queryByText('Audit Trail')).toBeNull();
   });
 
-  it('renders approver navigation with approval inbox and matrix, without org admin', () => {
+  it('renders approver navigation with approval inbox, without org admin', () => {
     renderNavRailWithRole(['APPROVER'], 'approver@procurex.io', 'David', 'Approver');
 
     expect(screen.getByText('Approver')).toBeDefined();
@@ -81,22 +81,10 @@ describe('NavRail (5-Role Navigation Permissions)', () => {
     expect(screen.queryByText('Audit Trail')).toBeNull();
   });
 
-  it('renders procurement manager navigation with vendor directory and catalog', () => {
-    renderNavRailWithRole(['PROCUREMENT_MANAGER'], 'manager@procurex.io', 'Morgan', 'Manager');
-
-    expect(screen.getByText('Procurement Manager')).toBeDefined();
-    expect(screen.getByText('Requisitions')).toBeDefined();
-    expect(screen.getByText('Vendors')).toBeDefined();
-    expect(screen.getByText('Catalog Master')).toBeDefined();
-
-    expect(screen.queryByText('Org & Users')).toBeNull();
-    expect(screen.queryByText('Audit Trail')).toBeNull();
-  });
-
   it('isolates vendor user from internal requisitions, approvals, and admin views', () => {
     renderNavRailWithRole(['VENDOR_USER'], 'vendor@apexsupplies.com', 'Victor', 'Vendor');
 
-    expect(screen.getByText('Vendor')).toBeDefined();
+    expect(screen.getByText('Vendor User')).toBeDefined();
     expect(screen.getByText('Vendor Profile')).toBeDefined();
 
     expect(screen.queryByText('Requisitions')).toBeNull();

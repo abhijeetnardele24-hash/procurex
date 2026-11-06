@@ -121,7 +121,7 @@ public class CriticalJourneyAcceptanceTest {
         testAdmin.setPasswordHash(passwordService.hashPassword("SecureP@ssw0rd123!"));
         testAdmin.setFirstName("Acceptance");
         testAdmin.setLastName("Admin");
-        testAdmin.setRoles(new HashSet<>(Set.of(Role.ADMINISTRATOR, Role.PROCUREMENT_MANAGER)));
+        testAdmin.setRoles(new HashSet<>(Set.of(Role.ADMINISTRATOR)));
         testAdmin = userRepository.save(testAdmin);
 
         requester = new User();

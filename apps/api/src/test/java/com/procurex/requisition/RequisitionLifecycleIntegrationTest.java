@@ -137,7 +137,7 @@ public class RequisitionLifecycleIntegrationTest {
 
         // Create procurement manager
         manager = new User(testOrg.getId(), "mgr." + suffix + "@acme.com", passwordService.hashPassword("MgrPass123!@#"), "Manny", "Manager");
-        manager.setRoles(Set.of(Role.PROCUREMENT_MANAGER));
+        manager.setRoles(Set.of(Role.ADMINISTRATOR));
         manager.setStatus("ACTIVE");
         manager = userRepository.save(manager);
 

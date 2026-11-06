@@ -105,7 +105,7 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
             </li>
           )}
 
-          {(hasRole('PROCUREMENT_MANAGER') || hasRole('ADMINISTRATOR') || isVendor) && (
+          {(hasRole('ADMINISTRATOR') || isVendor) && (
             <li className="nav-item">
               <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <Building2 size={18} />
@@ -114,7 +114,7 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
             </li>
           )}
 
-          {(hasRole('PROCUREMENT_MANAGER') || hasRole('ADMINISTRATOR') || hasRole('REQUESTER')) && !isVendor && (
+          {(hasRole('ADMINISTRATOR') || hasRole('REQUESTER')) && !isVendor && (
             <li className="nav-item">
               <NavLink to="/catalog" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <FolderTree size={18} />

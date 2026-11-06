@@ -2,14 +2,13 @@ export type ProcurexRole =
   | 'ADMINISTRATOR'
   | 'REQUESTER'
   | 'APPROVER'
-  | 'PROCUREMENT_MANAGER'
   | 'VENDOR_USER';
 
 export const PERMANENT_ROLES: { value: ProcurexRole; label: string; description: string }[] = [
   {
     value: 'ADMINISTRATOR',
-    label: 'Administrator',
-    description: 'System configuration, organization settings, user management, and audit log access.',
+    label: 'Procurement Administrator',
+    description: 'System and organization configuration, user management, audit log, vendor review, and catalog administration.',
   },
   {
     value: 'REQUESTER',
@@ -22,32 +21,27 @@ export const PERMANENT_ROLES: { value: ProcurexRole; label: string; description:
     description: 'Review assigned approval tasks, approve, reject, or return requisitions with audit comments.',
   },
   {
-    value: 'PROCUREMENT_MANAGER',
-    label: 'Procurement Manager',
-    description: 'Procurement operations, catalog management, vendor governance, and directory oversight.',
-  },
-  {
     value: 'VENDOR_USER',
-    label: 'Vendor',
+    label: 'Vendor User',
     description: 'External supplier portal access, self-service company profile, and document compliance.',
   },
 ];
 
 export const ROLE_LABELS: Record<string, string> = {
-  ADMINISTRATOR: 'Administrator',
+  ADMINISTRATOR: 'Procurement Administrator',
   REQUESTER: 'Requester',
   APPROVER: 'Approver',
-  PROCUREMENT_MANAGER: 'Procurement Manager',
-  VENDOR_USER: 'Vendor',
-  // Backward compatibility aliases
-  ORG_ADMIN: 'Administrator',
-  SYSTEM_ADMIN: 'Administrator',
-  AUDITOR: 'Administrator',
+  VENDOR_USER: 'Vendor User',
+  // Backward compatibility aliases mapped to the 4 canonical roles
+  PROCUREMENT_MANAGER: 'Procurement Administrator',
+  ORG_ADMIN: 'Procurement Administrator',
+  SYSTEM_ADMIN: 'Procurement Administrator',
+  AUDITOR: 'Procurement Administrator',
+  PROCUREMENT_OFFICER: 'Procurement Administrator',
+  BUYER: 'Procurement Administrator',
   DEPARTMENT_HEAD: 'Approver',
   FINANCE_REVIEWER: 'Approver',
   FINANCE_MANAGER: 'Approver',
-  PROCUREMENT_OFFICER: 'Procurement Manager',
-  BUYER: 'Procurement Manager',
 };
 
 export const formatRoleLabel = (role: string): string => {
@@ -59,11 +53,8 @@ export const formatRoleLabel = (role: string): string => {
  */
 export const getPrimaryRoleLabel = (roles?: string[]): string => {
   if (!roles || roles.length === 0) return 'User';
-  if (roles.includes('ADMINISTRATOR') || roles.includes('ORG_ADMIN') || roles.includes('SYSTEM_ADMIN')) {
-    return 'Administrator';
-  }
-  if (roles.includes('PROCUREMENT_MANAGER') || roles.includes('PROCUREMENT_OFFICER')) {
-    return 'Procurement Manager';
+  if (roles.includes('ADMINISTRATOR') || roles.includes('PROCUREMENT_MANAGER') || roles.includes('ORG_ADMIN') || roles.includes('SYSTEM_ADMIN')) {
+    return 'Procurement Administrator';
   }
   if (roles.includes('APPROVER') || roles.includes('DEPARTMENT_HEAD') || roles.includes('FINANCE_REVIEWER')) {
     return 'Approver';
@@ -72,7 +63,7 @@ export const getPrimaryRoleLabel = (roles?: string[]): string => {
     return 'Requester';
   }
   if (roles.includes('VENDOR_USER')) {
-    return 'Vendor';
+    return 'Vendor User';
   }
   return formatRoleLabel(roles[0]);
 };

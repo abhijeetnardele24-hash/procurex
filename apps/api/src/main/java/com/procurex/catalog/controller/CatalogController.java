@@ -40,7 +40,7 @@ public class CatalogController {
     }
 
     @PostMapping("/categories")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<CategoryResponse> createCategory(@Valid @RequestBody CategoryCreateRequest request,
                                                            @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
                                                            Principal principal) {
@@ -55,7 +55,7 @@ public class CatalogController {
     }
 
     @PutMapping("/categories/{id}/status")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<CategoryResponse> updateCategoryStatus(@PathVariable UUID id,
                                                                  @Valid @RequestBody CategoryStatusUpdateRequest request,
                                                                  @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
@@ -66,7 +66,7 @@ public class CatalogController {
     }
 
     @DeleteMapping("/categories/{id}")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Void> deleteCategory(@PathVariable UUID id,
                                                @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
                                                Principal principal) {
@@ -84,7 +84,7 @@ public class CatalogController {
     }
 
     @PostMapping("/units-of-measure")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<UnitOfMeasureResponse> createUnitOfMeasure(@Valid @RequestBody UnitOfMeasureCreateRequest request,
                                                                      @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
                                                                      Principal principal) {
@@ -99,7 +99,7 @@ public class CatalogController {
     }
 
     @PutMapping("/units-of-measure/{id}/status")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<UnitOfMeasureResponse> updateUnitOfMeasureStatus(@PathVariable UUID id,
                                                                          @Valid @RequestBody UnitOfMeasureStatusUpdateRequest request,
                                                                          @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
@@ -110,7 +110,7 @@ public class CatalogController {
     }
 
     @DeleteMapping("/units-of-measure/{id}")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Void> deleteUnitOfMeasure(@PathVariable UUID id,
                                                    @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
                                                    Principal principal) {
@@ -129,7 +129,7 @@ public class CatalogController {
     }
 
     @PostMapping("/catalog-items")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<CatalogItemResponse> createCatalogItem(@Valid @RequestBody CatalogItemCreateRequest request,
                                                                 @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
                                                                 Principal principal) {
@@ -144,7 +144,7 @@ public class CatalogController {
     }
 
     @PutMapping("/catalog-items/{id}/status")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<CatalogItemResponse> updateCatalogItemStatus(@PathVariable UUID id,
                                                                       @Valid @RequestBody CatalogItemStatusUpdateRequest request,
                                                                       @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
@@ -157,7 +157,7 @@ public class CatalogController {
     // --- Vendor Categories (FR-CAT-005) ---
 
     @PostMapping("/vendors/{vendorId}/categories")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorCategoryResponse> assignVendorCategory(@PathVariable UUID vendorId,
                                                                        @Valid @RequestBody VendorCategoryAssignRequest request,
                                                                        @org.springframework.security.core.annotation.AuthenticationPrincipal User user,
@@ -168,7 +168,7 @@ public class CatalogController {
     }
 
     @PutMapping("/vendors/{vendorId}/categories/{categoryId}/review")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ADMINISTRATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorCategoryResponse> reviewVendorCategory(@PathVariable UUID vendorId,
                                                                        @PathVariable UUID categoryId,
                                                                        @Valid @RequestBody VendorCategoryReviewRequest request,
@@ -188,9 +188,8 @@ public class CatalogController {
         if (user == null) {
             throw new com.procurex.common.error.ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
-        if (!user.getRoles().contains(com.procurex.identity.domain.Role.PROCUREMENT_MANAGER) &&
-            !user.getRoles().contains(com.procurex.identity.domain.Role.ADMINISTRATOR)) {
-            throw new com.procurex.common.error.ApiException(HttpStatus.FORBIDDEN, "Only procurement managers and administrators may modify catalog and taxonomy");
+        if (!user.getRoles().contains(com.procurex.identity.domain.Role.ADMINISTRATOR)) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.FORBIDDEN, "Only administrators may modify catalog and taxonomy");
         }
     }
 

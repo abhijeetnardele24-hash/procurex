@@ -167,10 +167,10 @@ public class DemoDataSeeder implements ApplicationRunner {
         lon.setCountry("GBR");
         locationRepository.save(lon);
 
-        // 5. Users (Exactly the 5 Permanent Demo Accounts)
+        // 5. Users (Exactly the 4 Permanent Demo Accounts)
         String demoPasswordHash = passwordService.hashPassword("Demo@ProcureX2026!");
 
-        User admin = createUser(orgId, "admin@procurex.io", demoPasswordHash, "Arthur", "Administrator", itDept.getId(),
+        User admin = createUser(orgId, "admin@procurex.io", demoPasswordHash, "Procurement", "Administrator", procDept.getId(),
                 Set.of(Role.ADMINISTRATOR));
 
         User requester = createUser(orgId, "requester@procurex.io", demoPasswordHash, "Rachel", "Requester", itDept.getId(),
@@ -178,9 +178,6 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         User approver = createUser(orgId, "approver@procurex.io", demoPasswordHash, "Alex", "Approver", itDept.getId(),
                 Set.of(Role.APPROVER));
-
-        User manager = createUser(orgId, "manager@procurex.io", demoPasswordHash, "Margaret", "Manager", procDept.getId(),
-                Set.of(Role.PROCUREMENT_MANAGER));
 
         User vendorUser = createUser(orgId, "vendor@apexsupplies.com", demoPasswordHash, "Victor", "Vendor", null,
                 Set.of(Role.VENDOR_USER));
@@ -372,6 +369,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         // Normalize roles of canonical accounts
         optAdmin.ifPresent(u -> {
             u.setRoles(new HashSet<>(Set.of(Role.ADMINISTRATOR)));
+            u.setFirstName("Procurement");
+            u.setLastName("Administrator");
             userRepository.save(u);
         });
         optRequester.ifPresent(u -> {
@@ -382,26 +381,22 @@ public class DemoDataSeeder implements ApplicationRunner {
             u.setRoles(new HashSet<>(Set.of(Role.APPROVER)));
             userRepository.save(u);
         });
-        optManager.ifPresent(u -> {
-            u.setRoles(new HashSet<>(Set.of(Role.PROCUREMENT_MANAGER)));
-            userRepository.save(u);
-        });
         optVendor.ifPresent(u -> {
             u.setRoles(new HashSet<>(Set.of(Role.VENDOR_USER)));
             userRepository.save(u);
         });
 
-        // Reassign and remove legacy accounts: finance@procurex.io, officer@procurex.io, auditor@procurex.io
-        List<String> deprecatedEmails = List.of("officer@procurex.io", "finance@procurex.io", "auditor@procurex.io");
+        // Reassign and remove legacy accounts: manager@procurex.io, finance@procurex.io, officer@procurex.io, auditor@procurex.io
+        List<String> deprecatedEmails = List.of("manager@procurex.io", "officer@procurex.io", "finance@procurex.io", "auditor@procurex.io");
         for (String email : deprecatedEmails) {
             Optional<User> optLegacy = userRepository.findByNormalizedEmail(email);
             if (optLegacy.isPresent()) {
                 User legacy = optLegacy.get();
                 // Reassign tasks
-                if ("finance@procurex.io".equals(email) && optApprover.isPresent()) {
+                if (("finance@procurex.io".equals(email) || "manager@procurex.io".equals(email)) && optApprover.isPresent()) {
                     reassignUserTasks(legacy.getId(), optApprover.get().getId());
-                } else if ("officer@procurex.io".equals(email) && optManager.isPresent()) {
-                    reassignUserTasks(legacy.getId(), optManager.get().getId());
+                } else if ("officer@procurex.io".equals(email) && optAdmin.isPresent()) {
+                    reassignUserTasks(legacy.getId(), optAdmin.get().getId());
                 }
                 userSessionRepository.deleteByUserId(legacy.getId());
                 passwordHistoryRepository.deleteByUserId(legacy.getId());
@@ -414,10 +409,10 @@ public class DemoDataSeeder implements ApplicationRunner {
             }
         }
 
-        // Normalize all approval rules to APPROVER
+        // Normalize all approval rules strictly to APPROVER
         List<ApprovalRule> rules = approvalRuleRepository.findAll();
         for (ApprovalRule r : rules) {
-            if (!"APPROVER".equals(r.getApproverRole()) && !"PROCUREMENT_MANAGER".equals(r.getApproverRole())) {
+            if (!"APPROVER".equals(r.getApproverRole())) {
                 r.setApproverRole("APPROVER");
                 approvalRuleRepository.save(r);
             }

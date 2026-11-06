@@ -390,8 +390,8 @@ public class VendorService {
             if (!vendorUserRepository.existsByUserIdAndVendorId(currentUser.getId(), vendorId)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "You cannot update bank details for another vendor");
             }
-        } else if (!currentUser.getRoles().contains(Role.PROCUREMENT_MANAGER) && !currentUser.getRoles().contains(Role.ADMINISTRATOR)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Only procurement managers, administrators, or the vendor itself may update bank details");
+        } else if (!currentUser.getRoles().contains(Role.ADMINISTRATOR)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only administrators or the vendor itself may update bank details");
         }
 
         // FR-VEN-012: Encrypt account number with AES-256-GCM

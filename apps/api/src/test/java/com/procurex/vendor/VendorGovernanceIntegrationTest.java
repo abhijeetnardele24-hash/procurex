@@ -109,8 +109,8 @@ class VendorGovernanceIntegrationTest {
         numberingSequenceRepository.save(seq);
 
         // Create Procurement Manager User
-        procurementManager = new User(testOrg.getId(), "pm." + suffix + "@acme.com", passwordService.hashPassword("ManagerPass123!@#"), "Paul", "Manager");
-        procurementManager.setRoles(Set.of(Role.PROCUREMENT_MANAGER));
+        procurementManager = new User(testOrg.getId(), "pm." + suffix + "@acme.com", passwordService.hashPassword("ManagerPass123!@#"), "Paul", "Administrator");
+        procurementManager.setRoles(Set.of(Role.ADMINISTRATOR));
         procurementManager.setStatus("ACTIVE");
         procurementManager = userRepository.save(procurementManager);
 
