@@ -22,6 +22,11 @@ import { RfqDetailView } from './views/sourcing/RfqDetailView';
 import { QuotationEditorView } from './views/quotations/QuotationEditorView';
 import { RfqEvaluationMatrixView } from './views/evaluation/RfqEvaluationMatrixView';
 
+// Purchase Order Views
+import { PurchaseOrderListView } from './views/orders/PurchaseOrderListView';
+import { PurchaseOrderDetailView } from './views/orders/PurchaseOrderDetailView';
+import { PoPrintView } from './views/orders/PoPrintView';
+
 // Approval Views
 import { ApprovalInboxView } from './views/approvals/ApprovalInboxView';
 import { ApprovalRulesView } from './views/approvals/ApprovalRulesView';
@@ -188,6 +193,32 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute allowedRoles={['VENDOR_USER', 'ADMINISTRATOR', 'APPROVER', 'REQUESTER']}>
                     <QuotationEditorView />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Purchase Orders */}
+              <Route
+                path="orders"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <PurchaseOrderListView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="orders/:id"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <PurchaseOrderDetailView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="orders/:id/print"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <PoPrintView />
                   </ProtectedRoute>
                 }
               />
