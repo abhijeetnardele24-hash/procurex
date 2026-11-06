@@ -45,5 +45,10 @@ test-results/
 docker-compose.override.yml
 *.pid
 
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
 # Original source document is preserved locally; the repository copy lives in docs/
 /SRS WT.pdf
