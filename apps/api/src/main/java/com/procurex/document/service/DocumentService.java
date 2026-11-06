@@ -42,6 +42,7 @@ public class DocumentService {
     private final DocumentVersionRepository versionRepository;
     private final DownloadTokenRepository tokenRepository;
     private final DocumentValidationService validationService;
+    private final DocumentAuthorizationService authorizationService;
     private final AuditService auditService;
     private final String storageRoot;
 
@@ -49,12 +50,14 @@ public class DocumentService {
                            DocumentVersionRepository versionRepository,
                            DownloadTokenRepository tokenRepository,
                            DocumentValidationService validationService,
+                           DocumentAuthorizationService authorizationService,
                            AuditService auditService,
                            @Value("${procurex.storage.directory:data/attachments}") String storageRoot) {
         this.documentRepository = documentRepository;
         this.versionRepository = versionRepository;
         this.tokenRepository = tokenRepository;
         this.validationService = validationService;
+        this.authorizationService = authorizationService;
         this.auditService = auditService;
         this.storageRoot = storageRoot;
     }
@@ -72,6 +75,9 @@ public class DocumentService {
     @Transactional
     public DocumentResponse uploadDocument(String entityType, UUID entityId, MultipartFile file, User actor) {
         UUID orgId = getTenantId();
+
+        // Check object authorization before processing upload
+        authorizationService.authorize(orgId, entityType, entityId, null, DocumentAuthorizationService.DocumentOperation.UPLOAD, actor);
 
         // 1. Validate magic bytes, extensions, and size limit (FR-DOC-001)
         String detectedContentType = validationService.validateAndDetectContentType(file);
@@ -149,6 +155,8 @@ public class DocumentService {
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
 
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.REPLACE, actor);
+
         if (!"ACTIVE".equals(document.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot replace a document with status: " + document.getStatus());
         }
@@ -217,6 +225,8 @@ public class DocumentService {
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
 
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.DELETE, actor);
+
         document.setStatus("DELETED");
         document.setUpdatedAt(Instant.now());
         documentRepository.save(document);
@@ -240,6 +250,8 @@ public class DocumentService {
 
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.CREATE_DOWNLOAD_TOKEN, actor);
 
         if ("DELETED".equals(document.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
@@ -292,6 +304,7 @@ public class DocumentService {
             orgId = getTenantId();
             document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+            authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.DOWNLOAD, user);
         } else {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication or valid download token required");
         }
@@ -338,10 +351,14 @@ public class DocumentService {
     // --- Detail & Version Query (FR-DOC-006) ---
 
     @Transactional(readOnly = true)
-    public DocumentDetailResponse getDocumentDetail(UUID documentId) {
+    public DocumentDetailResponse getDocumentDetail(UUID documentId, User actor) {
         UUID orgId = getTenantId();
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        if (actor != null) {
+            authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.DETAIL, actor);
+        }
 
         List<DocumentVersionResponse> versions = versionRepository.findByDocumentIdOrderByVersionNumberDesc(documentId)
                 .stream().map(this::mapVersion).toList();
@@ -350,8 +367,11 @@ public class DocumentService {
     }
 
     @Transactional(readOnly = true)
-    public List<DocumentResponse> listDocumentsForEntity(String entityType, UUID entityId) {
+    public List<DocumentResponse> listDocumentsForEntity(String entityType, UUID entityId, User actor) {
         UUID orgId = getTenantId();
+        if (actor != null) {
+            authorizationService.authorize(orgId, entityType, entityId, null, DocumentAuthorizationService.DocumentOperation.LIST, actor);
+        }
         return documentRepository.findByOrganizationIdAndEntityTypeAndEntityIdAndStatus(orgId, entityType.toUpperCase(), entityId, "ACTIVE")
                 .stream().map(this::mapDocument).toList();
     }
@@ -413,6 +433,8 @@ public class DocumentService {
         UUID orgId = getTenantId();
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.SCAN, actor);
 
         Path fullPath = Paths.get(storageRoot, document.getStoragePath());
         File file = fullPath.toFile();

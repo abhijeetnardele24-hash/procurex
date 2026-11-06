@@ -69,7 +69,7 @@ public class DocumentController {
             @AuthenticationPrincipal User user
     ) {
         ensureAuthenticated(user);
-        return ResponseEntity.ok(documentService.getDocumentDetail(id));
+        return ResponseEntity.ok(documentService.getDocumentDetail(id, user));
     }
 
     // --- List Documents for Entity ---
@@ -81,7 +81,7 @@ public class DocumentController {
             @AuthenticationPrincipal User user
     ) {
         ensureAuthenticated(user);
-        return ResponseEntity.ok(documentService.listDocumentsForEntity(entityType, entityId));
+        return ResponseEntity.ok(documentService.listDocumentsForEntity(entityType, entityId, user));
     }
 
     // --- Create Download Token (FR-DOC-003) ---
