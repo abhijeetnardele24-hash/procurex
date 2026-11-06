@@ -136,10 +136,10 @@ test.describe('ProcureX 100% SRS Full Product - 4-Role Verification & Security G
     // Navigate to RFQ list
     await page.goto(`${BASE_URL}/rfqs`);
     await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h2')).toContainText(/Sourcing & Requests for Quotation|RFQs/i);
+    await expect(page.locator('h1, h2')).toContainText(/Sourcing & RFQ Events|Requests for Quotation|RFQs/i);
 
     // Verify New RFQ button is visible for Administrator
-    const newRfqBtn = page.locator('button:has-text("Create RFQ"), a:has-text("New RFQ")');
+    const newRfqBtn = page.locator('#btn-create-rfq, button:has-text("New RFQ"), button:has-text("Create RFQ")');
     await expect(newRfqBtn).toBeVisible();
 
     await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
