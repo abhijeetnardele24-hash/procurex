@@ -27,13 +27,16 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.procurex.catalog.domain.Category;
+import com.procurex.catalog.domain.UnitOfMeasure;
+import com.procurex.catalog.repository.CategoryRepository;
+import com.procurex.catalog.repository.UnitOfMeasureRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -50,7 +53,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Transactional
 public class RfqLifecycleIntegrationTest {
 
     @Autowired
@@ -87,10 +89,18 @@ public class RfqLifecycleIntegrationTest {
     private RfqRepository rfqRepository;
 
     @Autowired
+    private CategoryRepository categoryRepository;
+
+    @Autowired
+    private UnitOfMeasureRepository unitOfMeasureRepository;
+
+    @Autowired
     private PasswordService passwordService;
 
     private Organization testOrg;
     private Department testDept;
+    private Category testCategory;
+    private UnitOfMeasure testUom;
     private User adminUser;
     private String adminToken;
     private User vendorUser;
@@ -103,6 +113,8 @@ public class RfqLifecycleIntegrationTest {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         testOrg = organizationRepository.save(new Organization("TENANT_" + suffix, "Org " + suffix, "USD"));
         testDept = departmentRepository.save(new Department(testOrg.getId(), "ENG_" + suffix, "Engineering"));
+        testCategory = categoryRepository.save(new Category(testOrg.getId(), null, "CAT_" + suffix, "Category " + suffix, "Desc", "/CAT_" + suffix));
+        testUom = unitOfMeasureRepository.save(new UnitOfMeasure(testOrg.getId(), "EA_" + suffix, "Each", "Single item", false));
 
         numberingSequenceRepository.save(new NumberingSequence(testOrg.getId(), "RFQ", "RFQ-"));
         numberingSequenceRepository.save(new NumberingSequence(testOrg.getId(), "REQUISITION", "REQ-"));
@@ -184,7 +196,8 @@ public class RfqLifecycleIntegrationTest {
 
         RequisitionLine line = new RequisitionLine();
         line.setLineNumber(1);
-        line.setCategoryId(UUID.randomUUID());
+        line.setCategoryId(testCategory.getId());
+        line.setUomId(testUom.getId());
         line.setDescription("Dell PowerEdge R760");
         line.setQuantity(new BigDecimal("2.0000"));
         line.setEstimatedUnitPrice(new BigDecimal("6000.00"));

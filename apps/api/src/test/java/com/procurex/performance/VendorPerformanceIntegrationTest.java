@@ -45,7 +45,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Transactional
 public class VendorPerformanceIntegrationTest {
 
     @Autowired
@@ -249,3 +248,4 @@ public class VendorPerformanceIntegrationTest {
         assertThat(responseStr).doesNotContain("SECRET_INTERNAL_RISK_NOTE");
     }
 }
+

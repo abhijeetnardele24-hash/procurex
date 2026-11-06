@@ -60,7 +60,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Transactional
 public class PurchaseOrderLifecycleIntegrationTest {
 
     @Autowired
@@ -385,3 +384,4 @@ public class PurchaseOrderLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.renderedHtml").isNotEmpty());
     }
 }
+

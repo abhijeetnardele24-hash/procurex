@@ -49,7 +49,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Transactional
 public class ReceiptLifecycleIntegrationTest {
 
     @Autowired
@@ -299,3 +298,4 @@ public class ReceiptLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.discrepancies[0].vendorNotified").value(true));
     }
 }
+

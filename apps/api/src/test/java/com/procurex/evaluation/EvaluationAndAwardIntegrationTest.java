@@ -56,7 +56,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Transactional
 public class EvaluationAndAwardIntegrationTest {
 
     @Autowired
@@ -306,3 +305,4 @@ public class EvaluationAndAwardIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 }
+
