@@ -1,6 +1,8 @@
 package com.procurex.sourcing.service;
 
 import com.procurex.audit.service.AuditService;
+import com.procurex.catalog.domain.UnitOfMeasure;
+import com.procurex.catalog.repository.UnitOfMeasureRepository;
 import com.procurex.common.error.ApiException;
 import com.procurex.organization.service.NumberingSequenceService;
 import com.procurex.requisition.domain.Requisition;
@@ -30,6 +32,7 @@ public class RfqService {
     private final RfqDeadlineExtensionRepository deadlineExtensionRepository;
     private final VendorRepository vendorRepository;
     private final RequisitionRepository requisitionRepository;
+    private final UnitOfMeasureRepository unitOfMeasureRepository;
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
 
@@ -41,6 +44,7 @@ public class RfqService {
             RfqDeadlineExtensionRepository deadlineExtensionRepository,
             VendorRepository vendorRepository,
             RequisitionRepository requisitionRepository,
+            UnitOfMeasureRepository unitOfMeasureRepository,
             NumberingSequenceService numberingSequenceService,
             AuditService auditService
     ) {
@@ -51,6 +55,7 @@ public class RfqService {
         this.deadlineExtensionRepository = deadlineExtensionRepository;
         this.vendorRepository = vendorRepository;
         this.requisitionRepository = requisitionRepository;
+        this.unitOfMeasureRepository = unitOfMeasureRepository;
         this.numberingSequenceService = numberingSequenceService;
         this.auditService = auditService;
     }
@@ -128,7 +133,15 @@ public class RfqService {
 
         int lineNum = 1;
         for (RequisitionLine rl : requisition.getLines()) {
-            String uom = rl.getUomId() != null ? rl.getUomId().toString() : "UNIT";
+            String uom = "UNIT";
+            if (rl.getUomId() != null) {
+                uom = unitOfMeasureRepository.findById(rl.getUomId())
+                        .map(UnitOfMeasure::getCode)
+                        .orElse("UNIT");
+            }
+            if (uom.length() > 20) {
+                uom = uom.substring(0, 20);
+            }
             RfqLine line = new RfqLine(lineNum++, rl.getDescription(), rl.getQuantity(), uom);
             line.setCategoryId(rl.getCategoryId());
             line.setTargetUnitPrice(rl.getEstimatedUnitPrice());

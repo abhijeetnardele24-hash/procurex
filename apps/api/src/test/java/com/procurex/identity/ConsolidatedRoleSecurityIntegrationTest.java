@@ -16,6 +16,7 @@ import com.procurex.organization.repository.OrganizationRepository;
 import com.procurex.vendor.domain.Vendor;
 import com.procurex.vendor.domain.VendorUser;
 import com.procurex.vendor.dto.VendorDtos.InviteVendorRequest;
+import com.procurex.vendor.dto.VendorDtos.SaveVendorBankDetailsRequest;
 import com.procurex.vendor.repository.VendorRepository;
 import com.procurex.vendor.repository.VendorUserRepository;
 import jakarta.servlet.http.Cookie;
@@ -38,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -215,7 +217,7 @@ class ConsolidatedRoleSecurityIntegrationTest {
     @DisplayName("APPROVER: Permitted to view approval tasks; Forbidden from user admin, audit, and approval matrix config")
     void testApproverPermissionsAndRestrictions() throws Exception {
         // Permitted: Approval tasks inbox
-        mockMvc.perform(get("/api/v1/approval-tasks")
+        mockMvc.perform(get("/api/v1/approval-tasks/pending")
                         .cookie(new Cookie("px_session", approverSessionToken)))
                 .andExpect(status().isOk());
 
@@ -352,6 +354,20 @@ class ConsolidatedRoleSecurityIntegrationTest {
     void testBankDetailsDecryptionRoleRestriction() throws Exception {
         testOrg.setEnableVendorBankDetails(true);
         testOrg = organizationRepository.save(testOrg);
+
+        SaveVendorBankDetailsRequest saveReq = new SaveVendorBankDetailsRequest(
+            "HDFC Bank",
+            "50100456789012",
+            "HDFC0001234",
+            "Koramangala Branch",
+            "CURRENT"
+        );
+        mockMvc.perform(put("/api/v1/vendors/" + testVendor.getId() + "/bank-details")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(saveReq)))
+                .andExpect(status().isOk());
 
         // Permitted: Administrator can decrypt bank details
         mockMvc.perform(get("/api/v1/vendors/" + testVendor.getId() + "/bank-details/decrypted")

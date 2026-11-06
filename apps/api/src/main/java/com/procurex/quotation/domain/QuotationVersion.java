@@ -1,6 +1,8 @@
 package com.procurex.quotation.domain;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,6 +21,7 @@ public class QuotationVersion {
     @Column(name = "version_number", nullable = false)
     private int versionNumber;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot_data", nullable = false, columnDefinition = "JSONB")
     private String snapshotData;
 

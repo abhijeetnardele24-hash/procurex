@@ -2,6 +2,8 @@ package com.procurex.order.domain;
 
 import com.procurex.identity.domain.User;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,6 +22,7 @@ public class PurchaseOrderRevision {
     @Column(name = "revision_number", nullable = false)
     private int revisionNumber;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot_data", nullable = false, columnDefinition = "JSONB")
     private String snapshotData;
 
