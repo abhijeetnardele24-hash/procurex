@@ -35,6 +35,7 @@ import { ApprovalRulesView } from './views/approvals/ApprovalRulesView';
 import { VendorDirectoryView } from './views/vendors/VendorDirectoryView';
 import { VendorDetailView } from './views/vendors/VendorDetailView';
 import { VendorRegistrationView } from './views/vendors/VendorRegistrationView';
+import { VendorScorecardView } from './views/vendors/VendorScorecardView';
 
 // Governance & Reference Master Views
 import { CatalogView } from './views/catalog/CatalogView';
@@ -255,6 +256,22 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
                     <VendorDetailView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="vendors/:id/scorecard"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <VendorScorecardView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="vendors/my-scorecard"
+                element={
+                  <ProtectedRoute allowedRoles={['VENDOR_USER']}>
+                    <VendorScorecardView />
                   </ProtectedRoute>
                 }
               />
