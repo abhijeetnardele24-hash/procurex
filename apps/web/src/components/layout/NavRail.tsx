@@ -11,6 +11,7 @@ import {
   Layers,
   Compass,
   ShoppingCart,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -100,6 +101,13 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
             <NavLink to="/orders" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
               <ShoppingCart size={18} />
               <span>Purchase Orders</span>
+            </NavLink>
+          </li>
+
+          <li className="nav-item">
+            <NavLink to="/reports" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <TrendingUp size={18} />
+              <span>Analytics & Reports</span>
             </NavLink>
           </li>
 

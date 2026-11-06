@@ -2,6 +2,7 @@ import React from 'react';
 import { Building, Shield, ChevronDown, Menu } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getPrimaryRoleLabel } from '../../utils/roles';
+import { NotificationDropdown } from './NotificationDropdown';
 
 export interface TopBarProps {
   onToggleMobileNav?: () => void;
@@ -61,6 +62,9 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileNav, isMobileNavOp
       </div>
 
       <div className="d-flex align-items-center gap-3">
+        {/* Real-Time Procurement Notification Center */}
+        <NotificationDropdown />
+
         {/* Single Concise Primary Role Badge */}
         {user && (
           <span

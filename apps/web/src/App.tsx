@@ -41,6 +41,7 @@ import { VendorScorecardView } from './views/vendors/VendorScorecardView';
 import { CatalogView } from './views/catalog/CatalogView';
 import { OrganizationAdminView } from './views/organization/OrganizationAdminView';
 import { AuditTrailView } from './views/audit/AuditTrailView';
+import { AnalyticsDashboardView } from './views/reporting/AnalyticsDashboardView';
 import { NotAuthorizedView } from './views/error/NotAuthorizedView';
 
 const queryClient = new QueryClient({
@@ -302,6 +303,16 @@ export const App: React.FC = () => {
                 element={
                   <ProtectedRoute allowedRoles={['ADMINISTRATOR']}>
                     <AuditTrailView />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Reports & Analytics */}
+              <Route
+                path="reports"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                    <AnalyticsDashboardView />
                   </ProtectedRoute>
                 }
               />
