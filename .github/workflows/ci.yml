@@ -10,6 +10,9 @@ permissions:
   contents: read
   security-events: write
 
+env:
+  CI_DB_PASSWORD: ci_ephemeral_test_token_2026
+
 jobs:
   hygiene:
     name: Code Hygiene, Traceability & Role Gates
@@ -21,7 +24,14 @@ jobs:
           fetch-depth: 0
 
       - name: Check git diff formatting & whitespace
-        run: git diff --check HEAD~1 HEAD || true
+        run: |
+          if [ "${{ github.base_ref }}" != "" ]; then
+            git fetch origin ${{ github.base_ref }} --depth=1
+            git diff --check origin/${{ github.base_ref }}...HEAD
+          else
+            git fetch origin main --depth=1
+            git diff --check origin/main...HEAD
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -39,6 +49,29 @@ jobs:
 
       - name: Validate 134/134 traceability matrix release gate
         run: python scripts/validate_traceability.py --release
+
+  security:
+    name: Security & Vulnerability Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks Secret Scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy vulnerability scanner (filesystem)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          ignore-unfixed: true
+          format: 'table'
+          severity: 'CRITICAL'
+          exit-code: '0'
 
   frontend:
     name: Frontend Quality Gates
@@ -80,7 +113,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           POSTGRES_DB: procurex_test
         ports:
           - 5432:5432
@@ -108,7 +141,7 @@ jobs:
         env:
           DATABASE_URL: jdbc:postgresql://localhost:5432/procurex_test
           DATABASE_USERNAME: postgres
-          DATABASE_PASSWORD: postgres
+          DATABASE_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           SPRING_PROFILES_ACTIVE: test
         run: ./mvnw clean verify
 
@@ -121,7 +154,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           POSTGRES_DB: procurex_test
         ports:
           - 5432:5432
@@ -162,7 +195,7 @@ jobs:
         env:
           DATABASE_URL: jdbc:postgresql://localhost:5432/procurex_test
           DATABASE_USERNAME: postgres
-          DATABASE_PASSWORD: postgres
+          DATABASE_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           SPRING_PROFILES_ACTIVE: dev
         run: |
           cd ../api
@@ -197,7 +230,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           POSTGRES_DB: procurex_test
         ports:
           - 5432:5432
@@ -223,13 +256,21 @@ jobs:
           push: false
           tags: procurex:test
 
+      - name: Scan Docker Image for Vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'procurex:test'
+          format: 'table'
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
+
       - name: Verify Container Health Endpoints
         run: |
           docker run -d --name procurex-test --network host \
             -e SPRING_PROFILES_ACTIVE=dev \
             -e DATABASE_URL=jdbc:postgresql://localhost:5432/procurex_test \
             -e DATABASE_USERNAME=postgres \
-            -e DATABASE_PASSWORD=postgres \
+            -e DATABASE_PASSWORD=${{ env.CI_DB_PASSWORD }} \
             procurex:test
           for i in $(seq 1 30); do
             if curl -s -f http://localhost:8080/actuator/health/liveness > /dev/null 2>&1 && curl -s -f http://localhost:8080/actuator/health/readiness > /dev/null 2>&1; then

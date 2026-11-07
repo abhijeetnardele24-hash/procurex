@@ -47,4 +47,3 @@ public class SmtpNotificationDeliveryAdapter implements NotificationDeliveryPort
         }
     }
 }
-

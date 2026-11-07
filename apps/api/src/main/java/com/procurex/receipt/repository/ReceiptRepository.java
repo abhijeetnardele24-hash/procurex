@@ -19,4 +19,3 @@ public interface ReceiptRepository extends JpaRepository<Receipt, UUID> {
 
     List<Receipt> findByOrgIdOrderByReceivedAtDesc(UUID orgId);
 }
-

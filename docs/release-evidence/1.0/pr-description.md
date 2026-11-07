@@ -72,4 +72,3 @@ All automated pull request validation checks on GitHub Actions are verified pass
 - **Backend Quality Gates & Tests (Maven Verify & PostgreSQL Integration Tests)**: PASSED (3m 54s)
 - **Playwright End-to-End Tests (26/26 Lifecycle Journeys & WCAG AA)**: PASSED (2m 10s)
 - **Container Build & Health Gate (Docker Buildx & Actuator Health Probe)**: PASSED (2m 42s)
-

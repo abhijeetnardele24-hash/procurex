@@ -18,4 +18,3 @@ ALTER TABLE quotation_evaluations ADD COLUMN IF NOT EXISTS exchange_rate_date DA
 ALTER TABLE sourcing_awards ADD COLUMN IF NOT EXISTS exchange_rate NUMERIC(15, 6);
 ALTER TABLE sourcing_awards ADD COLUMN IF NOT EXISTS exchange_rate_source VARCHAR(100);
 ALTER TABLE sourcing_awards ADD COLUMN IF NOT EXISTS exchange_rate_date DATE;
-

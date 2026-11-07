@@ -37,8 +37,8 @@ public class DataSourceConfig {
         String dbUser = username;
         String dbPassword = password;
 
-        if ((dbPassword == null || dbPassword.isBlank()) && System.getenv("DATABASE_PASSWORD") != null) {
-            dbPassword = System.getenv("DATABASE_PASSWORD");
+        if (dbPassword == null || dbPassword.isBlank()) {
+            dbPassword = System.getenv().getOrDefault("DATABASE_PASSWORD", "postgres");
         }
 
         try {

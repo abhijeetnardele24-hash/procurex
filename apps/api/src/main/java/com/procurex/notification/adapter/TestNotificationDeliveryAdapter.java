@@ -41,4 +41,3 @@ public class TestNotificationDeliveryAdapter implements NotificationDeliveryPort
         simulateNetworkFailure = false;
     }
 }
-

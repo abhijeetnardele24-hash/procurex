@@ -425,7 +425,7 @@ public class EvaluationService {
         award.setExchangeRateDate(awardRateSnap.effectiveDate());
 
         SourcingAward saved = awardRepository.save(award);
- 
+
         auditService.recordEvent(
                 rfq.getOrgId(),
                 "SOURCING_AWARD_AUTHORIZED",
