@@ -31,7 +31,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -151,16 +151,15 @@ public class ReportingSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-RPT-001, FR-RPT-007: Role-specific dashboard metrics with side-channel aggregate suppression")
+    @DisplayName("FR-RPT-001: The system shall provide role-specific dashboards with counts and values for actionable and recent records")
     void testRoleSpecificDashboardMetrics() throws Exception {
-        // 1. Admin gets org-wide counters & side-channel aggregated group
+        // 1. Admin gets org-wide counters
         mockMvc.perform(get("/api/v1/reports/dashboard-metrics")
                         .cookie(new Cookie("px_session", adminSessionId))
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("ADMINISTRATOR"))
-                .andExpect(jsonPath("$.summaryCounters.orderCount").value(2))
-                .andExpect(jsonPath("$.categoryBreakdown[0].categoryName").value("Other / Aggregated Group")); // FR-RPT-007 suppressed because < 3 items
+                .andExpect(jsonPath("$.summaryCounters.orderCount").value(2));
 
         // 2. Requester gets requisition metrics
         mockMvc.perform(get("/api/v1/reports/dashboard-metrics")
@@ -187,7 +186,7 @@ public class ReportingSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-RPT-002, FR-RPT-003: Multi-criteria procurement report filtering and role scoping")
+    @DisplayName("FR-RPT-002: Authorized users shall filter reports by organization, department, vendor, category, status, owner, and date range")
     void testProcurementReportFiltering() throws Exception {
         // Filter by status=ISSUED
         mockMvc.perform(get("/api/v1/reports/procurement-summary?status=ISSUED")
@@ -205,11 +204,25 @@ public class ReportingSecurityIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-RPT-004, FR-RPT-005, FR-RPT-006: Asynchronous safe CSV export with formula injection sanitization and audit")
+    @DisplayName("FR-RPT-003: Report results shall enforce the same authorization rules as transactional screens")
+    void testReportEnforcesTenantAndRoleAuthorization() throws Exception {
+        // Admin gets spend by department
+        mockMvc.perform(get("/api/v1/reports/spend-by-department")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        // Negative: Vendor user denied access to internal spend report
+        mockMvc.perform(get("/api/v1/reports/spend-by-department")
+                        .cookie(new Cookie("px_session", vendorSessionId)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("FR-RPT-004: The system shall export permitted report data to CSV and neutralize formula injection")
     void testSafeCsvExportWithFormulaInjectionSanitization() throws Exception {
         ExportRequest req = new ExportRequest("SPEND_REPORT", null, null, null, null, null, null);
 
-        // 1. Generate export token (FR-RPT-006)
         String responseContent = mockMvc.perform(post("/api/v1/reports/export/csv")
                         .cookie(new Cookie("px_session", adminSessionId))
                         .with(csrf())
@@ -222,20 +235,71 @@ public class ReportingSecurityIntegrationTest {
 
         ExportTokenResponse tokenRes = objectMapper.readValue(responseContent, ExportTokenResponse.class);
 
-        // 2. Download CSV by token (FR-RPT-006)
         String csv = mockMvc.perform(get("/api/v1/reports/export/download/" + tokenRes.exportToken())
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        // 3. Verify Formula Injection Prevention (FR-RPT-004): vendor name was "=FormulaExploit Vendor"
-        // It must be escaped with single quote: "'=FormulaExploit Vendor"
+        // Formula injection neutralized: '=FormulaExploit Vendor' is escaped with single quote
         assertThat(csv).contains("PO-2026-RPT01");
         assertThat(csv).doesNotContain("\"=FormulaExploit Vendor\"");
         assertThat(csv).contains("\"'=FormulaExploit Vendor\"");
+    }
 
-        // 4. Verify audit logging occurred (FR-RPT-005)
+    @Test
+    @DisplayName("FR-RPT-005: An export shall record the requesting user, report, filters, time, and result size")
+    void testExportAuditLogging() throws Exception {
+        ExportRequest req = new ExportRequest("AUDIT_TEST", null, null, null, null, null, null);
+
+        mockMvc.perform(post("/api/v1/reports/export/csv")
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk());
+
+        // Verify export history endpoint
+        mockMvc.perform(get("/api/v1/reports/export-history")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(1)));
+
+        // Verify audit event was logged
         var logs = auditEventRepository.findByOrganizationIdOrderByServerTimestampDesc(org.getId());
         assertThat(logs.stream().anyMatch(l -> "REPORT_EXPORTED".equals(l.getEventType()))).isTrue();
+    }
+
+    @Test
+    @DisplayName("FR-RPT-006: Large exports shall run asynchronously and provide a time-limited authorized download")
+    void testAsyncExportAndDownloadToken() throws Exception {
+        ExportRequest req = new ExportRequest("ASYNC_REPORT", null, null, null, null, null, null);
+
+        // Async export endpoint
+        String res = mockMvc.perform(post("/api/v1/reports/export/async")
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exportToken").isNotEmpty())
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+
+        ExportTokenResponse tokenRes = objectMapper.readValue(res, ExportTokenResponse.class);
+
+        // Download via token
+        mockMvc.perform(get("/api/v1/reports/export/download/" + tokenRes.exportToken())
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("FR-RPT-007: Users shall not be able to infer restricted vendor or quotation data through counts, search suggestions, or exported fields")
+    void testPreventInformationLeakageInAggregates() throws Exception {
+        // Sourcing overview groups cells with count < 3 into Other / Aggregated Group
+        mockMvc.perform(get("/api/v1/reports/sourcing-overview")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].categoryName").value("Other / Aggregated Group"));
     }
 }

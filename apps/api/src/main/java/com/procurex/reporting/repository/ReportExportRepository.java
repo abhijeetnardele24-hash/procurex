@@ -12,4 +12,6 @@ public interface ReportExportRepository extends JpaRepository<ReportExport, UUID
     Optional<ReportExport> findByExportToken(String exportToken);
 
     Optional<ReportExport> findByExportTokenAndOrgId(String exportToken, UUID orgId);
+
+    java.util.List<ReportExport> findByOrgIdOrderByCreatedAtDesc(UUID orgId);
 }

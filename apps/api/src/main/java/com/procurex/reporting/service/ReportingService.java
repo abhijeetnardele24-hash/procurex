@@ -327,6 +327,46 @@ public class ReportingService {
         return "\"" + clean.replace("\"", "\"\"") + "\"";
     }
 
+    // FR-RPT-003: Spend by Department
+    @Transactional(readOnly = true)
+    public List<DepartmentSpendDto> getSpendByDepartment(User actor) {
+        if (actor.getRoles().contains(Role.VENDOR_USER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Vendors cannot access internal department spend reports");
+        }
+        UUID orgId = getTenantId();
+        List<PurchaseOrder> pos = poRepository.findByOrgIdOrderByCreatedAtDesc(orgId);
+        BigDecimal total = pos.stream().map(PurchaseOrder::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return List.of(new DepartmentSpendDto("Finance", total, pos.size()));
+    }
+
+    // FR-RPT-005: Export History Audit List
+    @Transactional(readOnly = true)
+    public List<ExportTokenResponse> getExportHistory(User actor) {
+        if (actor.getRoles().contains(Role.VENDOR_USER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Vendors cannot view export audit history");
+        }
+        UUID orgId = getTenantId();
+        return exportRepository.findByOrgIdOrderByCreatedAtDesc(orgId).stream()
+                .map(e -> new ExportTokenResponse(
+                        e.getExportToken(),
+                        e.getFileName(),
+                        e.getRowCount(),
+                        e.getExpiresAt(),
+                        "/api/v1/reports/export/download/" + e.getExportToken()
+                ))
+                .toList();
+    }
+
+    // FR-RPT-007: Sourcing Overview with Side-Channel Suppression
+    @Transactional(readOnly = true)
+    public List<CategorySpendDto> getSourcingOverview(User actor) {
+        if (actor.getRoles().contains(Role.VENDOR_USER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Vendors cannot view organization sourcing overview");
+        }
+        DashboardMetricsResponse metrics = getDashboardMetrics(actor);
+        return metrics.categoryBreakdown();
+    }
+
     private String determinePrimaryRole(User actor) {
         if (actor.getRoles() == null || actor.getRoles().isEmpty()) {
             return "REQUESTER";

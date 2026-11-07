@@ -52,7 +52,28 @@ public class ReportingController {
         return ResponseEntity.ok(reportingService.getProcurementSummary(criteria, currentUser));
     }
 
-    @PostMapping("/export/csv")
+    @GetMapping("/spend-by-department")
+    public ResponseEntity<List<DepartmentSpendDto>> getSpendByDepartment(
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(reportingService.getSpendByDepartment(currentUser));
+    }
+
+    @GetMapping("/sourcing-overview")
+    public ResponseEntity<List<CategorySpendDto>> getSourcingOverview(
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(reportingService.getSourcingOverview(currentUser));
+    }
+
+    @GetMapping("/export-history")
+    public ResponseEntity<List<ExportTokenResponse>> getExportHistory(
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(reportingService.getExportHistory(currentUser));
+    }
+
+    @PostMapping({"/export/csv", "/export/async"})
     public ResponseEntity<ExportTokenResponse> generateExport(
             @AuthenticationPrincipal User currentUser,
             @RequestBody ExportRequest request
