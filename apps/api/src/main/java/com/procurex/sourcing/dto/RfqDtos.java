@@ -149,4 +149,33 @@ public class RfqDtos {
         UUID actorId,
         Instant createdAt
     ) {}
+
+    public record VendorRfqDetailResponse(
+        UUID id,
+        String rfqNumber,
+        String title,
+        String description,
+        String currency,
+        RfqStatus status,
+        Instant issueDate,
+        Instant responseDeadline,
+        String deliveryRequirements,
+        String commercialTerms,
+        String contactName,
+        String contactEmail,
+        int version,
+        List<VendorRfqLineDto> lines,
+        RfqVendorInvitationDto myInvitation,
+        List<RfqClarificationDto> publicClarifications
+    ) {}
+
+    public record VendorRfqLineDto(
+        UUID id,
+        int lineNumber,
+        UUID categoryId,
+        String description,
+        BigDecimal quantity,
+        String unitOfMeasure,
+        String specifications
+    ) {}
 }

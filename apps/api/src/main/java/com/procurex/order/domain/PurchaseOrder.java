@@ -87,6 +87,15 @@ public class PurchaseOrder {
     @Column(name = "approved_at")
     private Instant approvedAt;
 
+    @Column(name = "assigned_approver_id")
+    private UUID assignedApproverId;
+
+    @Column(name = "approved_by")
+    private UUID approvedBy;
+
+    @Column(name = "approval_comment", columnDefinition = "TEXT")
+    private String approvalComment;
+
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
@@ -199,6 +208,15 @@ public class PurchaseOrder {
 
     public Instant getApprovedAt() { return approvedAt; }
     public void setApprovedAt(Instant approvedAt) { this.approvedAt = approvedAt; }
+
+    public UUID getAssignedApproverId() { return assignedApproverId; }
+    public void setAssignedApproverId(UUID assignedApproverId) { this.assignedApproverId = assignedApproverId; }
+
+    public UUID getApprovedBy() { return approvedBy; }
+    public void setApprovedBy(UUID approvedBy) { this.approvedBy = approvedBy; }
+
+    public String getApprovalComment() { return approvalComment; }
+    public void setApprovalComment(String approvalComment) { this.approvalComment = approvalComment; }
 
     public Instant getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(Instant cancelledAt) { this.cancelledAt = cancelledAt; }

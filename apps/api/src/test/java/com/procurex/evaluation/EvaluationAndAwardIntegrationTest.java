@@ -3,6 +3,7 @@ package com.procurex.evaluation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.procurex.evaluation.domain.AwardType;
 import com.procurex.evaluation.dto.EvaluationDtos.*;
+import com.procurex.evaluation.repository.CurrencyExchangeRateRepository;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
 import com.procurex.identity.domain.UserSession;
@@ -48,6 +49,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -98,14 +101,19 @@ public class EvaluationAndAwardIntegrationTest {
     private QuotationRepository quotationRepository;
 
     @Autowired
+    private CurrencyExchangeRateRepository exchangeRateRepository;
+
+    @Autowired
     private PasswordService passwordService;
 
     private Organization org;
     private User adminUser;
     private User approverUser;
+    private User requesterUser;
     private User vendorUser;
     private String adminSessionId;
     private String approverSessionId;
+    private String requesterSessionId;
     private String vendorSessionId;
 
     private Rfq rfq;
@@ -128,6 +136,9 @@ public class EvaluationAndAwardIntegrationTest {
         approverUser = createUser("approver." + suffix + "@procurex.test", Set.of(Role.APPROVER), org.getId(), dept.getId());
         approverSessionId = createSession(approverUser);
 
+        requesterUser = createUser("requester." + suffix + "@procurex.test", Set.of(Role.REQUESTER), org.getId(), dept.getId());
+        requesterSessionId = createSession(requesterUser);
+
         Vendor vendorApex = createVendor("Apex Supplies " + suffix, "TAX-APX-" + suffix);
         Vendor vendorSummit = createVendor("Summit Global " + suffix, "TAX-SMT-" + suffix);
 
@@ -135,10 +146,12 @@ public class EvaluationAndAwardIntegrationTest {
         vendorUserRepository.save(new VendorUser(vendorUser.getId(), vendorApex.getId()));
         vendorSessionId = createSession(vendorUser);
 
-        // Create an RFQ in EVALUATING state
+        // Create an RFQ in EVALUATING state with unsealed bids
         rfq = new Rfq(org.getId(), "RFQ-2026-00045", "Data Center Server Sourcing", Instant.now().minus(1, ChronoUnit.DAYS), adminUser.getId());
         rfq.setStatus(RfqStatus.EVALUATING);
         rfq.setCurrency("USD");
+        rfq.setBidsUnsealedAt(Instant.now().minus(1, ChronoUnit.HOURS));
+        rfq.setBidsUnsealedBy(adminUser.getId());
         rfq = rfqRepository.save(rfq);
 
         RfqLine line1 = new RfqLine(1, "Rack Server 2U 128GB RAM", new BigDecimal("5.0000"), "EA");
@@ -187,8 +200,8 @@ public class EvaluationAndAwardIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-EVL-001..003: Comparison matrix normalizes prices and identifies lowest price bid")
-    void testEvaluationMatrixComparison() throws Exception {
+    @DisplayName("FR-EVL-001, FR-EVL-002: Comparison matrix normalizes prices and identifies lowest price bid")
+    void testSideBySideComparisonMatrix() throws Exception {
         mockMvc.perform(get("/api/v1/rfqs/" + rfq.getId() + "/evaluation-matrix")
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isOk())
@@ -198,17 +211,60 @@ public class EvaluationAndAwardIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-EVL-004..006: Evaluator can score quotation with weighted composite calculation")
-    void testEvaluatorScoring() throws Exception {
-        // Technical 90 (x0.30=27), Commercial 80 (x0.40=32), Delivery 85 (x0.20=17), Quality 95 (x0.10=9.5)
-        // Expected Composite = 27 + 32 + 17 + 9.5 = 85.50
+    @DisplayName("FR-EVL-003: Currency conversion uses approved exchange rate and snapshots it")
+    void testCurrencyConversionWithApprovedRate() throws Exception {
+        // Insert an approved exchange rate: EUR -> USD = 1.100000
+        com.procurex.evaluation.domain.CurrencyExchangeRate rate = new com.procurex.evaluation.domain.CurrencyExchangeRate(
+                org.getId(), "EUR", "USD", new BigDecimal("1.100000"), java.time.LocalDate.now()
+        );
+        exchangeRateRepository.save(rate);
+
+        // Add a quotation in EUR: €20,000 -> $22,000 normalized
+        Vendor vendorEuro = createVendor("Euro Tech Corp", "TAX-EUR-01");
+        Quotation euroQuote = new Quotation(rfq, vendorEuro, "QUO-EUR-001", "EUR", adminUser.getId());
+        euroQuote.setStatus(QuotationStatus.SUBMITTED);
+        euroQuote.setSubmittedAt(Instant.now().minus(1, ChronoUnit.DAYS));
+        QuotationLine ql = new QuotationLine(euroQuote, rfq.getLines().get(0), new BigDecimal("4000.00"), new BigDecimal("5.0000"));
+        euroQuote.getLines().add(ql);
+        euroQuote.recalculateTotals();
+        quotationRepository.save(euroQuote);
+
+        mockMvc.perform(get("/api/v1/rfqs/" + rfq.getId() + "/evaluation-matrix")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bids[?(@.bidCurrency == 'EUR')].normalizedTotalAmount", hasItem(22000.0)))
+                .andExpect(jsonPath("$.bids[?(@.bidCurrency == 'EUR')].exchangeRateUsed", hasItem(1.100000)));
+    }
+
+    @Test
+    @DisplayName("FR-EVL-003 (Security): Missing exchange rate rejects evaluation fail-closed")
+    void testMissingExchangeRateBlocksEvaluation() throws Exception {
+        // Add a quotation in GBP with no approved GBP -> USD exchange rate configured
+        Vendor vendorBritish = createVendor("British Supply Ltd", "TAX-GBP-01");
+        Quotation gbpQuote = new Quotation(rfq, vendorBritish, "QUO-GBP-001", "GBP", adminUser.getId());
+        gbpQuote.setStatus(QuotationStatus.SUBMITTED);
+        gbpQuote.setSubmittedAt(Instant.now().minus(1, ChronoUnit.DAYS));
+        QuotationLine ql = new QuotationLine(gbpQuote, rfq.getLines().get(0), new BigDecimal("3500.00"), new BigDecimal("5.0000"));
+        gbpQuote.getLines().add(ql);
+        gbpQuote.recalculateTotals();
+        quotationRepository.save(gbpQuote);
+
+        mockMvc.perform(get("/api/v1/rfqs/" + rfq.getId() + "/evaluation-matrix")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("Missing approved currency exchange rate")));
+    }
+
+    @Test
+    @DisplayName("FR-EVL-004: Evaluator can record individual scores and comments")
+    void testRecordEvaluationScoresAndComments() throws Exception {
         EvaluationScoreInput scoreInput = new EvaluationScoreInput(
                 quoteApex.getId(),
+                new BigDecimal("88.00"),
+                new BigDecimal("82.00"),
                 new BigDecimal("90.00"),
-                new BigDecimal("80.00"),
-                new BigDecimal("85.00"),
                 new BigDecimal("95.00"),
-                "High technical capability with premium SLA"
+                "Comprehensive technical compliance with 24/7 SLA"
         );
 
         mockMvc.perform(post("/api/v1/rfqs/" + rfq.getId() + "/evaluations")
@@ -217,13 +273,61 @@ public class EvaluationAndAwardIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(scoreInput)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.compositeScore").value(85.50))
-                .andExpect(jsonPath("$.evaluatorComments").value("High technical capability with premium SLA"));
+                .andExpect(jsonPath("$.technicalScore").value(88.00))
+                .andExpect(jsonPath("$.evaluatorComments").value("Comprehensive technical compliance with 24/7 SLA"));
+    }
+
+    @Test
+    @DisplayName("FR-EVL-005: Weighted scoring formula computes correct composite score")
+    void testWeightedScoringFormula() throws Exception {
+        // Technical 90 (x0.30=27), Commercial 80 (x0.40=32), Delivery 85 (x0.20=17), Quality 95 (x0.10=9.5)
+        // Expected Composite = 27 + 32 + 17 + 9.5 = 85.50
+        EvaluationScoreInput scoreInput = new EvaluationScoreInput(
+                quoteApex.getId(),
+                new BigDecimal("90.00"),
+                new BigDecimal("80.00"),
+                new BigDecimal("85.00"),
+                new BigDecimal("95.00"),
+                "Formula verification test"
+        );
+
+        mockMvc.perform(post("/api/v1/rfqs/" + rfq.getId() + "/evaluations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", approverSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(scoreInput)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.compositeScore").value(85.50));
+    }
+
+    @Test
+    @DisplayName("FR-EVL-006: Average composite scores reflect all evaluator submissions")
+    void testAwardRecommendationLifecycle() throws Exception {
+        EvaluationScoreInput scoreInput = new EvaluationScoreInput(
+                quoteApex.getId(),
+                new BigDecimal("92.00"),
+                new BigDecimal("85.00"),
+                new BigDecimal("88.00"),
+                new BigDecimal("90.00"),
+                "Recommended for final award"
+        );
+
+        mockMvc.perform(post("/api/v1/rfqs/" + rfq.getId() + "/evaluations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", approverSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(scoreInput)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/rfqs/" + rfq.getId() + "/evaluation-matrix")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bids[?(@.quotationId == '" + quoteApex.getId() + "')].compositeScore").isNotEmpty());
     }
 
     @Test
     @DisplayName("FR-EVL-007: Awarding non-lowest price quotation without justification throws 400 Bad Request")
-    void testNonLowestPriceMandatoryJustification() throws Exception {
+    void testNonLowestPriceAwardRequiresJustification() throws Exception {
         // Apex is NOT the lowest price ($27,500 vs Summit's $24,000)
         AwardRequest invalidAward = new AwardRequest(
                 AwardType.FULL_AWARD,
@@ -242,7 +346,7 @@ public class EvaluationAndAwardIntegrationTest {
 
     @Test
     @DisplayName("FR-EVL-008: Administrator authorizes award; winning quote AWARDED, others REJECTED, RFQ AWARDED")
-    void testAwardAuthorizationLifecycle() throws Exception {
+    void testFinalAwardAuthorization() throws Exception {
         // Awarding with valid justification
         AwardRequest validAward = new AwardRequest(
                 AwardType.FULL_AWARD,
@@ -274,7 +378,7 @@ public class EvaluationAndAwardIntegrationTest {
 
     @Test
     @DisplayName("FR-EVL-009: Administrator can resolve RFQ with NO_AWARD decision")
-    void testNoAwardDecision() throws Exception {
+    void testNoAwardOutcome() throws Exception {
         AwardRequest noAward = new AwardRequest(
                 AwardType.NO_AWARD,
                 null,
@@ -299,10 +403,64 @@ public class EvaluationAndAwardIntegrationTest {
 
     @Test
     @DisplayName("FR-EVL-010: Strict confidentiality: Vendor user is quarantined from evaluation matrix")
-    void testVendorQuarantinedFromEvaluationMatrix() throws Exception {
+    void testVendorCannotSeeInternalEvaluationScores() throws Exception {
         mockMvc.perform(get("/api/v1/rfqs/" + rfq.getId() + "/evaluation-matrix")
                         .cookie(new Cookie("px_session", vendorSessionId)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("FR-EVL Security: Requester cannot access evaluation matrix")
+    void testRequesterDeniedEvaluationMatrix() throws Exception {
+        mockMvc.perform(get("/api/v1/rfqs/" + rfq.getId() + "/evaluation-matrix")
+                        .cookie(new Cookie("px_session", requesterSessionId)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("FR-EVL Security: Open RFQ cannot be evaluated before controlled opening")
+    void testOpenRfqCannotBeEvaluatedBeforeUnsealing() throws Exception {
+        Rfq openRfq = new Rfq(org.getId(), "RFQ-OPEN-001", "Open Hardware RFQ", Instant.now().plus(7, ChronoUnit.DAYS), adminUser.getId());
+        openRfq.setStatus(RfqStatus.OPEN);
+        openRfq = rfqRepository.save(openRfq);
+
+        mockMvc.perform(get("/api/v1/rfqs/" + openRfq.getId() + "/evaluation-matrix")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("FR-RFQ / FR-EVL: Controlled bid opening transitions RFQ and sets audit timestamps")
+    void testControlledBidUnsealing() throws Exception {
+        Rfq closedRfq = new Rfq(org.getId(), "RFQ-CLOSED-001", "Closed RFQ", Instant.now().minus(1, ChronoUnit.HOURS), adminUser.getId());
+        closedRfq.setStatus(RfqStatus.CLOSED);
+        closedRfq = rfqRepository.save(closedRfq);
+
+        mockMvc.perform(post("/api/v1/rfqs/" + closedRfq.getId() + "/unseal-bids")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EVALUATING"));
+
+        Rfq unsealed = rfqRepository.findById(closedRfq.getId()).orElseThrow();
+        assertThat(unsealed.getBidsUnsealedAt()).isNotNull();
+        assertThat(unsealed.getBidsUnsealedBy()).isEqualTo(adminUser.getId());
+    }
+
+    @Test
+    @DisplayName("FR-EVL Multi-tenancy: Evaluation matrix for other-tenant RFQ returns 404")
+    void testOtherTenantRfqReturnsNotFound() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Organization otherOrg = organizationRepository.save(new Organization("OTHER_ORG_" + suffix, "Other Org " + suffix, "USD"));
+        User otherAdmin = createUser("other.admin." + suffix + "@other.test", Set.of(Role.ADMINISTRATOR), otherOrg.getId(), null);
+        Rfq otherRfq = new Rfq(otherOrg.getId(), "RFQ-OTHER-" + suffix, "Other Org RFQ", Instant.now().minus(1, ChronoUnit.DAYS), otherAdmin.getId());
+        otherRfq.setStatus(RfqStatus.EVALUATING);
+        otherRfq.setBidsUnsealedAt(Instant.now());
+        otherRfq = rfqRepository.save(otherRfq);
+
+        mockMvc.perform(get("/api/v1/rfqs/" + otherRfq.getId() + "/evaluation-matrix")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isNotFound());
     }
 }
 

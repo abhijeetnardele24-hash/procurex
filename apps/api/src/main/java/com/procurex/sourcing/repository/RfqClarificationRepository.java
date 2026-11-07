@@ -14,4 +14,7 @@ public interface RfqClarificationRepository extends JpaRepository<RfqClarificati
     List<RfqClarification> findByRfqIdAndIsBroadcastTrueOrderByCreatedAtAsc(UUID rfqId);
 
     List<RfqClarification> findByRfqIdAndVendorIdOrderByCreatedAtAsc(UUID rfqId, UUID vendorId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM RfqClarification c WHERE c.rfq.id = :rfqId AND (c.isBroadcast = true OR c.vendorId = :vendorId) ORDER BY c.createdAt ASC")
+    List<RfqClarification> findPublicAndVendorClarifications(UUID rfqId, UUID vendorId);
 }

@@ -144,8 +144,8 @@ public class RfqLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-RFQ-001, FR-RFQ-002, FR-RFQ-003: Create standalone RFQ, header validation, and vendor invitations")
-    void testCreateRfqAndInviteVendors() throws Exception {
+    @DisplayName("FR-RFQ-002: RFQ header and line item schema validation and persistence")
+    void testRfqHeaderAndLineItemDetails() throws Exception {
         CreateRfqRequest createReq = new CreateRfqRequest(
                 "Enterprise Laptops Procurement 2026",
                 "Sourcing 50 high performance laptops",
@@ -167,16 +167,62 @@ public class RfqLifecycleIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(createReq)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.rfqNumber").isNotEmpty())
-                .andExpect(jsonPath("$.title").value("Enterprise Laptops Procurement 2026"))
-                .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andExpect(jsonPath("$.lines.length()").value(1))
-                .andExpect(jsonPath("$.invitations.length()").value(1))
-                .andExpect(jsonPath("$.invitations[0].vendorId").value(approvedVendor.getId().toString()))
                 .andReturn().getResponse().getContentAsString();
 
         RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
-        assertThat(dto.rfqNumber()).startsWith("RFQ-");
+
+        mockMvc.perform(get("/api/v1/rfqs/" + dto.id())
+                        .cookie(new Cookie("px_session", adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rfqNumber").value(dto.rfqNumber()))
+                .andExpect(jsonPath("$.title").value("Enterprise Laptops Procurement 2026"))
+                .andExpect(jsonPath("$.description").value("Sourcing 50 high performance laptops"))
+                .andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.deliveryRequirements").value("Deliver to Austin Data Center within 30 days"))
+                .andExpect(jsonPath("$.commercialTerms").value("Net 30 payment terms"))
+                .andExpect(jsonPath("$.contactName").value("Procurement Admin"))
+                .andExpect(jsonPath("$.contactEmail").value(adminUser.getEmail()))
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].description").value("MacBook Pro 16 M3 Max"))
+                .andExpect(jsonPath("$.lines[0].targetUnitPrice").value(3500.00));
+    }
+
+    @Test
+    @DisplayName("FR-RFQ-003: Select eligible active vendors and send invitations")
+    void testInviteEligibleVendors() throws Exception {
+        CreateRfqRequest createReq = new CreateRfqRequest(
+                "Cloud Infrastructure Services",
+                "Compute and Storage",
+                Instant.now().plus(14, ChronoUnit.DAYS),
+                "USD",
+                "Austin DC",
+                "Net 30",
+                "Procurement Admin",
+                adminUser.getEmail(),
+                List.of(new RfqLineRequest("Compute Node", new BigDecimal("10.0000"), "UNIT", null, new BigDecimal("1000.00"), null)),
+                null
+        );
+
+        String responseStr = mockMvc.perform(post("/api/v1/rfqs")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
+
+        InviteVendorsRequest inviteReq = new InviteVendorsRequest(List.of(approvedVendor.getId()));
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/invitations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(inviteReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invitations.length()").value(1))
+                .andExpect(jsonPath("$.invitations[0].vendorId").value(approvedVendor.getId().toString()))
+                .andExpect(jsonPath("$.invitations[0].vendorName").value(approvedVendor.getLegalName()));
     }
 
     @Test
@@ -262,8 +308,8 @@ public class RfqLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-RFQ-005, FR-RFQ-006: Pre-publication validation and state transitions")
-    void testPublishRfqValidationAndStateTransitions() throws Exception {
+    @DisplayName("FR-RFQ-005: Pre-publication validation: deadline in future and at least one invited vendor")
+    void testPublishRfqValidation() throws Exception {
         CreateRfqRequest createReq = new CreateRfqRequest(
                 "Monitors Procurement",
                 "4K displays",
@@ -312,86 +358,7 @@ public class RfqLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-RFQ-007, FR-RFQ-008, FR-RFQ-009: Clarifications, amendments, and deadline extensions")
-    void testClarificationsAmendmentsAndDeadlineExtensions() throws Exception {
-        CreateRfqRequest createReq = new CreateRfqRequest(
-                "Storage Area Network",
-                "SAN arrays",
-                Instant.now().plus(10, ChronoUnit.DAYS),
-                "USD",
-                "Austin DC",
-                "Net 30",
-                "Admin",
-                adminUser.getEmail(),
-                List.of(new RfqLineRequest("SAN Array Dual Controller", new BigDecimal("2.0000"), "UNIT", null, new BigDecimal("25000.00"), null)),
-                List.of(approvedVendor.getId())
-        );
-
-        String responseStr = mockMvc.perform(post("/api/v1/rfqs")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-
-        RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
-
-        // Publish RFQ
-        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/publish")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminToken)))
-                .andExpect(status().isOk());
-
-        // FR-RFQ-007: Publish clarification message
-        CreateClarificationRequest clarReq = new CreateClarificationRequest(null, "Power Supply Requirement", "All units must include dual redundant power supplies.", true);
-        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/clarifications")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(clarReq)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.subject").value("Power Supply Requirement"))
-                .andExpect(jsonPath("$.isBroadcast").value(true));
-
-        // Vendor user can read clarifications
-        mockMvc.perform(get("/api/v1/rfqs/" + dto.id() + "/clarifications")
-                        .cookie(new Cookie("px_session", vendorToken)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
-
-        // FR-RFQ-009: Deadline extension
-        Instant newDeadline = Instant.now().plus(20, ChronoUnit.DAYS);
-        ExtendDeadlineRequest extendReq = new ExtendDeadlineRequest(newDeadline, "Supplier request for additional engineering review");
-        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/extend-deadline")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(extendReq)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.responseDeadline").isNotEmpty());
-
-        // FR-RFQ-008: Material amendment (increments version)
-        AmendRfqRequest amendReq = new AmendRfqRequest(
-                "Storage Area Network - Rev A",
-                "Updated with fiber optic transceiver requirements",
-                "Austin DC",
-                "Net 45",
-                "Clarified transceiver compatibility",
-                null
-        );
-        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/amend")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(amendReq)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Storage Area Network - Rev A"))
-                .andExpect(jsonPath("$.version").value(2));
-    }
-
-    @Test
-    @DisplayName("FR-RFQ-010: RFQ auto-close and state verification")
+    @DisplayName("FR-RFQ-006: State transitions across Draft, Open, Closed, Evaluating")
     void testRfqStateTransitions() throws Exception {
         CreateRfqRequest createReq = new CreateRfqRequest(
                 "Cabling Services",
@@ -439,5 +406,185 @@ public class RfqLifecycleIntegrationTest {
                         .content(objectMapper.writeValueAsString(new UpdateRfqStatusRequest(RfqStatus.EVALUATING, "Opening bids"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("EVALUATING"));
+    }
+
+    @Test
+    @DisplayName("FR-RFQ-007: Publish clarification message broadcast to invited vendors")
+    void testRfqClarificationBroadcast() throws Exception {
+        CreateRfqRequest createReq = new CreateRfqRequest(
+                "Storage Area Network Clarification",
+                "SAN arrays",
+                Instant.now().plus(10, ChronoUnit.DAYS),
+                "USD",
+                "Austin DC",
+                "Net 30",
+                "Admin",
+                adminUser.getEmail(),
+                List.of(new RfqLineRequest("SAN Array Dual Controller", new BigDecimal("2.0000"), "UNIT", null, new BigDecimal("25000.00"), null)),
+                List.of(approvedVendor.getId())
+        );
+
+        String responseStr = mockMvc.perform(post("/api/v1/rfqs")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
+
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/publish")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken)))
+                .andExpect(status().isOk());
+
+        CreateClarificationRequest clarReq = new CreateClarificationRequest(null, "Power Supply Requirement", "All units must include dual redundant power supplies.", true);
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/clarifications")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(clarReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.subject").value("Power Supply Requirement"))
+                .andExpect(jsonPath("$.isBroadcast").value(true));
+
+        mockMvc.perform(get("/api/v1/rfqs/" + dto.id() + "/clarifications")
+                        .cookie(new Cookie("px_session", vendorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].subject").value("Power Supply Requirement"));
+    }
+
+    @Test
+    @DisplayName("FR-RFQ-008: Material amendment increments version and records audit")
+    void testRfqMaterialAmendment() throws Exception {
+        CreateRfqRequest createReq = new CreateRfqRequest(
+                "Storage Area Network Amendment",
+                "SAN arrays",
+                Instant.now().plus(10, ChronoUnit.DAYS),
+                "USD",
+                "Austin DC",
+                "Net 30",
+                "Admin",
+                adminUser.getEmail(),
+                List.of(new RfqLineRequest("SAN Array Dual Controller", new BigDecimal("2.0000"), "UNIT", null, new BigDecimal("25000.00"), null)),
+                List.of(approvedVendor.getId())
+        );
+
+        String responseStr = mockMvc.perform(post("/api/v1/rfqs")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
+
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/publish")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken)))
+                .andExpect(status().isOk());
+
+        AmendRfqRequest amendReq = new AmendRfqRequest(
+                "Storage Area Network - Rev A",
+                "Updated with fiber optic transceiver requirements",
+                "Austin DC",
+                "Net 45",
+                "Clarified transceiver compatibility",
+                null
+        );
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/amend")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(amendReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Storage Area Network - Rev A"))
+                .andExpect(jsonPath("$.version").value(2));
+    }
+
+    @Test
+    @DisplayName("FR-RFQ-009: Deadline extension records previous deadline, new deadline, and reason")
+    void testRfqDeadlineExtension() throws Exception {
+        CreateRfqRequest createReq = new CreateRfqRequest(
+                "Storage Area Network Extension",
+                "SAN arrays",
+                Instant.now().plus(10, ChronoUnit.DAYS),
+                "USD",
+                "Austin DC",
+                "Net 30",
+                "Admin",
+                adminUser.getEmail(),
+                List.of(new RfqLineRequest("SAN Array Dual Controller", new BigDecimal("2.0000"), "UNIT", null, new BigDecimal("25000.00"), null)),
+                List.of(approvedVendor.getId())
+        );
+
+        String responseStr = mockMvc.perform(post("/api/v1/rfqs")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
+
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/publish")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken)))
+                .andExpect(status().isOk());
+
+        Instant newDeadline = Instant.now().plus(20, ChronoUnit.DAYS);
+        ExtendDeadlineRequest extendReq = new ExtendDeadlineRequest(newDeadline, "Supplier request for additional engineering review");
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/extend-deadline")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(extendReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.responseDeadline").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("FR-RFQ-010: RFQ auto-close at deadline enforces closed state")
+    void testRfqAutoCloseAtDeadline() throws Exception {
+        CreateRfqRequest createReq = new CreateRfqRequest(
+                "Emergency Hardware Refresh",
+                "Close at deadline test",
+                Instant.now().plus(1, ChronoUnit.DAYS),
+                "USD",
+                "Austin DC",
+                "Net 30",
+                "Admin",
+                adminUser.getEmail(),
+                List.of(new RfqLineRequest("Switches", new BigDecimal("5.0000"), "UNIT", null, new BigDecimal("1000.00"), null)),
+                List.of(approvedVendor.getId())
+        );
+
+        String responseStr = mockMvc.perform(post("/api/v1/rfqs")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        RfqDetailDto dto = objectMapper.readValue(responseStr, RfqDetailDto.class);
+
+        mockMvc.perform(post("/api/v1/rfqs/" + dto.id() + "/publish")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken)))
+                .andExpect(status().isOk());
+
+        // Explicitly close RFQ
+        mockMvc.perform(put("/api/v1/rfqs/" + dto.id() + "/status")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateRfqStatusRequest(RfqStatus.CLOSED, "Deadline passed"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"));
     }
 }

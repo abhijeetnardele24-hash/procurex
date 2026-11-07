@@ -4,6 +4,7 @@ import com.procurex.audit.service.AuditService;
 import com.procurex.catalog.domain.UnitOfMeasure;
 import com.procurex.catalog.repository.UnitOfMeasureRepository;
 import com.procurex.common.error.ApiException;
+import com.procurex.identity.domain.User;
 import com.procurex.organization.service.NumberingSequenceService;
 import com.procurex.requisition.domain.Requisition;
 import com.procurex.requisition.domain.RequisitionLine;
@@ -474,6 +475,97 @@ public class RfqService {
         return list.stream()
                 .map(c -> new RfqClarificationDto(c.getId(), rfq.getId(), c.getSenderId(), c.getVendorId(), c.getSubject(), c.getMessage(), c.isBroadcast(), c.getCreatedAt()))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public VendorRfqDetailResponse getVendorRfq(UUID orgId, UUID rfqId, UUID vendorId) {
+        Rfq rfq = getRfqOrThrow(rfqId, orgId);
+
+        RfqVendorInvitation invitation = rfq.getInvitations().stream()
+                .filter(inv -> inv.getVendorId().equals(vendorId))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "Vendor is not authorized to view this RFQ"));
+
+        String vendorName = vendorRepository.findById(vendorId).map(Vendor::getLegalName).orElse("My Organization");
+        RfqVendorInvitationDto myInvDto = new RfqVendorInvitationDto(
+                invitation.getId(),
+                invitation.getVendorId(),
+                vendorName,
+                invitation.getStatus(),
+                invitation.getInvitedAt()
+        );
+
+        List<VendorRfqLineDto> lines = rfq.getLines().stream()
+                .map(l -> new VendorRfqLineDto(
+                        l.getId(),
+                        l.getLineNumber(),
+                        l.getCategoryId(),
+                        l.getDescription(),
+                        l.getQuantity(),
+                        l.getUnitOfMeasure(),
+                        l.getSpecifications()
+                ))
+                .toList();
+
+        List<RfqClarificationDto> clarifications = clarificationRepository
+                .findPublicAndVendorClarifications(rfqId, vendorId)
+                .stream()
+                .map(c -> new RfqClarificationDto(c.getId(), rfq.getId(), c.getSenderId(), c.getVendorId(), c.getSubject(), c.getMessage(), c.isBroadcast(), c.getCreatedAt()))
+                .toList();
+
+        return new VendorRfqDetailResponse(
+                rfq.getId(),
+                rfq.getRfqNumber(),
+                rfq.getTitle(),
+                rfq.getDescription(),
+                rfq.getCurrency(),
+                rfq.getStatus(),
+                rfq.getIssueDate(),
+                rfq.getResponseDeadline(),
+                rfq.getDeliveryRequirements(),
+                rfq.getCommercialTerms(),
+                rfq.getContactName(),
+                rfq.getContactEmail(),
+                rfq.getVersion(),
+                lines,
+                myInvDto,
+                clarifications
+        );
+    }
+
+    @Transactional
+    public RfqDetailDto unsealBids(UUID orgId, UUID rfqId, User adminUser) {
+        if (!adminUser.getRoles().contains(com.procurex.identity.domain.Role.ADMINISTRATOR)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only Procurement Administrators can unseal RFQ bids");
+        }
+        Rfq rfq = getRfqOrThrow(rfqId, orgId);
+
+        // Can only unseal if CLOSED or response deadline has passed
+        if (rfq.getStatus() != RfqStatus.CLOSED && Instant.now().isBefore(rfq.getResponseDeadline())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot unseal bids before RFQ response deadline has passed");
+        }
+
+        rfq.setStatus(RfqStatus.EVALUATING);
+        rfq.setBidsUnsealedAt(Instant.now());
+        rfq.setBidsUnsealedBy(adminUser.getId());
+        rfq.setUpdatedAt(Instant.now());
+        rfq = rfqRepository.save(rfq);
+
+        auditService.recordEvent(
+                orgId,
+                "RFQ_BIDS_UNSEALED",
+                adminUser.getId(),
+                adminUser.getEmail(),
+                "ADMINISTRATOR",
+                "RFQ",
+                rfq.getId().toString(),
+                "UNSEAL_BIDS",
+                "SUCCESS",
+                "Controlled opening of sealed bids for RFQ " + rfq.getRfqNumber(),
+                "{\"bidsUnsealedAt\":\"" + rfq.getBidsUnsealedAt() + "\"}"
+        );
+
+        return toDetailDto(rfq);
     }
 
     private Rfq getRfqOrThrow(UUID id, UUID orgId) {

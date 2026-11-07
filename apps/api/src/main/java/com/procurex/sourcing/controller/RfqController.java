@@ -67,7 +67,7 @@ public class RfqController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<RfqDetailDto> getRfq(
+    public ResponseEntity<?> getRfq(
             @AuthenticationPrincipal User user,
             @PathVariable UUID id
     ) {
@@ -75,15 +75,20 @@ public class RfqController {
 
         if (user.getRoles().contains(Role.VENDOR_USER) && !user.getRoles().contains(Role.ADMINISTRATOR)) {
             UUID vendorId = getVendorIdForUser(user.getId());
-            RfqDetailDto rfq = rfqService.getRfq(user.getOrganizationId(), id);
-            boolean isInvited = rfq.invitations().stream().anyMatch(inv -> inv.vendorId().equals(vendorId));
-            if (!isInvited) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "Vendor is not authorized to view this RFQ");
-            }
-            return ResponseEntity.ok(rfq);
+            return ResponseEntity.ok(rfqService.getVendorRfq(user.getOrganizationId(), id, vendorId));
         }
 
         return ResponseEntity.ok(rfqService.getRfq(user.getOrganizationId(), id));
+    }
+
+    @PostMapping("/{id}/unseal-bids")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ResponseEntity<RfqDetailDto> unsealBids(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id
+    ) {
+        ensureAuthenticated(user);
+        return ResponseEntity.ok(rfqService.unsealBids(user.getOrganizationId(), id, user));
     }
 
     @PostMapping("/{id}/invitations")

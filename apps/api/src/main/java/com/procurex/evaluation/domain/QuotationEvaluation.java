@@ -47,6 +47,15 @@ public class QuotationEvaluation {
     @Column(name = "evaluator_comments", columnDefinition = "TEXT")
     private String evaluatorComments;
 
+    @Column(name = "exchange_rate", precision = 15, scale = 6)
+    private BigDecimal exchangeRate;
+
+    @Column(name = "exchange_rate_source", length = 100)
+    private String exchangeRateSource;
+
+    @Column(name = "exchange_rate_date")
+    private java.time.LocalDate exchangeRateDate;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -118,6 +127,15 @@ public class QuotationEvaluation {
 
     public String getEvaluatorComments() { return evaluatorComments; }
     public void setEvaluatorComments(String evaluatorComments) { this.evaluatorComments = evaluatorComments; }
+
+    public BigDecimal getExchangeRate() { return exchangeRate; }
+    public void setExchangeRate(BigDecimal exchangeRate) { this.exchangeRate = exchangeRate; }
+
+    public String getExchangeRateSource() { return exchangeRateSource; }
+    public void setExchangeRateSource(String exchangeRateSource) { this.exchangeRateSource = exchangeRateSource; }
+
+    public java.time.LocalDate getExchangeRateDate() { return exchangeRateDate; }
+    public void setExchangeRateDate(java.time.LocalDate exchangeRateDate) { this.exchangeRateDate = exchangeRateDate; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

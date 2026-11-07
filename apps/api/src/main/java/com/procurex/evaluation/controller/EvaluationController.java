@@ -23,7 +23,7 @@ public class EvaluationController {
 
     // FR-EVL-001, FR-EVL-002, FR-EVL-003, FR-EVL-010: Quotation Evaluation Matrix
     @GetMapping("/evaluation-matrix")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER', 'REQUESTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER')")
     public ResponseEntity<QuotationComparisonMatrix> getComparisonMatrix(
             @PathVariable UUID rfqId,
             @AuthenticationPrincipal User user

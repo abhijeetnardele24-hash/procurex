@@ -45,6 +45,15 @@ public class SourcingAward {
     @Column(name = "non_lowest_justification", columnDefinition = "TEXT")
     private String nonLowestJustification;
 
+    @Column(name = "exchange_rate", precision = 15, scale = 6)
+    private BigDecimal exchangeRate;
+
+    @Column(name = "exchange_rate_source", length = 100)
+    private String exchangeRateSource;
+
+    @Column(name = "exchange_rate_date")
+    private java.time.LocalDate exchangeRateDate;
+
     @Column(name = "decision_rationale", nullable = false, columnDefinition = "TEXT")
     private String decisionRationale;
 
@@ -94,6 +103,15 @@ public class SourcingAward {
 
     public String getNonLowestJustification() { return nonLowestJustification; }
     public void setNonLowestJustification(String nonLowestJustification) { this.nonLowestJustification = nonLowestJustification; }
+
+    public BigDecimal getExchangeRate() { return exchangeRate; }
+    public void setExchangeRate(BigDecimal exchangeRate) { this.exchangeRate = exchangeRate; }
+
+    public String getExchangeRateSource() { return exchangeRateSource; }
+    public void setExchangeRateSource(String exchangeRateSource) { this.exchangeRateSource = exchangeRateSource; }
+
+    public java.time.LocalDate getExchangeRateDate() { return exchangeRateDate; }
+    public void setExchangeRateDate(java.time.LocalDate exchangeRateDate) { this.exchangeRateDate = exchangeRateDate; }
 
     public String getDecisionRationale() { return decisionRationale; }
     public void setDecisionRationale(String decisionRationale) { this.decisionRationale = decisionRationale; }

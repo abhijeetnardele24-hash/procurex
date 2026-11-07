@@ -55,13 +55,22 @@ public class EvaluationService {
         this.auditService = auditService;
     }
 
+    public record CurrencyRateSnapshot(BigDecimal rate, String source, java.time.LocalDate effectiveDate) {}
+
     // FR-EVL-001, FR-EVL-002, FR-EVL-003, FR-EVL-010: Side-by-Side Normalized Comparison Matrix
     @Transactional(readOnly = true)
     public QuotationComparisonMatrix getComparisonMatrix(UUID rfqId, User user) {
-        enforceInternalStaff(user);
+        enforceEvaluatorOrAdmin(user);
 
         Rfq rfq = rfqRepository.findByIdAndOrgId(rfqId, user.getOrganizationId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "RFQ not found: " + rfqId));
+
+        if (rfq.getStatus() == RfqStatus.DRAFT || rfq.getStatus() == RfqStatus.SCHEDULED || rfq.getStatus() == RfqStatus.OPEN) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Evaluation matrix is unavailable while RFQ is open. Bids must be closed and unsealed.");
+        }
+        if (rfq.getBidsUnsealedAt() == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Bids have not been opened under controlled procedure");
+        }
 
         List<Quotation> submittedQuotes = quotationRepository.findByRfqId(rfqId).stream()
                 .filter(q -> q.getStatus() == QuotationStatus.SUBMITTED
@@ -75,9 +84,9 @@ public class EvaluationService {
         Map<UUID, BigDecimal> normalizedTotals = new HashMap<>();
 
         for (Quotation q : submittedQuotes) {
-            BigDecimal rate = resolveExchangeRate(rfq.getOrgId(), q.getCurrency(), rfq.getCurrency());
-            rates.put(q.getId(), rate);
-            BigDecimal normTotal = q.getTotalAmount().multiply(rate).setScale(4, RoundingMode.HALF_UP);
+            CurrencyRateSnapshot rateSnap = resolveExchangeRate(rfq.getOrgId(), q.getCurrency(), rfq.getCurrency());
+            rates.put(q.getId(), rateSnap.rate());
+            BigDecimal normTotal = q.getTotalAmount().multiply(rateSnap.rate()).setScale(4, RoundingMode.HALF_UP);
             normalizedTotals.put(q.getId(), normTotal);
         }
 
@@ -208,10 +217,17 @@ public class EvaluationService {
     // FR-EVL-004, FR-EVL-005, FR-EVL-006: Evaluator Individual Scoring
     @Transactional
     public EvaluationScoreResponse scoreQuotation(UUID rfqId, User evaluator, EvaluationScoreInput input) {
-        enforceInternalStaff(evaluator);
+        enforceEvaluatorOrAdmin(evaluator);
 
         Rfq rfq = rfqRepository.findByIdAndOrgId(rfqId, evaluator.getOrganizationId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "RFQ not found: " + rfqId));
+
+        if (rfq.getStatus() == RfqStatus.DRAFT || rfq.getStatus() == RfqStatus.SCHEDULED || rfq.getStatus() == RfqStatus.OPEN) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Cannot score quotation while RFQ is open");
+        }
+        if (rfq.getBidsUnsealedAt() == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Bids have not been opened under controlled procedure");
+        }
 
         Quotation quotation = quotationRepository.findById(input.quotationId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation not found: " + input.quotationId()));
@@ -227,6 +243,11 @@ public class EvaluationService {
         QuotationEvaluation evaluation = evaluationRepository
                 .findByRfqIdAndQuotationIdAndEvaluatorId(rfqId, quotation.getId(), evaluator.getId())
                 .orElseGet(() -> new QuotationEvaluation(rfq, quotation, evaluator));
+
+        CurrencyRateSnapshot rateSnap = resolveExchangeRate(rfq.getOrgId(), quotation.getCurrency(), rfq.getCurrency());
+        evaluation.setExchangeRate(rateSnap.rate());
+        evaluation.setExchangeRateSource(rateSnap.source());
+        evaluation.setExchangeRateDate(rateSnap.effectiveDate());
 
         evaluation.setTechnicalScore(input.technicalScore());
         evaluation.setCommercialScore(input.commercialScore());
@@ -357,12 +378,12 @@ public class EvaluationService {
                 .toList();
 
         BigDecimal lowestPrice = competingQuotes.stream()
-                .map(q -> q.getTotalAmount().multiply(resolveExchangeRate(rfq.getOrgId(), q.getCurrency(), rfq.getCurrency())))
+                .map(q -> q.getTotalAmount().multiply(resolveExchangeRate(rfq.getOrgId(), q.getCurrency(), rfq.getCurrency()).rate()))
                 .min(BigDecimal::compareTo)
                 .orElse(winningQuote.getTotalAmount());
 
         BigDecimal winningNormalizedPrice = winningQuote.getTotalAmount().multiply(
-                resolveExchangeRate(rfq.getOrgId(), winningQuote.getCurrency(), rfq.getCurrency()));
+                resolveExchangeRate(rfq.getOrgId(), winningQuote.getCurrency(), rfq.getCurrency()).rate());
 
         boolean isLowestPrice = winningNormalizedPrice.compareTo(lowestPrice) <= 0;
 
@@ -397,8 +418,14 @@ public class EvaluationService {
         );
         award.setLowestPrice(isLowestPrice);
         award.setNonLowestJustification(req.nonLowestJustification());
-        SourcingAward saved = awardRepository.save(award);
 
+        CurrencyRateSnapshot awardRateSnap = resolveExchangeRate(rfq.getOrgId(), winningQuote.getCurrency(), rfq.getCurrency());
+        award.setExchangeRate(awardRateSnap.rate());
+        award.setExchangeRateSource(awardRateSnap.source());
+        award.setExchangeRateDate(awardRateSnap.effectiveDate());
+
+        SourcingAward saved = awardRepository.save(award);
+ 
         auditService.recordEvent(
                 rfq.getOrgId(),
                 "SOURCING_AWARD_AUTHORIZED",
@@ -418,25 +445,34 @@ public class EvaluationService {
 
     @Transactional(readOnly = true)
     public Optional<AwardResponse> getAwardForRfq(UUID rfqId, User user) {
-        enforceInternalStaff(user);
+        enforceEvaluatorOrAdmin(user);
         return awardRepository.findByRfqId(rfqId).map(this::toAwardResponse);
     }
 
-    private BigDecimal resolveExchangeRate(UUID orgId, String fromCurrency, String toCurrency) {
+    private CurrencyRateSnapshot resolveExchangeRate(UUID orgId, String fromCurrency, String toCurrency) {
         if (fromCurrency.equalsIgnoreCase(toCurrency)) {
-            return BigDecimal.ONE;
+            return new CurrencyRateSnapshot(BigDecimal.ONE, "PARITY", java.time.LocalDate.now());
         }
 
         return exchangeRateRepository
                 .findFirstByOrganizationIdAndFromCurrencyAndToCurrencyOrderByEffectiveDateDesc(orgId, fromCurrency.toUpperCase(), toCurrency.toUpperCase())
-                .map(CurrencyExchangeRate::getRate)
-                .orElse(BigDecimal.ONE);
+                .map(r -> new CurrencyRateSnapshot(r.getRate(), "APPROVED_RATE_TABLE", r.getEffectiveDate()))
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Missing approved currency exchange rate for pair: " + fromCurrency + " -> " + toCurrency + ". Evaluation cannot proceed without approved conversion rates."
+                ));
     }
 
-    private void enforceInternalStaff(User user) {
+    private void enforceEvaluatorOrAdmin(User user) {
+        if (user.getRoles().contains(Role.REQUESTER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Requesters are not permitted to access evaluation scoring or matrices");
+        }
         if (user.getRoles().contains(Role.VENDOR_USER)) {
             // FR-EVL-010: Strict quarantine of evaluation matrix from vendors
             throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Evaluation matrix and scoring data are strictly internal");
+        }
+        if (!user.getRoles().contains(Role.ADMINISTRATOR) && !user.getRoles().contains(Role.APPROVER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Unauthorized role for evaluation: " + user.getRoles());
         }
     }
 

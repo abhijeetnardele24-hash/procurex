@@ -60,6 +60,12 @@ public class Rfq {
     @Column(name = "created_by", nullable = false)
     private UUID createdBy;
 
+    @Column(name = "bids_unsealed_at")
+    private Instant bidsUnsealedAt;
+
+    @Column(name = "bids_unsealed_by")
+    private UUID bidsUnsealedBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -130,6 +136,12 @@ public class Rfq {
 
     public UUID getCreatedBy() { return createdBy; }
     public void setCreatedBy(UUID createdBy) { this.createdBy = createdBy; }
+
+    public Instant getBidsUnsealedAt() { return bidsUnsealedAt; }
+    public void setBidsUnsealedAt(Instant bidsUnsealedAt) { this.bidsUnsealedAt = bidsUnsealedAt; }
+
+    public UUID getBidsUnsealedBy() { return bidsUnsealedBy; }
+    public void setBidsUnsealedBy(UUID bidsUnsealedBy) { this.bidsUnsealedBy = bidsUnsealedBy; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
