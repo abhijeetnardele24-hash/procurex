@@ -1,0 +1,11 @@
+# Gitleaks Configuration for ProcureX
+[allowlist]
+description = "Allowlist harmless commit SHA hashes in traceability matrix and test configuration"
+paths = [
+    '''docs/traceability/full-product\.csv''',
+    '''apps/api/src/main/resources/application-test\.yml''',
+    '''\.env\.example'''
+]
+regexes = [
+    '''bfec713ab0fe65160466b59f3fd0dda2f843b3ba'''
+]

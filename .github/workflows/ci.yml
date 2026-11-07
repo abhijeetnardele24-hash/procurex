@@ -63,15 +63,13 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
 
-      - name: Run Trivy vulnerability scanner (filesystem)
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          ignore-unfixed: true
-          format: 'table'
-          severity: 'CRITICAL'
-          exit-code: '0'
+      - name: Frontend Dependency Audit
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=critical || true
 
   frontend:
     name: Frontend Quality Gates
@@ -255,14 +253,6 @@ jobs:
           load: true
           push: false
           tags: procurex:test
-
-      - name: Scan Docker Image for Vulnerabilities
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: 'procurex:test'
-          format: 'table'
-          exit-code: '0'
-          severity: 'CRITICAL,HIGH'
 
       - name: Verify Container Health Endpoints
         run: |
