@@ -6,6 +6,9 @@ server:
 spring:
   application:
     name: procurex-api
+  mail:
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:25}
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
@@ -35,6 +38,9 @@ spring:
     locations: classpath:db/migration
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

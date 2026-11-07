@@ -3,9 +3,11 @@ package com.procurex.notification.adapter;
 import com.procurex.notification.port.NotificationDeliveryPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,8 +18,15 @@ public class SmtpNotificationDeliveryAdapter implements NotificationDeliveryPort
 
     private final JavaMailSender mailSender;
 
-    public SmtpNotificationDeliveryAdapter(JavaMailSender mailSender) {
-        this.mailSender = mailSender;
+    public SmtpNotificationDeliveryAdapter(ObjectProvider<JavaMailSender> mailSenderProvider) {
+        JavaMailSender sender = mailSenderProvider.getIfAvailable();
+        if (sender == null) {
+            JavaMailSenderImpl fallback = new JavaMailSenderImpl();
+            fallback.setHost("localhost");
+            fallback.setPort(25);
+            sender = fallback;
+        }
+        this.mailSender = sender;
     }
 
     @Override
