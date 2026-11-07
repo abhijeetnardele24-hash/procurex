@@ -1,3 +1,10 @@
+databases:
+  - name: procurex-db
+    databaseName: procurex
+    user: procurex
+    plan: free
+    region: oregon
+
 services:
   - type: web
     name: procurex-app
@@ -22,14 +29,12 @@ services:
       - key: STORAGE_LOCAL_PATH
         value: /tmp/procurex/attachments
       - key: DATABASE_URL
-        sync: false
-      - key: DATABASE_USERNAME
-        sync: false
-      - key: DATABASE_PASSWORD
-        sync: false
+        fromDatabase:
+          name: procurex-db
+          property: connectionString
       - key: PROCUREX_BANK_ENCRYPTION_KEY
-        sync: false
+        generateValue: true
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL
-        value: "ProcureX <onboarding@resend.dev>"
+        value: "ProcureX <notifications@procurex.io>"

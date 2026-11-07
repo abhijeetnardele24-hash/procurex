@@ -2,47 +2,59 @@
 // ProcureX Warm Precision - Design Tokens
 // ==============================================================================
 
-// 1. Color Palette Tokens (SCSS Variables & CSS Custom Properties)
-$px-canvas-oat: #F2EEE6;
-$px-canvas-secondary: #EAE3D7;
-$px-surface-content: #FBFAF7;
-$px-surface-elevated: rgba(255, 255, 255, 0.72);
-$px-surface-strong-elevated: rgba(255, 255, 255, 0.88);
+// 1. Color Palette Tokens (Warm Precision Liquid Glass)
+$px-canvas-oat: #F5F0E7;
+$px-canvas-secondary: #EBE5DB;
+$px-surface-content: #FFFDF8;
+$px-surface-elevated: rgba(255, 252, 246, 0.76);
+$px-surface-strong-elevated: rgba(255, 252, 246, 0.92);
 
 // Inks & Typography
-$px-ink-primary: #20231F;
-$px-text-secondary: #474E45;
-$px-text-quiet: #525950;
-$px-border: rgba(51, 55, 49, 0.14);
-$px-border-strong: rgba(51, 55, 49, 0.24);
+$px-ink-primary: #1F211D;
+$px-text-secondary: #52544D;
+$px-text-quiet: #707268;
+$px-border: rgba(78, 72, 61, 0.14);
+$px-border-strong: rgba(78, 72, 61, 0.28);
 
-// Primary Action - Deep Pine
-$px-pine-primary: #195C4A;
-$px-pine-hover: #12483A;
-$px-pine-pressed: #0D382D;
-$px-pine-soft-bg: #E2EEE9;
-$px-pine-focus-ring: rgba(25, 92, 74, 0.28);
+// Primary Action - Deep Charcoal / Olive
+$px-action-primary: #273029;
+$px-action-hover: #1B221D;
+$px-action-pressed: #121713;
+$px-action-soft-bg: rgba(39, 48, 41, 0.08);
+$px-action-focus-ring: rgba(39, 48, 41, 0.25);
 
-// Supporting Accent - Lapis Blue
-$px-lapis-primary: #3559A8;
-$px-lapis-hover: #294789;
-$px-lapis-soft-bg: #E8EDF8;
+// Supporting Lapis Blue (Accessible contrast for Under Approval / Submitted status)
+$px-lapis-primary: #1A5288;
+$px-lapis-hover: #133E68;
+$px-lapis-soft-bg: #E7EEF8;
 
-// Semantic Feedback
-$px-success: #277A55;
-$px-success-bg: #E4F2EA;
+// Warm Accent - Restrained Bronze / Amber (Accessible Contrast > 5.5:1)
+$px-accent-warm: #7E4508;
+$px-accent-warm-hover: #633604;
+$px-accent-warm-soft-bg: rgba(185, 120, 54, 0.12);
+
+// Semantic Feedback (WCAG AA Compliant >= 4.5:1)
+$px-success: #1E6643;
+$px-success-bg: #E3F1E9;
 $px-warning: #5C3D06;
 $px-warning-bg: #F8ECD1;
-$px-danger: #A83B35;
-$px-danger-bg: #F7E5E2;
-$px-info: #356888;
-$px-info-bg: #E5EFF5;
+$px-danger: #9E332D;
+$px-danger-bg: #F8E7E5;
+$px-info: #1A5288;
+$px-info-bg: #E7EEF8;
 
-// 2. Typography Stack
-$px-font-stack: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
-$px-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+// Compatibility aliases
+$px-pine-primary: $px-action-primary;
+$px-pine-hover: $px-action-hover;
+$px-pine-pressed: $px-action-pressed;
+$px-pine-soft-bg: $px-action-soft-bg;
+$px-pine-focus-ring: $px-action-focus-ring;
 
-// 3. Spacing Scale
+// 2. Typography Stack (Apple / System Font Stack)
+$px-font-stack: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, "Segoe UI", sans-serif;
+$px-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+// 3. Spacing Scale (4/8px Grid System)
 $px-space-1: 4px;
 $px-space-2: 8px;
 $px-space-3: 12px;
@@ -63,10 +75,10 @@ $px-radius-2xl: 16px;
 $px-radius-full: 9999px;
 
 // 5. Elevation Shadows
-$px-shadow-sm: 0 1px 2px rgba(32, 35, 31, 0.04), 0 1px 1px rgba(32, 35, 31, 0.02);
-$px-shadow-md: 0 4px 6px -1px rgba(32, 35, 31, 0.05), 0 2px 4px -2px rgba(32, 35, 31, 0.03);
-$px-shadow-lg: 0 10px 15px -3px rgba(32, 35, 31, 0.07), 0 4px 6px -4px rgba(32, 35, 31, 0.03);
-$px-shadow-glass: 0 8px 32px 0 rgba(32, 35, 31, 0.08);
+$px-shadow-sm: 0 1px 2px rgba(31, 33, 29, 0.04), 0 1px 1px rgba(31, 33, 29, 0.02);
+$px-shadow-md: 0 4px 6px -1px rgba(31, 33, 29, 0.05), 0 2px 4px -2px rgba(31, 33, 29, 0.03);
+$px-shadow-lg: 0 10px 15px -3px rgba(31, 33, 29, 0.07), 0 4px 6px -4px rgba(31, 33, 29, 0.03);
+$px-shadow-glass: 0 8px 32px 0 rgba(31, 33, 29, 0.08);
 
 :root {
   --px-canvas-oat: #{$px-canvas-oat};
@@ -81,11 +93,21 @@ $px-shadow-glass: 0 8px 32px 0 rgba(32, 35, 31, 0.08);
   --px-border: #{$px-border};
   --px-border-strong: #{$px-border-strong};
 
-  --px-pine-primary: #{$px-pine-primary};
-  --px-pine-hover: #{$px-pine-hover};
-  --px-pine-pressed: #{$px-pine-pressed};
-  --px-pine-soft-bg: #{$px-pine-soft-bg};
-  --px-pine-focus-ring: #{$px-pine-focus-ring};
+  --px-action-primary: #{$px-action-primary};
+  --px-action-hover: #{$px-action-hover};
+  --px-action-pressed: #{$px-action-pressed};
+  --px-action-soft-bg: #{$px-action-soft-bg};
+  --px-action-focus-ring: #{$px-action-focus-ring};
+
+  --px-accent-warm: #{$px-accent-warm};
+  --px-accent-warm-hover: #{$px-accent-warm-hover};
+  --px-accent-warm-soft-bg: #{$px-accent-warm-soft-bg};
+
+  --px-pine-primary: #{$px-action-primary};
+  --px-pine-hover: #{$px-action-hover};
+  --px-pine-pressed: #{$px-action-pressed};
+  --px-pine-soft-bg: #{$px-action-soft-bg};
+  --px-pine-focus-ring: #{$px-action-focus-ring};
 
   --px-lapis-primary: #{$px-lapis-primary};
   --px-lapis-hover: #{$px-lapis-hover};
