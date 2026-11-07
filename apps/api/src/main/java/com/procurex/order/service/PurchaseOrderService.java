@@ -119,6 +119,9 @@ public class PurchaseOrderService {
         po.setPromisedDeliveryDate(req.promisedDeliveryDate() != null ? req.promisedDeliveryDate() : LocalDate.now().plusDays(quote.getLeadTimeDays() != null ? quote.getLeadTimeDays() : 14));
         po.setTaxAmount(quote.getTaxAmount());
         po.setShippingAmount(quote.getShippingAmount());
+        if (req.assignedApproverId() != null) {
+            po.setAssignedApproverId(req.assignedApproverId());
+        }
 
         // FR-PO-002: Line items copied exactly
         int lineNum = 1;
@@ -216,14 +219,54 @@ public class PurchaseOrderService {
         return toDetailResponse(saved);
     }
 
+    // FR-PO-005: Submit PO for Approval
+    @Transactional
+    public PurchaseOrderDetailResponse submitForApproval(UUID orgId, UUID poId, UUID assignedApproverId, User user) {
+        PurchaseOrder po = getPoOrThrow(poId, orgId);
+
+        if (po.getStatus() != PoStatus.DRAFT && po.getStatus() != PoStatus.PENDING_APPROVAL) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Only DRAFT or PENDING_APPROVAL purchase orders can be submitted for approval");
+        }
+
+        po.setStatus(PoStatus.PENDING_APPROVAL);
+        if (assignedApproverId != null) {
+            po.setAssignedApproverId(assignedApproverId);
+        }
+        PurchaseOrder saved = poRepository.save(po);
+
+        auditService.recordEvent(
+                orgId,
+                "PO_SUBMITTED_FOR_APPROVAL",
+                user.getId(),
+                user.getEmail(),
+                user.getRoles().contains(Role.ADMINISTRATOR) ? "ADMINISTRATOR" : "REQUESTER",
+                "PURCHASE_ORDER",
+                saved.getId().toString(),
+                "SUBMIT_APPROVAL",
+                "SUCCESS",
+                "PO " + saved.getPoNumber() + " submitted for approval",
+                "{\"assignedApproverId\":\"" + po.getAssignedApproverId() + "\"}"
+        );
+
+        return toDetailResponse(saved);
+    }
+
     // FR-PO-005: Approve PO
     @Transactional
     public PurchaseOrderDetailResponse approvePo(UUID orgId, UUID poId, User user) {
-        if (!user.getRoles().contains(Role.ADMINISTRATOR) && !user.getRoles().contains(Role.APPROVER)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Only administrators or designated approvers can approve purchase orders");
+        if (!user.getRoles().contains(Role.APPROVER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only designated approvers with APPROVER role can approve purchase orders; administrators cannot approve");
         }
 
         PurchaseOrder po = getPoOrThrow(poId, orgId);
+
+        if (user.getId().equals(po.getCreatedBy())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Requesters cannot self-approve their own purchase orders");
+        }
+
+        if (po.getAssignedApproverId() != null && !po.getAssignedApproverId().equals(user.getId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Purchase order is assigned to another approver");
+        }
 
         if (po.getStatus() != PoStatus.PENDING_APPROVAL) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only PENDING_APPROVAL purchase orders can be approved");
@@ -231,6 +274,7 @@ public class PurchaseOrderService {
 
         po.setStatus(PoStatus.APPROVED);
         po.setApprovedAt(Instant.now());
+        po.setApprovedBy(user.getId());
         PurchaseOrder saved = poRepository.save(po);
 
         auditService.recordEvent(
@@ -238,15 +282,26 @@ public class PurchaseOrderService {
                 "PO_APPROVED",
                 user.getId(),
                 user.getEmail(),
-                user.getRoles().contains(Role.ADMINISTRATOR) ? "ADMINISTRATOR" : "APPROVER",
+                "APPROVER",
                 "PURCHASE_ORDER",
                 saved.getId().toString(),
                 "APPROVE",
                 "SUCCESS",
-                "Purchase order " + saved.getPoNumber() + " approved for issuance",
-                "{\"approvedBy\":\"" + user.getEmail() + "\"}"
+                "Purchase order " + saved.getPoNumber() + " approved by " + user.getEmail(),
+                "{\"approvedBy\":\"" + user.getEmail() + "\",\"approverId\":\"" + user.getId() + "\"}"
         );
 
+        return toDetailResponse(saved);
+    }
+
+    // FR-PO-008: Controlled status update
+    @Transactional
+    public PurchaseOrderDetailResponse updatePoStatus(UUID orgId, UUID poId, PoStatus newStatus, User user) {
+        enforceAdmin(user);
+        PurchaseOrder po = getPoOrThrow(poId, orgId);
+        po.setStatus(newStatus);
+        po.setUpdatedAt(Instant.now());
+        PurchaseOrder saved = poRepository.save(po);
         return toDetailResponse(saved);
     }
 
@@ -360,9 +415,12 @@ public class PurchaseOrderService {
 
         po.recalculateTotals();
 
-        // Increment revision if PO was already issued
-        if (po.getStatus() == PoStatus.ISSUED || po.getStatus() == PoStatus.ACKNOWLEDGED) {
+        // Increment revision if PO was already approved, issued or acknowledged
+        if (po.getStatus() == PoStatus.ISSUED || po.getStatus() == PoStatus.ACKNOWLEDGED || po.getStatus() == PoStatus.APPROVED) {
             po.setRevision(po.getRevision() + 1);
+            po.setStatus(PoStatus.PENDING_APPROVAL);
+            po.setApprovedAt(null);
+            po.setApprovedBy(null);
             recordRevisionSnapshot(po, req.revisionReason() != null ? req.revisionReason() : "Material change order", user);
         }
 
@@ -467,10 +525,15 @@ public class PurchaseOrderService {
         return new PrintablePoResponse(detail, org.getName(), org.getTaxId(), html);
     }
 
+    private String escape(Object obj) {
+        if (obj == null) return "";
+        return org.springframework.web.util.HtmlUtils.htmlEscape(obj.toString());
+    }
+
     private String renderPoHtml(PurchaseOrderDetailResponse po, Organization org) {
         StringBuilder sb = new StringBuilder();
         sb.append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Purchase Order ")
-                .append(po.poNumber()).append("</title>")
+                .append(escape(po.poNumber())).append("</title>")
                 .append("<style>")
                 .append("body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E231B; margin: 40px; }")
                 .append(".header { display: flex; justify-content: space-between; border-bottom: 2px solid #285A48; padding-bottom: 20px; }")
@@ -487,26 +550,26 @@ public class PurchaseOrderService {
 
         sb.append("<div class='header'><div>")
                 .append("<h1 class='title'>PURCHASE ORDER</h1>")
-                .append("<div><strong>").append(org.getName()).append("</strong></div>")
-                .append("<div>Tax ID: ").append(org.getTaxId()).append("</div>")
+                .append("<div><strong>").append(escape(org.getName())).append("</strong></div>")
+                .append("<div>Tax ID: ").append(escape(org.getTaxId())).append("</div>")
                 .append("</div><div style='text-align: right;'>")
-                .append("<div style='font-size: 20px; font-weight: bold;'>").append(po.poNumber()).append("</div>")
-                .append("<div>Date: ").append(po.createdAt()).append("</div>")
-                .append("<div>Status: <strong>").append(po.status()).append("</strong></div>")
+                .append("<div style='font-size: 20px; font-weight: bold;'>").append(escape(po.poNumber())).append("</div>")
+                .append("<div>Date: ").append(escape(po.createdAt())).append("</div>")
+                .append("<div>Status: <strong>").append(escape(po.status())).append("</strong></div>")
                 .append("<div>Revision: ").append(po.revision()).append("</div>")
                 .append("</div></div>");
 
         sb.append("<div class='meta-grid'><div class='meta-block'>")
                 .append("<strong>VENDOR / SUPPLIER:</strong><br>")
-                .append("<strong>").append(po.vendorName()).append("</strong><br>")
-                .append("Tax ID: ").append(po.vendorTaxId()).append("<br>")
-                .append("Email: ").append(po.vendorContactEmail()).append("<br>")
-                .append("Payment Terms: ").append(po.paymentTerms()).append("<br>")
+                .append("<strong>").append(escape(po.vendorName())).append("</strong><br>")
+                .append("Tax ID: ").append(escape(po.vendorTaxId())).append("<br>")
+                .append("Email: ").append(escape(po.vendorContactEmail())).append("<br>")
+                .append("Payment Terms: ").append(escape(po.paymentTerms())).append("<br>")
                 .append("</div><div class='meta-block'>")
                 .append("<strong>SHIPPING & DELIVERY:</strong><br>")
-                .append("Ship To: ").append(po.shippingAddress()).append("<br>")
-                .append("Promised Delivery Date: ").append(po.promisedDeliveryDate()).append("<br>")
-                .append("Delivery Terms: ").append(po.deliveryTerms()).append("<br>")
+                .append("Ship To: ").append(escape(po.shippingAddress())).append("<br>")
+                .append("Promised Delivery Date: ").append(escape(po.promisedDeliveryDate())).append("<br>")
+                .append("Delivery Terms: ").append(escape(po.deliveryTerms())).append("<br>")
                 .append("</div></div>");
 
         sb.append("<table><thead><tr>")
@@ -516,9 +579,9 @@ public class PurchaseOrderService {
         for (PurchaseOrderLineResponse l : po.lines()) {
             sb.append("<tr>")
                     .append("<td>").append(l.lineNumber()).append("</td>")
-                    .append("<td>").append(l.description()).append("</td>")
+                    .append("<td>").append(escape(l.description())).append("</td>")
                     .append("<td class='text-right'>").append(l.quantity()).append("</td>")
-                    .append("<td>").append(l.unitOfMeasure()).append("</td>")
+                    .append("<td>").append(escape(l.unitOfMeasure())).append("</td>")
                     .append("<td class='text-right'>$").append(l.unitPrice()).append("</td>")
                     .append("<td class='text-right'>$").append(l.lineTotal()).append("</td>")
                     .append("</tr>");
@@ -529,7 +592,7 @@ public class PurchaseOrderService {
                 .append("<div style='display: flex; justify-content: space-between;'><span>Subtotal:</span><span>$").append(po.subtotal()).append("</span></div>")
                 .append("<div style='display: flex; justify-content: space-between;'><span>Tax:</span><span>$").append(po.taxAmount()).append("</span></div>")
                 .append("<div style='display: flex; justify-content: space-between;'><span>Shipping:</span><span>$").append(po.shippingAmount()).append("</span></div>")
-                .append("<div style='display: flex; justify-content: space-between; font-weight: bold; font-size: 16px; margin-top: 8px; border-top: 1px solid #1E231B; padding-top: 4px;'><span>Total Order Value:</span><span>$").append(po.totalAmount()).append(" ").append(po.currency()).append("</span></div>")
+                .append("<div style='display: flex; justify-content: space-between; font-weight: bold; font-size: 16px; margin-top: 8px; border-top: 1px solid #1E231B; padding-top: 4px;'><span>Total Order Value:</span><span>$").append(po.totalAmount()).append(" ").append(escape(po.currency())).append("</span></div>")
                 .append("</div>");
 
         sb.append("<div class='footer'>")
@@ -568,8 +631,9 @@ public class PurchaseOrderService {
             String json = objectMapper.writeValueAsString(map);
             PurchaseOrderRevision rev = new PurchaseOrderRevision(po, po.getRevision(), json, reason, user);
             poRevisionRepository.save(rev);
+            po.getRevisions().add(0, rev);
         } catch (Exception e) {
-            // Snapshot serialization fallback
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to record PO revision snapshot: " + e.getMessage());
         }
     }
 

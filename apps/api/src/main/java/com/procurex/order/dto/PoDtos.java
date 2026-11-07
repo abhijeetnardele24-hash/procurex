@@ -38,7 +38,21 @@ public class PoDtos {
             String shippingAddress,
             String billingAddress,
             String deliveryTerms,
-            LocalDate promisedDeliveryDate
+            LocalDate promisedDeliveryDate,
+            UUID assignedApproverId
+    ) {
+        public CreatePoFromAwardRequest(UUID rfqId, String shippingAddress, String billingAddress, String deliveryTerms, LocalDate promisedDeliveryDate) {
+            this(rfqId, shippingAddress, billingAddress, deliveryTerms, promisedDeliveryDate, null);
+        }
+    }
+
+    public record SubmitForApprovalRequest(
+            UUID assignedApproverId
+    ) {}
+
+    public record UpdatePoStatusRequest(
+            @NotNull(message = "PO status is required")
+            PoStatus status
     ) {}
 
     public record CreateStandalonePoRequest(

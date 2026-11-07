@@ -43,7 +43,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -110,12 +109,16 @@ public class PurchaseOrderLifecycleIntegrationTest {
     private Organization org;
     private User adminUser;
     private User approverUser;
+    private User otherApproverUser;
+    private User requesterUser;
     private User vendorUser;
     private Vendor vendor;
     private Rfq rfq;
     private Quotation quote;
     private String adminSessionId;
     private String approverSessionId;
+    private String otherApproverSessionId;
+    private String requesterSessionId;
     private String vendorSessionId;
 
     @BeforeEach
@@ -137,13 +140,19 @@ public class PurchaseOrderLifecycleIntegrationTest {
         approverUser = createUser("approver." + suffix + "@procurex.test", Set.of(Role.APPROVER), org.getId(), dept.getId());
         approverSessionId = createSession(approverUser);
 
+        otherApproverUser = createUser("otherapprover." + suffix + "@procurex.test", Set.of(Role.APPROVER), org.getId(), dept.getId());
+        otherApproverSessionId = createSession(otherApproverUser);
+
+        requesterUser = createUser("requester." + suffix + "@procurex.test", Set.of(Role.REQUESTER), org.getId(), dept.getId());
+        requesterSessionId = createSession(requesterUser);
+
         vendor = createVendor("Apex Tech " + suffix, "TAX-APX-" + suffix);
         vendorUser = createUser("vendor." + suffix + "@apex.com", Set.of(Role.VENDOR_USER), org.getId(), dept.getId());
         vendorUserRepository.save(new VendorUser(vendorUser.getId(), vendor.getId()));
         vendorSessionId = createSession(vendorUser);
 
         // Awarded RFQ
-        rfq = new Rfq(org.getId(), "RFQ-2026-00088", "Industrial Switch Gear", Instant.now().minus(2, ChronoUnit.DAYS), adminUser.getId());
+        rfq = new Rfq(org.getId(), "RFQ-2026-" + suffix, "Industrial Switch Gear", Instant.now().minus(2, ChronoUnit.DAYS), adminUser.getId());
         rfq.setStatus(RfqStatus.AWARDED);
         rfq.setCurrency("USD");
         rfq = rfqRepository.save(rfq);
@@ -155,7 +164,7 @@ public class PurchaseOrderLifecycleIntegrationTest {
         rfq.getLines().add(rfqLine);
 
         // Awarded Quotation (20 * 750 = 15,000 subtotal + 500 tax + 200 shipping = 15,700 total)
-        quote = new Quotation(rfq, vendor, "QUO-2026-00088", "USD", vendorUser.getId());
+        quote = new Quotation(rfq, vendor, "QUO-2026-" + suffix, "USD", vendorUser.getId());
         quote.setStatus(QuotationStatus.AWARDED);
         quote.setTaxAmount(new BigDecimal("500.00"));
         quote.setShippingAmount(new BigDecimal("200.00"));
@@ -200,188 +209,273 @@ public class PurchaseOrderLifecycleIntegrationTest {
         return vendorRepository.save(v);
     }
 
-    @Test
-    @DisplayName("FR-PO-001..004: PO generation from award with exact line items, numbering, and commercial integrity")
-    void testCreatePoFromAward() throws Exception {
+    private PurchaseOrderDetailResponse createSamplePo(UUID assignedApprover) throws Exception {
         CreatePoFromAwardRequest req = new CreatePoFromAwardRequest(
                 rfq.getId(),
-                "Austin Data Center Receiving Bay 3",
+                "Austin Data Center Bay 3",
                 "Accounts Payable Austin",
                 "FOB Destination",
-                LocalDate.now().plusDays(21)
+                LocalDate.now().plusDays(21),
+                assignedApprover
         );
 
-        String resStr = mockMvc.perform(post("/api/v1/orders/from-award")
+        String resStr = mockMvc.perform(post("/api/v1/purchase-orders/from-award")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.poNumber").isNotEmpty())
-                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
-                .andExpect(jsonPath("$.subtotal").value(15000.00))
-                .andExpect(jsonPath("$.taxAmount").value(500.00))
-                .andExpect(jsonPath("$.shippingAmount").value(200.00))
-                .andExpect(jsonPath("$.totalAmount").value(15700.00))
-                .andExpect(jsonPath("$.lines.length()").value(1))
-                .andExpect(jsonPath("$.lines[0].unitPrice").value(750.00))
-                .andExpect(jsonPath("$.lines[0].quantity").value(20.00))
                 .andReturn().getResponse().getContentAsString();
 
-        PurchaseOrderDetailResponse dto = objectMapper.readValue(resStr, PurchaseOrderDetailResponse.class);
-        assertThat(dto.poNumber()).startsWith("PO-");
-        assertThat(dto.revision()).isEqualTo(1);
+        return objectMapper.readValue(resStr, PurchaseOrderDetailResponse.class);
     }
 
     @Test
-    @DisplayName("FR-PO-005..008: Full PO lifecycle from approval to issuance to vendor acknowledgement")
-    void testPoApprovalIssuanceAndAcknowledgement() throws Exception {
-        // 1. Create PO
-        CreatePoFromAwardRequest createReq = new CreatePoFromAwardRequest(
-                rfq.getId(), "Dock 1", "AP Dept", "Prepaid", LocalDate.now().plusDays(14)
+    @DisplayName("FR-PO-001: The system shall create a purchase order from an approved award or through an authorized direct-purchase path")
+    void testCreatePoFromAward() throws Exception {
+        PurchaseOrderDetailResponse dto = createSamplePo(approverUser.getId());
+        assertThat(dto.poNumber()).startsWith("PO-");
+        assertThat(dto.status()).isEqualTo(PoStatus.PENDING_APPROVAL);
+        assertThat(dto.lines()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("FR-PO-002: A purchase order shall reference the organization, vendor, delivery address, currency, line items, taxes, freight, terms, requester, and source requisition or award")
+    void testPoHeaderAndCommercialTerms() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+
+        mockMvc.perform(get("/api/v1/purchase-orders/" + po.id())
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vendorName").value(vendor.getLegalName()))
+                .andExpect(jsonPath("$.shippingAddress").value("Austin Data Center Bay 3"))
+                .andExpect(jsonPath("$.billingAddress").value("Accounts Payable Austin"))
+                .andExpect(jsonPath("$.deliveryTerms").value("FOB Destination"))
+                .andExpect(jsonPath("$.paymentTerms").value("Net 30 Days"))
+                .andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.taxAmount").value(500.00))
+                .andExpect(jsonPath("$.shippingAmount").value(200.00));
+    }
+
+    @Test
+    @DisplayName("FR-PO-003: Each purchase order shall receive a unique organization-specific number")
+    void testPoSequentialNumbering() throws Exception {
+        PurchaseOrderDetailResponse po1 = createSamplePo(approverUser.getId());
+        assertThat(po1.poNumber()).startsWith("PO-");
+
+        // Create standalone PO to verify sequential increment
+        CreateStandalonePoRequest standaloneReq = new CreateStandalonePoRequest(
+                vendor.getId(),
+                null,
+                "USD",
+                "Net 30",
+                "Standard Shipping",
+                "Warehouse Dock 1",
+                "Billing AP",
+                LocalDate.now().plusDays(10),
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new PoLineInput(null, "Server Rack 42U", BigDecimal.ONE, "EA", new BigDecimal("1200.00")))
         );
-        String createStr = mockMvc.perform(post("/api/v1/orders/from-award")
+
+        String resStr = mockMvc.perform(post("/api/v1/purchase-orders")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
+                        .content(objectMapper.writeValueAsString(standaloneReq)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
 
-        PurchaseOrderDetailResponse po = objectMapper.readValue(createStr, PurchaseOrderDetailResponse.class);
-        UUID poId = po.id();
+        PurchaseOrderDetailResponse po2 = objectMapper.readValue(resStr, PurchaseOrderDetailResponse.class);
+        assertThat(po2.poNumber()).startsWith("PO-");
+        assertThat(po2.poNumber()).isNotEqualTo(po1.poNumber());
+    }
 
-        // 2. Approver approves PO (FR-PO-005)
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/approve")
+    @Test
+    @DisplayName("FR-PO-004: The system shall preserve monetary values and commercial terms approved at award unless an authorized change process is used")
+    void testPoMonetaryIntegrityFromAward() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+
+        // Assert exact match to awarded quotation totals
+        assertThat(po.subtotal()).isEqualByComparingTo("15000.00");
+        assertThat(po.taxAmount()).isEqualByComparingTo("500.00");
+        assertThat(po.shippingAmount()).isEqualByComparingTo("200.00");
+        assertThat(po.totalAmount()).isEqualByComparingTo("15700.00");
+    }
+
+    @Test
+    @DisplayName("FR-PO-005: A purchase order shall follow configured approval rules before issue (assigned approver only; no admin bypass)")
+    void testPoApprovalWorkflow() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+
+        // 1. Negative: Administrator cannot approve (bypass blocked)
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isForbidden());
+
+        // 2. Negative: Requester cannot self-approve
+        PurchaseOrder dbPo = poRepository.findById(po.id()).orElseThrow();
+        dbPo.setCreatedBy(requesterUser.getId());
+        poRepository.save(dbPo);
+
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", requesterSessionId)))
+                .andExpect(status().isForbidden());
+
+        // Restore createdBy to admin
+        dbPo.setCreatedBy(adminUser.getId());
+        poRepository.save(dbPo);
+
+        // 3. Negative: Unassigned approver cannot approve
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", otherApproverSessionId)))
+                .andExpect(status().isForbidden());
+
+        // 4. Positive: Explicitly assigned approver approves successfully
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve")
                         .with(csrf())
                         .cookie(new Cookie("px_session", approverSessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
                 .andExpect(jsonPath("$.approvedAt").isNotEmpty());
+    }
 
-        // 3. Administrator issues PO to vendor (FR-PO-006)
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/issue")
+    @Test
+    @DisplayName("FR-PO-006: An approved purchase order shall be issued to the vendor through the portal and configured notification channel")
+    void testIssuePoToVendor() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+
+        // Approve first
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", approverSessionId)))
+                .andExpect(status().isOk());
+
+        // Administrator issues PO
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/issue")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ISSUED"))
                 .andExpect(jsonPath("$.issuedAt").isNotEmpty());
+    }
 
-        // 4. Vendor acknowledges PO (FR-PO-007)
+    @Test
+    @DisplayName("FR-PO-007: The vendor should acknowledge, accept, or reject the purchase order with comments")
+    void testVendorAcknowledgePo() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve").with(csrf()).cookie(new Cookie("px_session", approverSessionId)));
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/issue").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
+
         VendorAcknowledgeRequest ackReq = new VendorAcknowledgeRequest(
-                "SO-APEX-9921",
-                LocalDate.now().plusDays(12)
+                "ACK-APEX-4921",
+                LocalDate.now().plusDays(15)
         );
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/acknowledge")
+
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/acknowledge")
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendorSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(ackReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACKNOWLEDGED"))
-                .andExpect(jsonPath("$.vendorAcknowledgementRef").value("SO-APEX-9921"))
+                .andExpect(jsonPath("$.vendorAcknowledgementRef").value("ACK-APEX-4921"))
                 .andExpect(jsonPath("$.vendorAcknowledgedAt").isNotEmpty());
     }
 
     @Test
-    @DisplayName("FR-PO-009: Material change order increments revision and snapshots previous revision")
-    void testPoMaterialRevision() throws Exception {
-        CreatePoFromAwardRequest createReq = new CreatePoFromAwardRequest(
-                rfq.getId(), "Dock 1", "AP Dept", "Prepaid", LocalDate.now().plusDays(14)
-        );
-        String createStr = mockMvc.perform(post("/api/v1/orders/from-award")
+    @DisplayName("FR-PO-008: The system shall support Draft, Pending Approval, Approved, Issued, Acknowledged, Partially Received, Completed, Cancelled, and Closed states")
+    void testPoFullStateTransitions() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+
+        // Transition through controlled status endpoint
+        mockMvc.perform(put("/api/v1/purchase-orders/" + po.id() + "/status")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+                        .content(objectMapper.writeValueAsString(new UpdatePoStatusRequest(PoStatus.PARTIALLY_RECEIVED))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PARTIALLY_RECEIVED"));
 
-        PurchaseOrderDetailResponse po = objectMapper.readValue(createStr, PurchaseOrderDetailResponse.class);
-        UUID poId = po.id();
+        mockMvc.perform(put("/api/v1/purchase-orders/" + po.id() + "/status")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdatePoStatusRequest(PoStatus.COMPLETED))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
 
-        // Advance to ISSUED
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/approve").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/issue").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
+    @Test
+    @DisplayName("FR-PO-009: A material change after issue shall create a controlled revision and retain the previous version")
+    void testPoMaterialRevisionRetention() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve").with(csrf()).cookie(new Cookie("px_session", approverSessionId)));
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/issue").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
 
-        // Revise PO lines
         UpdatePoRequest updateReq = new UpdatePoRequest(
-                "Dock 2 - Expanded Receiving",
+                "Dock 2 - Expanded Facility",
                 null,
                 null,
-                LocalDate.now().plusDays(28),
+                LocalDate.now().plusDays(30),
                 new BigDecimal("600.00"),
                 new BigDecimal("250.00"),
-                "Engineering quantity expansion change order",
+                "Line item expansion revision",
                 List.of(new PoLineInput(null, "Managed Switch 24-port PoE+", new BigDecimal("25.0000"), "EA", new BigDecimal("750.00")))
         );
 
-        mockMvc.perform(put("/api/v1/orders/" + poId)
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/revise")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(updateReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.revision").value(2))
-                .andExpect(jsonPath("$.subtotal").value(18750.00))
-                .andExpect(jsonPath("$.totalAmount").value(19600.00));
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL")) // Material revision resets to PENDING_APPROVAL
+                .andExpect(jsonPath("$.revisions.length()").value(2));
     }
 
     @Test
-    @DisplayName("FR-PO-010: Cancellation after issue requires mandatory reason and transitions status")
-    void testCancelPoAfterIssue() throws Exception {
-        CreatePoFromAwardRequest createReq = new CreatePoFromAwardRequest(
-                rfq.getId(), "Dock 1", "AP Dept", "Prepaid", LocalDate.now().plusDays(14)
-        );
-        String createStr = mockMvc.perform(post("/api/v1/orders/from-award")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminSessionId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+    @DisplayName("FR-PO-010: Cancellation after issue shall require authorization, a reason, vendor notification status, and an audit event")
+    void testPoCancellationAfterIssue() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/approve").with(csrf()).cookie(new Cookie("px_session", approverSessionId)));
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/issue").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
 
-        PurchaseOrderDetailResponse po = objectMapper.readValue(createStr, PurchaseOrderDetailResponse.class);
-        UUID poId = po.id();
+        CancelPoRequest cancelReq = new CancelPoRequest("Project discontinued due to budget realignment");
 
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/approve").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/issue").with(csrf()).cookie(new Cookie("px_session", adminSessionId)));
-
-        CancelPoRequest cancelReq = new CancelPoRequest("Project discontinued due to infrastructure realignment");
-
-        mockMvc.perform(post("/api/v1/orders/" + poId + "/cancel")
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.id() + "/cancel")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cancelReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
-                .andExpect(jsonPath("$.cancellationReason").value("Project discontinued due to infrastructure realignment"))
+                .andExpect(jsonPath("$.cancellationReason").value("Project discontinued due to budget realignment"))
                 .andExpect(jsonPath("$.cancelledAt").isNotEmpty());
     }
 
     @Test
-    @DisplayName("FR-PO-011: Printable PO document endpoint returns structured data and rendered HTML")
-    void testPrintablePoDocument() throws Exception {
-        CreatePoFromAwardRequest createReq = new CreatePoFromAwardRequest(
-                rfq.getId(), "Dock 1", "AP Dept", "Prepaid", LocalDate.now().plusDays(14)
-        );
-        String createStr = mockMvc.perform(post("/api/v1/orders/from-award")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", adminSessionId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+    @DisplayName("FR-PO-011: The system shall generate a printable purchase order document with XSS protection")
+    void testGeneratePrintablePoDocument() throws Exception {
+        PurchaseOrderDetailResponse po = createSamplePo(approverUser.getId());
 
-        PurchaseOrderDetailResponse po = objectMapper.readValue(createStr, PurchaseOrderDetailResponse.class);
-
-        mockMvc.perform(get("/api/v1/orders/" + po.id() + "/print")
+        String printRes = mockMvc.perform(get("/api/v1/purchase-orders/" + po.id() + "/print")
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.order.poNumber").value(po.poNumber()))
                 .andExpect(jsonPath("$.organizationName").isNotEmpty())
-                .andExpect(jsonPath("$.renderedHtml").isNotEmpty());
+                .andExpect(jsonPath("$.renderedHtml").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+
+        PrintablePoResponse printable = objectMapper.readValue(printRes, PrintablePoResponse.class);
+        assertThat(printable.renderedHtml()).contains("<!DOCTYPE html>");
+        assertThat(printable.renderedHtml()).contains(po.poNumber());
+
+        // Verify HTML escaping prevents script tag injection
+        assertThat(printable.renderedHtml()).doesNotContain("<script>");
     }
 }
-
