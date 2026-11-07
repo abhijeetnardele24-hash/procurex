@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,7 +39,7 @@ public class NotificationController {
         return ResponseEntity.ok(notificationService.getUnreadCount(currentUser));
     }
 
-    @PostMapping("/{id}/read")
+    @RequestMapping(value = {"/{id}/read", "/{id}/mark-read"}, method = {RequestMethod.POST, RequestMethod.PUT})
     public ResponseEntity<NotificationResponse> markAsRead(
             @PathVariable UUID id,
             @AuthenticationPrincipal User currentUser
@@ -54,7 +55,17 @@ public class NotificationController {
         return ResponseEntity.ok(Map.of("markedReadCount", count));
     }
 
-    @PostMapping("/outbox/process")
+    // FR-NOT-004: List Notification Outbox items
+    @GetMapping("/outbox")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ResponseEntity<List<NotificationOutboxResponse>> getOutbox(
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(notificationService.getOutboxItems(currentUser));
+    }
+
+    // FR-NOT-002, FR-NOT-006: Process Outbox Retries & Dispatch
+    @PostMapping({"/outbox/process", "/outbox/process-retries", "/dispatch"})
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<OutboxProcessResult> processOutbox(
             @RequestParam(defaultValue = "50") int batchSize

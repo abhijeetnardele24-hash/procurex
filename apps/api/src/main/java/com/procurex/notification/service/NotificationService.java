@@ -7,6 +7,7 @@ import com.procurex.identity.domain.User;
 import com.procurex.notification.domain.Notification;
 import com.procurex.notification.domain.NotificationOutbox;
 import com.procurex.notification.dto.NotificationDtos.*;
+import com.procurex.notification.port.NotificationDeliveryPort;
 import com.procurex.notification.repository.NotificationOutboxRepository;
 import com.procurex.notification.repository.NotificationRepository;
 import java.time.Instant;
@@ -23,13 +24,16 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final NotificationOutboxRepository outboxRepository;
+    private final NotificationDeliveryPort deliveryPort;
     private final AuditService auditService;
 
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationOutboxRepository outboxRepository,
+                               NotificationDeliveryPort deliveryPort,
                                AuditService auditService) {
         this.notificationRepository = notificationRepository;
         this.outboxRepository = outboxRepository;
+        this.deliveryPort = deliveryPort;
         this.auditService = auditService;
     }
 
@@ -109,6 +113,15 @@ public class NotificationService {
         return notificationRepository.markAllReadForUser(orgId, actor.getId());
     }
 
+    // FR-NOT-004: List Outbox Items
+    @Transactional(readOnly = true)
+    public List<NotificationOutboxResponse> getOutboxItems(User actor) {
+        UUID orgId = getTenantId();
+        return outboxRepository.findByOrgIdOrderByCreatedAtDesc(orgId, PageRequest.of(0, 50)).stream()
+                .map(this::mapOutbox)
+                .toList();
+    }
+
     // FR-NOT-004, FR-NOT-006: Background Outbox Processing Loop with Exponential Backoff
     @Transactional
     public OutboxProcessResult processOutbox(int batchSize) {
@@ -120,10 +133,9 @@ public class NotificationService {
 
         for (NotificationOutbox item : pending) {
             try {
-                // Production adapter simulates / sends email delivery
-                if (item.getRecipientEmail() == null || !item.getRecipientEmail().contains("@")) {
-                    throw new IllegalArgumentException("Invalid recipient email address");
-                }
+                // Real delivery adapter executes transport send
+                deliveryPort.deliver(item.getRecipientEmail(), item.getSubject(), item.getBodyText());
+
                 // Delivery success
                 item.recordSuccess();
                 outboxRepository.save(item);

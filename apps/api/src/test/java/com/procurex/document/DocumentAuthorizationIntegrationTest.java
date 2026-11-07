@@ -137,8 +137,8 @@ public class DocumentAuthorizationIntegrationTest {
         approverUser.setStatus("ACTIVE");
         approverUser = userRepository.save(approverUser);
 
-        vendor1 = vendorRepository.save(new Vendor(org1.getId(), "Apex Supplies " + suffix1, "VND-APX-" + suffix1, "tax-01-" + suffix1, "APPROVED", "USD", "Net 30"));
-        vendor2 = vendorRepository.save(new Vendor(org1.getId(), "Beta Global " + suffix2, "VND-BET-" + suffix2, "tax-02-" + suffix2, "APPROVED", "USD", "Net 30"));
+        vendor1 = vendorRepository.save(new Vendor(org1.getId(), "VND-APX-" + suffix1, "Apex Supplies " + suffix1, "Apex Supplies Legal " + suffix1, "TAX1-" + suffix1, "Contact One", "contact1@apex.com"));
+        vendor2 = vendorRepository.save(new Vendor(org1.getId(), "VND-BET-" + suffix2, "Beta Global " + suffix2, "Beta Global Legal " + suffix2, "TAX2-" + suffix2, "Contact Two", "contact2@beta.com"));
 
         vendorUser1 = new User(org1.getId(), "vendor1." + suffix1 + "@apex.com", encodedPass, "Ven", "One");
         vendorUser1.setRoles(Set.of(Role.VENDOR_USER));
@@ -270,7 +270,10 @@ public class DocumentAuthorizationIntegrationTest {
     @Test
     @DisplayName("Cross-tenant document access returns 404 to prevent enumeration")
     void testCrossTenantDocumentAccessRejected() throws Exception {
-        Document doc = new Document(org2.getId(), "REQUISITION", UUID.randomUUID(), "org2.pdf", "org2.pdf", "application/pdf", 100, "hash", "path", UUID.randomUUID());
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User org2User = new User(org2.getId(), "user." + suffix + "@org2.com", passwordService.hashPassword("Password#12345"), "User", "Org2");
+        org2User = userRepository.save(org2User);
+        Document doc = new Document(org2.getId(), "REQUISITION", UUID.randomUUID(), "org2.pdf", "org2.pdf", "application/pdf", 100, "hash", "path", org2User.getId());
         doc = documentRepository.save(doc);
 
         mockMvc.perform(get("/api/v1/documents/" + doc.getId())

@@ -2,6 +2,7 @@ package com.procurex.document;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procurex.document.adapter.TestMalwareScanningAdapter;
 import com.procurex.document.domain.Document;
 import com.procurex.document.domain.DocumentVersion;
 import com.procurex.document.repository.DocumentRepository;
@@ -12,10 +13,15 @@ import com.procurex.identity.domain.UserSession;
 import com.procurex.identity.repository.UserRepository;
 import com.procurex.identity.repository.UserSessionRepository;
 import com.procurex.identity.service.PasswordService;
+import com.procurex.organization.domain.Department;
 import com.procurex.organization.domain.Organization;
+import com.procurex.organization.repository.DepartmentRepository;
 import com.procurex.organization.repository.OrganizationRepository;
+import com.procurex.requisition.domain.Requisition;
+import com.procurex.requisition.repository.RequisitionRepository;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
@@ -55,6 +61,9 @@ public class DocumentSecurityIntegrationTest {
     private OrganizationRepository organizationRepository;
 
     @Autowired
+    private DepartmentRepository departmentRepository;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -64,36 +73,58 @@ public class DocumentSecurityIntegrationTest {
     private PasswordService passwordService;
 
     @Autowired
+    private RequisitionRepository requisitionRepository;
+
+    @Autowired
     private DocumentRepository documentRepository;
 
     @Autowired
     private DocumentVersionRepository versionRepository;
 
+    @Autowired
+    private TestMalwareScanningAdapter malwareScanner;
+
     private Organization testOrg;
+    private Department testDept;
     private User testUser;
+    private Requisition testRequisition;
     private String sessionToken;
 
     @BeforeEach
     void setUp() {
+        malwareScanner.reset();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         testOrg = organizationRepository.save(new Organization("DOC-ORG-" + suffix, "Document Corp " + suffix, "USD"));
+        testDept = departmentRepository.save(new Department(testOrg.getId(), "IT", "DEP-IT-" + suffix));
 
         testUser = new User(testOrg.getId(), "doc." + suffix + "@acme.com", passwordService.hashPassword("DocPass123!@#"), "Donald", "DocOfficer");
         testUser.setRoles(Set.of(Role.REQUESTER));
+        testUser.setDepartmentId(testDept.getId());
         testUser.setStatus("ACTIVE");
         testUser = userRepository.save(testUser);
+
+        testRequisition = new Requisition(
+                testOrg.getId(),
+                "REQ-" + suffix,
+                "Document Security Test Requisition",
+                testUser.getId(),
+                testDept.getId(),
+                null,
+                LocalDate.now().plusDays(10),
+                "Standard operational requisition for attachment verification",
+                "USD"
+        );
+        testRequisition = requisitionRepository.save(testRequisition);
 
         sessionToken = UUID.randomUUID().toString();
         sessionRepository.save(new UserSession(sessionToken, testUser.getId(), testOrg.getId(), "127.0.0.1", "Mozilla", Instant.now().plus(30, ChronoUnit.MINUTES)));
     }
 
-    // Helper to generate valid PDF byte content
     private byte[] createValidPdfBytes(String text) {
         String content = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n% " + text + "\n%%EOF";
         return content.getBytes();
     }
 
-    // Helper to generate valid PNG byte content
     private byte[] createValidPngBytes() {
         return new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52 };
     }
@@ -101,7 +132,6 @@ public class DocumentSecurityIntegrationTest {
     @Test
     @DisplayName("FR-DOC-001, FR-DOC-002: Upload valid PDF with magic-byte detection and separate metadata")
     void testUploadValidDocument() throws Exception {
-        UUID requisitionId = UUID.randomUUID();
         byte[] pdfContent = createValidPdfBytes("ProcureX Statement of Work");
 
         MockMultipartFile file = new MockMultipartFile(
@@ -114,7 +144,7 @@ public class DocumentSecurityIntegrationTest {
         String responseStr = mockMvc.perform(multipart("/api/v1/documents")
                         .file(file)
                         .param("entityType", "REQUISITION")
-                        .param("entityId", requisitionId.toString())
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -128,14 +158,12 @@ public class DocumentSecurityIntegrationTest {
 
         UUID docId = UUID.fromString(objectMapper.readTree(responseStr).get("id").asText());
 
-        // Verify metadata in DB (FR-DOC-002)
         Document doc = documentRepository.findById(docId).orElseThrow();
         assertThat(doc.getOrganizationId()).isEqualTo(testOrg.getId());
         assertThat(doc.getEntityType()).isEqualTo("REQUISITION");
-        assertThat(doc.getEntityId()).isEqualTo(requisitionId);
+        assertThat(doc.getEntityId()).isEqualTo(testRequisition.getId());
         assertThat(doc.getFileSizeBytes()).isEqualTo(pdfContent.length);
 
-        // Verify version 1 record (FR-DOC-006)
         List<DocumentVersion> versions = versionRepository.findByDocumentIdOrderByVersionNumberDesc(docId);
         assertThat(versions).hasSize(1);
         assertThat(versions.get(0).getVersionNumber()).isEqualTo(1);
@@ -144,7 +172,6 @@ public class DocumentSecurityIntegrationTest {
     @Test
     @DisplayName("FR-DOC-001: Reject executable disguised as PDF (magic byte inspection)")
     void testRejectDisguisedExecutable() throws Exception {
-        // MZ header disguised as .pdf
         byte[] mzExeBytes = new byte[] { 0x4D, 0x5A, (byte) 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00 };
 
         MockMultipartFile maliciousFile = new MockMultipartFile(
@@ -157,7 +184,7 @@ public class DocumentSecurityIntegrationTest {
         mockMvc.perform(multipart("/api/v1/documents")
                         .file(maliciousFile)
                         .param("entityType", "REQUISITION")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -179,8 +206,8 @@ public class DocumentSecurityIntegrationTest {
 
         mockMvc.perform(multipart("/api/v1/documents")
                         .file(scriptFile)
-                        .param("entityType", "VENDOR")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -191,7 +218,6 @@ public class DocumentSecurityIntegrationTest {
     @Test
     @DisplayName("FR-DOC-001: Reject file exceeding 10MB limit")
     void testRejectOversizedFile() throws Exception {
-        // 10MB + 1 byte
         byte[] oversized = new byte[10 * 1024 * 1024 + 1];
         System.arraycopy(createValidPdfBytes("Oversized"), 0, oversized, 0, 16);
 
@@ -205,7 +231,7 @@ public class DocumentSecurityIntegrationTest {
         mockMvc.perform(multipart("/api/v1/documents")
                         .file(bigFile)
                         .param("entityType", "REQUISITION")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -221,8 +247,8 @@ public class DocumentSecurityIntegrationTest {
 
         String createRes = mockMvc.perform(multipart("/api/v1/documents")
                         .file(file)
-                        .param("entityType", "VENDOR")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -252,7 +278,7 @@ public class DocumentSecurityIntegrationTest {
 
         String token = objectMapper.readTree(tokenRes).get("token").asText();
 
-        // 3. Download using token without session cookie (authorized proxy access)
+        // 3. Download using token without session cookie
         mockMvc.perform(get("/api/v1/documents/" + docId + "/download?token=" + token))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
@@ -272,7 +298,7 @@ public class DocumentSecurityIntegrationTest {
         String createRes = mockMvc.perform(multipart("/api/v1/documents")
                         .file(v1File)
                         .param("entityType", "REQUISITION")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -334,8 +360,8 @@ public class DocumentSecurityIntegrationTest {
 
         String createInfectedRes = mockMvc.perform(multipart("/api/v1/documents")
                         .file(infectedFile)
-                        .param("entityType", "VENDOR")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -367,8 +393,8 @@ public class DocumentSecurityIntegrationTest {
 
         String createCleanRes = mockMvc.perform(multipart("/api/v1/documents")
                         .file(cleanFile)
-                        .param("entityType", "VENDOR")
-                        .param("entityId", UUID.randomUUID().toString())
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
@@ -393,5 +419,22 @@ public class DocumentSecurityIntegrationTest {
                         .header("X-Organization-Id", testOrg.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty());
+
+        // 7. Fail-closed test: scanner timeout/unreachable quarantines document and blocks download
+        malwareScanner.setSimulateTimeout(true);
+        mockMvc.perform(post("/api/v1/documents/" + cleanDocId + "/scan")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("QUARANTINED"))
+                .andExpect(jsonPath("$.clean").value(false));
+
+        mockMvc.perform(post("/api/v1/documents/" + cleanDocId + "/download-token")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Cannot download quarantined or infected document"));
     }
 }

@@ -96,7 +96,7 @@ public class NotificationOutbox {
         this.lastAttemptAt = Instant.now();
         this.lastError = errorMessage;
         if (this.attempts >= this.maxAttempts) {
-            this.status = "FAILED";
+            this.status = "FAILED_PERMANENT";
         } else {
             this.status = "RETRYING";
             // Exponential backoff: 2^(attempts-1) minutes

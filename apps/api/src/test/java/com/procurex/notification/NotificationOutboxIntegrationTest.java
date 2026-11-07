@@ -7,6 +7,7 @@ import com.procurex.identity.domain.UserSession;
 import com.procurex.identity.repository.UserRepository;
 import com.procurex.identity.repository.UserSessionRepository;
 import com.procurex.identity.service.PasswordService;
+import com.procurex.notification.adapter.TestNotificationDeliveryAdapter;
 import com.procurex.notification.domain.Notification;
 import com.procurex.notification.domain.NotificationOutbox;
 import com.procurex.notification.dto.NotificationDtos.*;
@@ -27,7 +28,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -77,6 +78,9 @@ public class NotificationOutboxIntegrationTest {
     @Autowired
     private NotificationService notificationService;
 
+    @Autowired
+    private TestNotificationDeliveryAdapter deliveryAdapter;
+
     private Organization org;
     private Department dept;
     private User adminUser;
@@ -87,6 +91,7 @@ public class NotificationOutboxIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        deliveryAdapter.clear();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         org = organizationRepository.save(new Organization("TENANT_NOTIF_" + suffix, "Notif Org " + suffix, "USD"));
         dept = departmentRepository.save(new Department(org.getId(), "IT_" + suffix, "Information Tech"));
@@ -114,9 +119,8 @@ public class NotificationOutboxIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-NOT-001: Deliver in-app notification and retrieve via API")
+    @DisplayName("FR-NOT-001, FR-NOT-005: Deliver in-app notification and update read state via PUT and POST")
     void testInAppNotificationDeliveryAndRead() throws Exception {
-        // Send notification directly via service
         NotificationResponse created = notificationService.sendInAppNotification(
                 org.getId(),
                 requesterUser.getId(),
@@ -146,8 +150,8 @@ public class NotificationOutboxIntegrationTest {
                 .andExpect(jsonPath("$.content[0].eventType").value("ORDER_ISSUED"))
                 .andExpect(jsonPath("$.content[0].isRead").value(false));
 
-        // 3. Mark notification as read (FR-NOT-005)
-        mockMvc.perform(post("/api/v1/notifications/" + created.id() + "/read")
+        // 3. Mark notification as read via PUT (FR-NOT-005)
+        mockMvc.perform(put("/api/v1/notifications/" + created.id() + "/read")
                         .cookie(new Cookie("px_session", requesterSessionId))
                         .with(csrf())
                         .accept(MediaType.APPLICATION_JSON))
@@ -187,7 +191,7 @@ public class NotificationOutboxIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-NOT-002, FR-NOT-003, FR-NOT-004, FR-NOT-006: Outbox transactional queue and backoff retry processing")
+    @DisplayName("FR-NOT-002, FR-NOT-003, FR-NOT-004, FR-NOT-006: Outbox transactional queue, real delivery adapter, and backoff retry processing")
     void testOutboxProcessingAndBackoff() throws Exception {
         // Queue valid notification
         notificationService.queueEmail(
@@ -211,14 +215,18 @@ public class NotificationOutboxIntegrationTest {
                 "{}"
         );
 
-        // Process outbox as Administrator
-        mockMvc.perform(post("/api/v1/notifications/outbox/process?batchSize=10")
+        // Process outbox as Administrator via /dispatch
+        mockMvc.perform(post("/api/v1/notifications/dispatch?batchSize=10")
                         .cookie(new Cookie("px_session", adminSessionId))
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.processedCount").value(2))
                 .andExpect(jsonPath("$.successCount").value(1))
                 .andExpect(jsonPath("$.failureCount").value(1));
+
+        // Verify delivery adapter captured the message
+        assertThat(deliveryAdapter.getDeliveredMessages()).hasSize(1);
+        assertThat(deliveryAdapter.getDeliveredMessages().get(0).recipientEmail()).isEqualTo("supplier@apex.com");
 
         // Check that body was sanitized (FR-NOT-003)
         var outboxItems = outboxRepository.findByOrgIdOrderByCreatedAtDesc(org.getId(), null);
@@ -230,8 +238,23 @@ public class NotificationOutboxIntegrationTest {
         // Check that failure item entered RETRYING with exponential backoff (FR-NOT-006)
         var failureItem = outboxItems.stream().filter(o -> "RETRYING".equals(o.getStatus())).findFirst().orElseThrow();
         assertThat(failureItem.getAttempts()).isEqualTo(1);
-        assertThat(failureItem.getLastError()).contains("Invalid recipient email");
+        assertThat(failureItem.getLastError()).contains("Invalid email recipient");
         assertThat(failureItem.getNextRetryAt()).isAfter(Instant.now());
+
+        // Verify outbox listing endpoint (FR-NOT-004)
+        mockMvc.perform(get("/api/v1/notifications/outbox")
+                        .cookie(new Cookie("px_session", adminSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        // Test permanent failure after max retries
+        failureItem.recordFailure("Second failure");
+        failureItem.recordFailure("Third failure");
+        failureItem.recordFailure("Fourth failure");
+        failureItem.recordFailure("Fifth failure - permanent");
+        outboxRepository.save(failureItem);
+
+        assertThat(failureItem.getStatus()).isEqualTo("FAILED_PERMANENT");
     }
 
     @Test

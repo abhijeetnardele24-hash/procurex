@@ -7,6 +7,7 @@ import com.procurex.document.domain.Document;
 import com.procurex.document.domain.DocumentVersion;
 import com.procurex.document.domain.DownloadToken;
 import com.procurex.document.dto.DocumentDtos.*;
+import com.procurex.document.port.MalwareScanningPort;
 import com.procurex.document.repository.DocumentRepository;
 import com.procurex.document.repository.DocumentVersionRepository;
 import com.procurex.document.repository.DownloadTokenRepository;
@@ -43,6 +44,7 @@ public class DocumentService {
     private final DownloadTokenRepository tokenRepository;
     private final DocumentValidationService validationService;
     private final DocumentAuthorizationService authorizationService;
+    private final MalwareScanningPort malwareScanner;
     private final AuditService auditService;
     private final String storageRoot;
 
@@ -51,6 +53,7 @@ public class DocumentService {
                            DownloadTokenRepository tokenRepository,
                            DocumentValidationService validationService,
                            DocumentAuthorizationService authorizationService,
+                           MalwareScanningPort malwareScanner,
                            AuditService auditService,
                            @Value("${procurex.storage.directory:data/attachments}") String storageRoot) {
         this.documentRepository = documentRepository;
@@ -58,6 +61,7 @@ public class DocumentService {
         this.tokenRepository = tokenRepository;
         this.validationService = validationService;
         this.authorizationService = authorizationService;
+        this.malwareScanner = malwareScanner;
         this.auditService = auditService;
         this.storageRoot = storageRoot;
     }
@@ -127,7 +131,8 @@ public class DocumentService {
         version1.setDocument(document);
         document.addVersion(version1);
 
-        if (isMalwarePayload(fileBytes)) {
+        MalwareScanningPort.ScanResult uploadScan = malwareScanner.scan(fileBytes, sanitizedFilename);
+        if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
             document.setStatus("INFECTED");
         }
 
@@ -449,8 +454,9 @@ public class DocumentService {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file for scanning");
         }
 
-        boolean infected = isMalwarePayload(bytes);
-        if (infected) {
+        MalwareScanningPort.ScanResult scanResult = malwareScanner.scan(bytes, document.getOriginalFileName());
+
+        if (scanResult.status() == MalwareScanningPort.ScanStatus.INFECTED) {
             document.setStatus("INFECTED");
             documentRepository.save(document);
 
@@ -461,14 +467,34 @@ public class DocumentService {
                     "DOCUMENT",
                     documentId.toString(),
                     "FAILURE",
-                    Map.of("status", "INFECTED", "quarantine", "true")
+                    Map.of("status", "INFECTED", "quarantine", "true", "signature", scanResult.signature() != null ? scanResult.signature() : "DETECTED")
             );
 
             return new ScanResultResponse(
                     documentId,
                     "INFECTED",
                     false,
-                    "Malware detected: file quarantined and access rejected"
+                    scanResult.message()
+            );
+        } else if (scanResult.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            document.setStatus("QUARANTINED");
+            documentRepository.save(document);
+
+            auditService.logEvent(
+                    orgId,
+                    actor.getEmail(),
+                    "DOCUMENT_SCAN_FAILED",
+                    "DOCUMENT",
+                    documentId.toString(),
+                    "FAILURE",
+                    Map.of("status", "QUARANTINED", "error", scanResult.message())
+            );
+
+            return new ScanResultResponse(
+                    documentId,
+                    "QUARANTINED",
+                    false,
+                    "Scanner error (fail-closed): " + scanResult.message()
             );
         } else {
             document.setStatus("ACTIVE");
@@ -488,16 +514,9 @@ public class DocumentService {
                     documentId,
                     "ACTIVE",
                     true,
-                    "Malware scan clean: file released from quarantine"
+                    scanResult.message()
             );
         }
-    }
-
-    private boolean isMalwarePayload(byte[] bytes) {
-        if (bytes == null || bytes.length == 0) return false;
-        String content = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
-        return content.contains("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
-                || content.contains("VIRUS_INFECTED_PAYLOAD");
     }
 
     public record DownloadResult(Resource resource, String filename, String contentType, long contentLength) {}
