@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { poApi, PurchaseOrderSummary, PoStatus, CreateStandalonePoPayload } from '../../api/poApi';
@@ -47,11 +47,7 @@ export const PurchaseOrderListView: React.FC = () => {
     ],
   });
 
-  useEffect(() => {
-    loadOrders();
-  }, [statusFilter]);
-
-  const loadOrders = async () => {
+  const loadOrders = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -63,7 +59,11 @@ export const PurchaseOrderListView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   const handleCreatePo = async (e: React.FormEvent) => {
     e.preventDefault();

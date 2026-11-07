@@ -85,7 +85,8 @@ describe('NavRail (4-Role Navigation Permissions)', () => {
     renderNavRailWithRole(['VENDOR_USER'], 'vendor@apexsupplies.com', 'Victor', 'Vendor');
 
     expect(screen.getByText('Vendor User')).toBeDefined();
-    expect(screen.getByText('Vendor Profile')).toBeDefined();
+    const vendorLink = screen.getByText('Vendor Profile').closest('a');
+    expect(vendorLink?.getAttribute('href')).toBe('/vendors/my-scorecard');
 
     expect(screen.queryByText('Requisitions')).toBeNull();
     expect(screen.queryByText('Approvals')).toBeNull();

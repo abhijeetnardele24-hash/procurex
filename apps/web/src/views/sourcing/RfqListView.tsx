@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rfqApi, RfqSummary, RfqStatus, CreateRfqPayload } from '../../api/rfqApi';
@@ -33,7 +33,7 @@ export const RfqListView: React.FC = () => {
     ],
   });
 
-  const loadRfqs = async () => {
+  const loadRfqs = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -50,11 +50,11 @@ export const RfqListView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter, isVendor]);
 
   useEffect(() => {
     loadRfqs();
-  }, [statusFilter, isVendor]);
+  }, [loadRfqs]);
 
   const handleAddLine = () => {
     setNewRfq({

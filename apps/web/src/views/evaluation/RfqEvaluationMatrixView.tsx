@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -48,11 +48,7 @@ export const RfqEvaluationMatrixView: React.FC = () => {
   const [nonLowestJustification, setNonLowestJustification] = useState('');
   const [authorizingAward, setAuthorizingAward] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, [id]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!id) return;
     try {
       setLoading(true);
@@ -71,7 +67,11 @@ export const RfqEvaluationMatrixView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const openScoreModal = (bid: BidSummaryComparison) => {
     setScoringBid(bid);

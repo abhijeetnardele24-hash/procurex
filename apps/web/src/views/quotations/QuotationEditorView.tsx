@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rfqApi, RfqDetail } from '../../api/rfqApi';
@@ -65,11 +65,7 @@ export const QuotationEditorView: React.FC = () => {
   const [withdrawReason, setWithdrawReason] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, [id, rfqIdParam]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -130,7 +126,11 @@ export const QuotationEditorView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, rfqIdParam]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleLinePriceChange = (index: number, price: number) => {
     setLines((prev) => {

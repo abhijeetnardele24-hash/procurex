@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -40,11 +40,7 @@ export const VendorScorecardView: React.FC = () => {
   const [vendorFeedback, setVendorFeedback] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, [id]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -76,7 +72,11 @@ export const VendorScorecardView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, isVendor]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleCreateReview = async (e: React.FormEvent) => {
     e.preventDefault();

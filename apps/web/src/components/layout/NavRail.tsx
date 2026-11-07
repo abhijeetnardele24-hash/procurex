@@ -129,9 +129,9 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
             </li>
           )}
 
-          {(hasRole('ADMINISTRATOR') || isVendor) && (
+          {(hasRole('ADMINISTRATOR') || hasRole('APPROVER') || hasRole('REQUESTER') || isVendor) && (
             <li className="nav-item">
-              <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to={isVendor ? '/vendors/my-scorecard' : '/vendors'} onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <Building2 size={18} />
                 <span>{isVendor ? 'Vendor Profile' : 'Vendors'}</span>
               </NavLink>

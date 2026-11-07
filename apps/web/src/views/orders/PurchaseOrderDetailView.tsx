@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -74,11 +74,7 @@ export const PurchaseOrderDetailView: React.FC = () => {
   const [showShortCloseModal, setShowShortCloseModal] = useState(false);
   const [shortCloseReason, setShortCloseReason] = useState('');
 
-  useEffect(() => {
-    loadOrder();
-  }, [id]);
-
-  const loadOrder = async () => {
+  const loadOrder = useCallback(async () => {
     if (!id) return;
     try {
       setLoading(true);
@@ -105,7 +101,11 @@ export const PurchaseOrderDetailView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    loadOrder();
+  }, [loadOrder]);
 
   const handleApprove = async () => {
     if (!id) return;

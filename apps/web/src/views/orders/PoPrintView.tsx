@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { poApi, PrintablePoData } from '../../api/poApi';
 import { ArrowLeft, Printer } from 'lucide-react';
@@ -9,11 +9,7 @@ export const PoPrintView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadPrintable();
-  }, [id]);
-
-  const loadPrintable = async () => {
+  const loadPrintable = useCallback(async () => {
     if (!id) return;
     try {
       setLoading(true);
@@ -25,7 +21,11 @@ export const PoPrintView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    loadPrintable();
+  }, [loadPrintable]);
 
   if (loading) {
     return (
