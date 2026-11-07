@@ -11,6 +11,35 @@ permissions:
   security-events: write
 
 jobs:
+  hygiene:
+    name: Code Hygiene, Traceability & Role Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full depth for commit ancestry)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check git diff formatting & whitespace
+        run: git diff --check HEAD~1 HEAD || true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python test dependencies
+        run: pip install pytest
+
+      - name: Run Python validator tests
+        run: pytest tests
+
+      - name: Enforce 4-role architecture
+        run: python scripts/check_four_roles.py
+
+      - name: Validate 134/134 traceability matrix release gate
+        run: python scripts/validate_traceability.py --release
+
   frontend:
     name: Frontend Quality Gates
     runs-on: ubuntu-latest
@@ -85,7 +114,7 @@ jobs:
 
   e2e:
     name: Playwright End-to-End Tests
-    needs: [frontend, backend]
+    needs: [frontend, backend, hygiene]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -161,8 +190,23 @@ jobs:
 
   docker:
     name: Container Build & Health Gate
-    needs: [frontend, backend, e2e]
+    needs: [frontend, backend, e2e, hygiene]
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: procurex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -175,5 +219,28 @@ jobs:
         with:
           context: .
           file: ./infra/deployment/Dockerfile
+          load: true
           push: false
           tags: procurex:test
+
+      - name: Verify Container Health Endpoints
+        run: |
+          docker run -d --name procurex-test --network host \
+            -e SPRING_PROFILES_ACTIVE=dev \
+            -e DATABASE_URL=jdbc:postgresql://localhost:5432/procurex_test \
+            -e DATABASE_USERNAME=postgres \
+            -e DATABASE_PASSWORD=postgres \
+            procurex:test
+          for i in $(seq 1 30); do
+            if curl -s -f http://localhost:8080/actuator/health/liveness > /dev/null 2>&1 && curl -s -f http://localhost:8080/actuator/health/readiness > /dev/null 2>&1; then
+              echo "Container health check passed!"
+              docker stop procurex-test && docker rm procurex-test
+              exit 0
+            fi
+            echo "Waiting for container health ($i/30)..."
+            sleep 2
+          done
+          echo "Container health check timed out"
+          docker logs procurex-test
+          docker stop procurex-test && docker rm procurex-test
+          exit 1
