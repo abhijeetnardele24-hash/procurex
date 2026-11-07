@@ -50,3 +50,4 @@ def test_real_role_enum():
     real_path = os.path.join("apps", "api", "src", "main", "java", "com", "procurex", "identity", "domain", "Role.java")
     errors = check_role_enum(real_path)
     assert errors == []
+
