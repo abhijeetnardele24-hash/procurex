@@ -36,7 +36,7 @@ export const LoginView: React.FC = () => {
       if (res.mfaRequired) {
         navigate('/mfa-challenge', { state: { userId: res.userId, email } });
       } else if (res.roles?.includes('VENDOR_USER') && !res.roles?.includes('ADMINISTRATOR')) {
-        navigate('/vendors');
+        navigate('/vendors/my-scorecard');
       } else {
         navigate('/requisitions');
       }

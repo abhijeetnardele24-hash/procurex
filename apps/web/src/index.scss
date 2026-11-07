@@ -52,6 +52,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.text-muted {
+  color: #525950 !important;
+}
+
+.nav-rail .text-muted {
+  color: #A0A69E !important;
+}
+
 // Enterprise App Layout
 .app-container {
   display: flex;
