@@ -29,7 +29,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -121,10 +120,8 @@ public class VendorPerformanceIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-PERF-001..003: Create performance review with 5 criteria, weighted composite score, and tier rating")
-    void testCreatePerformanceReview() throws Exception {
-        // Timeliness 90 (x0.25=22.5), Quality 95 (x0.25=23.75), Commercial 85 (x0.20=17), Support 90 (x0.15=13.5), Compliance 100 (x0.15=15)
-        // Composite = 22.5 + 23.75 + 17 + 13.5 + 15 = 91.75 -> Rating Tier: EXEMPLARY
+    @DisplayName("FR-PERF-001: Authorized users shall create a vendor performance review for a completed or defined review period")
+    void testCreateVendorPerformanceReview() throws Exception {
         CreateReviewRequest req = new CreateReviewRequest(
                 vendor.getId(),
                 "2026-Q1",
@@ -133,8 +130,34 @@ public class VendorPerformanceIntegrationTest {
                 new BigDecimal("85.00"),
                 new BigDecimal("90.00"),
                 new BigDecimal("100.00"),
-                "Confidential: supplier demonstrated exceptional responsiveness during supply chain crunch",
+                "Confidential: supplier demonstrated exceptional responsiveness",
                 "Keep up the high quality standards and on-time shipment discipline"
+        );
+
+        mockMvc.perform(post("/api/v1/vendor-performance-reviews")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vendorId").value(vendor.getId().toString()))
+                .andExpect(jsonPath("$.reviewPeriod").value("2026-Q1"))
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    @DisplayName("FR-PERF-002: The review shall support configurable criteria such as quality, delivery, responsiveness, compliance, and commercial performance")
+    void testConfigurableReviewCriteria() throws Exception {
+        CreateReviewRequest req = new CreateReviewRequest(
+                vendor.getId(),
+                "2026-Q2",
+                new BigDecimal("88.00"),
+                new BigDecimal("92.00"),
+                new BigDecimal("84.00"),
+                new BigDecimal("86.00"),
+                new BigDecimal("96.00"),
+                "Internal evaluation notes",
+                "Vendor operational feedback"
         );
 
         mockMvc.perform(post("/api/v1/vendors/" + vendor.getId() + "/reviews")
@@ -143,15 +166,39 @@ public class VendorPerformanceIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.reviewPeriod").value("2026-Q1"))
-                .andExpect(jsonPath("$.overallScore").value(91.75))
-                .andExpect(jsonPath("$.ratingTier").value("EXEMPLARY"))
-                .andExpect(jsonPath("$.status").value("DRAFT"));
+                .andExpect(jsonPath("$.timelinessScore").value(88.00))
+                .andExpect(jsonPath("$.qualityScore").value(92.00))
+                .andExpect(jsonPath("$.commercialScore").value(84.00))
+                .andExpect(jsonPath("$.supportScore").value(86.00))
+                .andExpect(jsonPath("$.complianceScore").value(96.00));
     }
 
     @Test
-    @DisplayName("FR-PERF-004: Published review becomes immutable; publishing twice is rejected")
-    void testPublishReviewImmutability() throws Exception {
+    @DisplayName("FR-PERF-003: The system shall calculate a weighted score and retain component scores and comments")
+    void testWeightedScoreCalculation() throws Exception {
+        // Timeliness 90 (x0.25=22.5), Quality 95 (x0.25=23.75), Commercial 85 (x0.20=17), Support 90 (x0.15=13.5), Compliance 100 (x0.15=15)
+        // Composite = 22.5 + 23.75 + 17 + 13.5 + 15 = 91.75 -> Rating Tier: EXEMPLARY
+        CalculateReviewScoreRequest calcReq = new CalculateReviewScoreRequest(
+                new BigDecimal("90.00"),
+                new BigDecimal("95.00"),
+                new BigDecimal("85.00"),
+                new BigDecimal("90.00"),
+                new BigDecimal("100.00")
+        );
+
+        mockMvc.perform(post("/api/v1/vendor-performance-reviews/calculate")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(calcReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.overallScore").value(91.75))
+                .andExpect(jsonPath("$.ratingTier").value("EXEMPLARY"));
+    }
+
+    @Test
+    @DisplayName("FR-PERF-004: Published performance reviews shall be read-only except through a controlled correction process")
+    void testPublishedReviewImmutability() throws Exception {
         CreateReviewRequest req = new CreateReviewRequest(
                 vendor.getId(),
                 "2026-H1",
@@ -164,7 +211,7 @@ public class VendorPerformanceIntegrationTest {
                 "Vendor feedback"
         );
 
-        String createStr = mockMvc.perform(post("/api/v1/vendors/" + vendor.getId() + "/reviews")
+        String createStr = mockMvc.perform(post("/api/v1/vendor-performance-reviews")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -175,7 +222,7 @@ public class VendorPerformanceIntegrationTest {
         VendorPerformanceReviewResponse created = objectMapper.readValue(createStr, VendorPerformanceReviewResponse.class);
 
         // Publish review
-        mockMvc.perform(post("/api/v1/vendors/" + vendor.getId() + "/reviews/" + created.id() + "/publish")
+        mockMvc.perform(post("/api/v1/vendor-performance-reviews/" + created.id() + "/publish")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isOk())
@@ -183,15 +230,15 @@ public class VendorPerformanceIntegrationTest {
                 .andExpect(jsonPath("$.publishedAt").isNotEmpty());
 
         // Attempting to publish again -> 400 Bad Request (immutable)
-        mockMvc.perform(post("/api/v1/vendors/" + vendor.getId() + "/reviews/" + created.id() + "/publish")
+        mockMvc.perform(post("/api/v1/vendor-performance-reviews/" + created.id() + "/publish")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    @DisplayName("FR-PERF-005: Vendor trends aggregate historical scorecards and calculate rolling average")
-    void testVendorTrends() throws Exception {
+    @DisplayName("FR-PERF-005: The system shall present vendor score trends to authorized internal users")
+    void testVendorPerformanceTrends() throws Exception {
         // Create 2 reviews
         VendorPerformanceReview r1 = new VendorPerformanceReview(org.getId(), vendor, "2025-Q3", adminUser);
         r1.setTimelinessScore(new BigDecimal("80.00"));
@@ -214,16 +261,27 @@ public class VendorPerformanceIntegrationTest {
         reviewRepository.save(r2);
 
         // Average = (80 + 90) / 2 = 85.00
-        mockMvc.perform(get("/api/v1/vendors/" + vendor.getId() + "/trends")
+        mockMvc.perform(get("/api/v1/vendors/" + vendor.getId() + "/performance-trends")
                         .cookie(new Cookie("px_session", adminSessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalReviewsCount").value(2))
                 .andExpect(jsonPath("$.averageOverallScore").value(85.00));
+
+        // Negative test: Another vendor cannot view these trends
+        String otherSuffix = UUID.randomUUID().toString().substring(0, 8);
+        Vendor otherVendor = createVendor("Competitor " + otherSuffix, "TAX-COMP-" + otherSuffix);
+        User competitorVendorUser = createUser("competitor." + otherSuffix + "@test.com", Set.of(Role.VENDOR_USER), org.getId(), null);
+        vendorUserRepository.save(new VendorUser(competitorVendorUser.getId(), otherVendor.getId()));
+        String competitorSessionId = createSession(competitorVendorUser);
+
+        mockMvc.perform(get("/api/v1/vendors/" + vendor.getId() + "/performance-trends")
+                        .cookie(new Cookie("px_session", competitorSessionId)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    @DisplayName("FR-PERF-006: Vendor self-service scorecard releases published results and sanitizes internal notes")
-    void testVendorScorecardSanitization() throws Exception {
+    @DisplayName("FR-PERF-006: Vendor users may view only the review information explicitly released to them")
+    void testVendorReleasedReviewVisibility() throws Exception {
         VendorPerformanceReview r = new VendorPerformanceReview(org.getId(), vendor, "2026-Q1", adminUser);
         r.setTimelinessScore(new BigDecimal("92.00"));
         r.setQualityScore(new BigDecimal("94.00"));
@@ -236,8 +294,8 @@ public class VendorPerformanceIntegrationTest {
         r.setStatus("PUBLISHED");
         reviewRepository.save(r);
 
-        // Vendor accesses their own scorecards
-        String responseStr = mockMvc.perform(get("/api/v1/vendors/me/scorecards")
+        // Vendor accesses their own scorecards via /api/v1/vendors/me/performance
+        String responseStr = mockMvc.perform(get("/api/v1/vendors/me/performance")
                         .cookie(new Cookie("px_session", vendorSessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -248,4 +306,3 @@ public class VendorPerformanceIntegrationTest {
         assertThat(responseStr).doesNotContain("SECRET_INTERNAL_RISK_NOTE");
     }
 }
-

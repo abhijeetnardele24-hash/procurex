@@ -22,7 +22,9 @@ import com.procurex.receipt.domain.DiscrepancyType;
 import com.procurex.receipt.dto.ReceiptDtos.*;
 import com.procurex.receipt.repository.ReceiptRepository;
 import com.procurex.vendor.domain.Vendor;
+import com.procurex.vendor.domain.VendorUser;
 import com.procurex.vendor.repository.VendorRepository;
+import com.procurex.vendor.repository.VendorUserRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,7 +35,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -76,6 +77,9 @@ public class ReceiptLifecycleIntegrationTest {
     private VendorRepository vendorRepository;
 
     @Autowired
+    private VendorUserRepository vendorUserRepository;
+
+    @Autowired
     private PurchaseOrderRepository poRepository;
 
     @Autowired
@@ -90,12 +94,14 @@ public class ReceiptLifecycleIntegrationTest {
     private Organization org;
     private User adminUser;
     private User requesterUser;
+    private User vendorUser;
     private Vendor vendor;
     private PurchaseOrder po;
     private PurchaseOrderLine poLine1;
     private PurchaseOrderLine poLine2;
     private String adminSessionId;
     private String requesterSessionId;
+    private String vendorSessionId;
 
     @BeforeEach
     void setUp() {
@@ -114,9 +120,12 @@ public class ReceiptLifecycleIntegrationTest {
         requesterSessionId = createSession(requesterUser);
 
         vendor = createVendor("Global Logistics " + suffix, "TAX-GLO-" + suffix);
+        vendorUser = createUser("vendor." + suffix + "@globallogistics.com", Set.of(Role.VENDOR_USER), org.getId(), dept.getId());
+        vendorUserRepository.save(new VendorUser(vendorUser.getId(), vendor.getId()));
+        vendorSessionId = createSession(vendorUser);
 
         // Create an ISSUED Purchase Order with 2 lines
-        po = new PurchaseOrder(org.getId(), "PO-2026-00055", vendor, "USD", adminUser.getId());
+        po = new PurchaseOrder(org.getId(), "PO-2026-" + suffix, vendor, "USD", adminUser.getId());
         po.setStatus(PoStatus.ISSUED);
         po = poRepository.save(po);
 
@@ -155,20 +164,20 @@ public class ReceiptLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-REC-001..004: Partial receipt updates line received quantity and transitions PO to PARTIALLY_RECEIVED")
-    void testPartialReceipt() throws Exception {
-        // Receive 6 of Line 1 (ordered: 10)
+    @DisplayName("FR-REC-001: An authorized receiver shall record goods or service receipt against an issued purchase order")
+    void testRecordGoodsReceipt() throws Exception {
         CreateReceiptRequest req = new CreateReceiptRequest(
                 po.getId(),
-                "DN-99410",
+                "DN-1001",
                 "FedEx Freight",
-                "TRK-8849201",
+                "TRK-1001",
                 Instant.now(),
-                "Dock A standard receiving inspection",
-                List.of(new ReceiptLineInput(poLine1.getId(), new BigDecimal("6.0000"), BigDecimal.ZERO, "6 accepted in good condition")),
+                "Dock receiving inspection passed",
+                List.of(new ReceiptLineInput(poLine1.getId(), new BigDecimal("5.0000"), BigDecimal.ZERO, "5 units accepted")),
                 null
         );
 
+        // Receiver/Admin records receipt
         mockMvc.perform(post("/api/v1/receipts")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
@@ -176,19 +185,59 @@ public class ReceiptLifecycleIntegrationTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.receiptNumber").isNotEmpty())
-                .andExpect(jsonPath("$.lines[0].acceptedQuantity").value(6.0000));
+                .andExpect(jsonPath("$.poNumber").value(po.getPoNumber()))
+                .andExpect(jsonPath("$.lines[0].acceptedQuantity").value(5.0000));
 
-        // Verify PO transitioned to PARTIALLY_RECEIVED
-        PurchaseOrder updatedPo = poRepository.findById(po.getId()).orElseThrow();
-        assertThat(updatedPo.getStatus()).isEqualTo(PoStatus.PARTIALLY_RECEIVED);
-
-        PurchaseOrderLine updatedLine1 = poLineRepository.findById(poLine1.getId()).orElseThrow();
-        assertThat(updatedLine1.getReceivedQuantity()).isEqualByComparingTo("6.0000");
+        // Negative: Vendor cannot record receipts
+        mockMvc.perform(post("/api/v1/receipts")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendorSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    @DisplayName("FR-REC-003: Cumulative accepted quantity cannot exceed ordered line quantity")
-    void testCannotOverReceive() throws Exception {
+    @DisplayName("FR-REC-002: A receipt shall identify received quantities, accepted quantities, rejected quantities, date, receiver, location, comments, and supporting evidence")
+    void testReceiptDetailFields() throws Exception {
+        CreateReceiptRequest req = new CreateReceiptRequest(
+                po.getId(),
+                "DN-2002",
+                "DHL Global",
+                "TRK-2002",
+                Instant.now(),
+                "Inspected at Central Warehouse Dock B",
+                List.of(new ReceiptLineInput(poLine1.getId(), new BigDecimal("8.0000"), new BigDecimal("2.0000"), "8 accepted, 2 rejected")),
+                null
+        );
+
+        String createRes = mockMvc.perform(post("/api/v1/receipts")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", requesterSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        ReceiptResponse created = objectMapper.readValue(createRes, ReceiptResponse.class);
+
+        // Fetch receipt detail by ID
+        mockMvc.perform(get("/api/v1/receipts/" + created.id())
+                        .cookie(new Cookie("px_session", requesterSessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(created.id().toString()))
+                .andExpect(jsonPath("$.receiptNumber").value(created.receiptNumber()))
+                .andExpect(jsonPath("$.deliveryNoteNumber").value("DN-2002"))
+                .andExpect(jsonPath("$.carrierName").value("DHL Global"))
+                .andExpect(jsonPath("$.trackingNumber").value("TRK-2002"))
+                .andExpect(jsonPath("$.receivedByName").isNotEmpty())
+                .andExpect(jsonPath("$.lines[0].acceptedQuantity").value(8.0000))
+                .andExpect(jsonPath("$.lines[0].rejectedQuantity").value(2.0000));
+    }
+
+    @Test
+    @DisplayName("FR-REC-003: The system shall prevent cumulative accepted quantity from exceeding ordered quantity unless an authorized tolerance is configured")
+    void testPreventCumulativeOverReceipt() throws Exception {
         // Line 1 ordered quantity is 10. Attempting to receive 15 -> 400 Bad Request
         CreateReceiptRequest overReceiveReq = new CreateReceiptRequest(
                 po.getId(),
@@ -210,19 +259,55 @@ public class ReceiptLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-REC-005: Full receipt across all lines transitions PO to COMPLETED")
-    void testFullReceiptCompletesPo() throws Exception {
-        CreateReceiptRequest fullReq = new CreateReceiptRequest(
+    @DisplayName("FR-REC-004: Partial receipts shall update the purchase order to Partially Received")
+    void testPartialReceiptUpdatesPoStatus() throws Exception {
+        // Receive 6 of Line 1 (ordered: 10)
+        CreateReceiptRequest req = new CreateReceiptRequest(
                 po.getId(),
+                "DN-99410",
+                "FedEx Freight",
+                "TRK-8849201",
+                Instant.now(),
+                "Dock A standard receiving inspection",
+                List.of(new ReceiptLineInput(poLine1.getId(), new BigDecimal("6.0000"), BigDecimal.ZERO, "6 accepted in good condition")),
+                null
+        );
+
+        mockMvc.perform(post("/api/v1/receipts")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated());
+
+        // Verify PO transitioned to PARTIALLY_RECEIVED
+        PurchaseOrder updatedPo = poRepository.findById(po.getId()).orElseThrow();
+        assertThat(updatedPo.getStatus()).isEqualTo(PoStatus.PARTIALLY_RECEIVED);
+
+        PurchaseOrderLine updatedLine1 = poLineRepository.findById(poLine1.getId()).orElseThrow();
+        assertThat(updatedLine1.getReceivedQuantity()).isEqualByComparingTo("6.0000");
+    }
+
+    @Test
+    @DisplayName("FR-REC-005: Completion shall require all required lines to meet the configured receipt condition or an authorized short-close decision")
+    void testPoCompletionAndShortClose() throws Exception {
+        // 1. Full receipt completes PO
+        PurchaseOrder fullPo = new PurchaseOrder(org.getId(), "PO-FULL-" + UUID.randomUUID().toString().substring(0, 6), vendor, "USD", adminUser.getId());
+        fullPo.setStatus(PoStatus.ISSUED);
+        fullPo = poRepository.save(fullPo);
+        PurchaseOrderLine fullLine = poLineRepository.save(new PurchaseOrderLine(fullPo, 1, "Item A", new BigDecimal("5.0000"), "EA", new BigDecimal("50.00")));
+        fullPo.getLines().add(fullLine);
+        fullPo.recalculateTotals();
+        fullPo = poRepository.save(fullPo);
+
+        CreateReceiptRequest fullReq = new CreateReceiptRequest(
+                fullPo.getId(),
                 "DN-FULL",
                 "UPS",
                 "TRK-UPS-123",
                 Instant.now(),
                 "Complete delivery received",
-                List.of(
-                        new ReceiptLineInput(poLine1.getId(), new BigDecimal("10.0000"), BigDecimal.ZERO, "All 10 transceivers verified"),
-                        new ReceiptLineInput(poLine2.getId(), new BigDecimal("5.0000"), BigDecimal.ZERO, "All 5 patch panels verified")
-                ),
+                List.of(new ReceiptLineInput(fullLine.getId(), new BigDecimal("5.0000"), BigDecimal.ZERO, "All 5 received")),
                 null
         );
 
@@ -233,14 +318,10 @@ public class ReceiptLifecycleIntegrationTest {
                         .content(objectMapper.writeValueAsString(fullReq)))
                 .andExpect(status().isCreated());
 
-        PurchaseOrder updatedPo = poRepository.findById(po.getId()).orElseThrow();
-        assertThat(updatedPo.getStatus()).isEqualTo(PoStatus.COMPLETED);
-    }
+        PurchaseOrder completedPo = poRepository.findById(fullPo.getId()).orElseThrow();
+        assertThat(completedPo.getStatus()).isEqualTo(PoStatus.COMPLETED);
 
-    @Test
-    @DisplayName("FR-REC-005: Short-closing partially received PO transitions status to CLOSED")
-    void testShortClosePo() throws Exception {
-        // First partially receive 5 units
+        // 2. Short-close on partially received PO
         CreateReceiptRequest partialReq = new CreateReceiptRequest(
                 po.getId(),
                 "DN-PART",
@@ -251,25 +332,29 @@ public class ReceiptLifecycleIntegrationTest {
                 List.of(new ReceiptLineInput(poLine1.getId(), new BigDecimal("5.0000"), BigDecimal.ZERO, "Partial")),
                 null
         );
-        mockMvc.perform(post("/api/v1/receipts").with(csrf()).cookie(new Cookie("px_session", adminSessionId)).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(partialReq)));
+        mockMvc.perform(post("/api/v1/receipts")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(partialReq)))
+                .andExpect(status().isCreated());
 
-        // Short close remaining balance
-        ShortClosePoRequest shortCloseReq = new ShortClosePoRequest("Remaining units cancelled by agreement with supplier due to production line end");
+        ShortClosePoRequest shortCloseReq = new ShortClosePoRequest("Remaining balance cancelled by buyer/supplier agreement");
 
-        mockMvc.perform(post("/api/v1/orders/" + po.getId() + "/short-close")
+        mockMvc.perform(post("/api/v1/purchase-orders/" + po.getId() + "/short-close")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(shortCloseReq)))
                 .andExpect(status().isNoContent());
 
-        PurchaseOrder updatedPo = poRepository.findById(po.getId()).orElseThrow();
-        assertThat(updatedPo.getStatus()).isEqualTo(PoStatus.CLOSED);
+        PurchaseOrder closedPo = poRepository.findById(po.getId()).orElseThrow();
+        assertThat(closedPo.getStatus()).isEqualTo(PoStatus.CLOSED);
     }
 
     @Test
-    @DisplayName("FR-REC-006: Discrepancy logging records damaged items and notifies vendor")
-    void testDiscrepancyLogging() throws Exception {
+    @DisplayName("FR-REC-006: A rejected or damaged delivery shall be recorded with reason and evidence")
+    void testDamagedDeliveryDiscrepancy() throws Exception {
         CreateReceiptRequest discReq = new CreateReceiptRequest(
                 po.getId(),
                 "DN-DAMAGED",
@@ -286,7 +371,7 @@ public class ReceiptLifecycleIntegrationTest {
                 ))
         );
 
-        mockMvc.perform(post("/api/v1/receipts")
+        String receiptRes = mockMvc.perform(post("/api/v1/receipts")
                         .with(csrf())
                         .cookie(new Cookie("px_session", adminSessionId))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -295,7 +380,44 @@ public class ReceiptLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.discrepancies.length()").value(1))
                 .andExpect(jsonPath("$.discrepancies[0].discrepancyType").value("DAMAGED"))
                 .andExpect(jsonPath("$.discrepancies[0].discrepantQuantity").value(2.0000))
-                .andExpect(jsonPath("$.discrepancies[0].vendorNotified").value(true));
+                .andExpect(jsonPath("$.discrepancies[0].vendorNotified").value(true))
+                .andReturn().getResponse().getContentAsString();
+
+        ReceiptResponse receipt = objectMapper.readValue(receiptRes, ReceiptResponse.class);
+
+        // Also test standalone discrepancy endpoint
+        ReceiptDiscrepancyInput standaloneReq = new ReceiptDiscrepancyInput(
+                poLine2.getId(),
+                DiscrepancyType.INCORRECT_SPECIFICATION,
+                new BigDecimal("1.0000"),
+                "Wrong model shipped for line 2"
+        );
+
+        mockMvc.perform(post("/api/v1/receipts/" + receipt.id() + "/discrepancy")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(standaloneReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discrepancyType").value("INCORRECT_SPECIFICATION"))
+                .andExpect(jsonPath("$.discrepantQuantity").value(1.0000))
+                .andExpect(jsonPath("$.vendorNotified").value(true));
+
+        // Test vendor isolation on receipts listing:
+        // Vendor assigned to this PO can list receipts
+        mockMvc.perform(get("/api/v1/receipts/po/" + po.getId())
+                        .cookie(new Cookie("px_session", vendorSessionId)))
+                .andExpect(status().isOk());
+
+        // Competitor vendor cannot view receipts for this PO -> 404 Not Found
+        String otherSuffix = UUID.randomUUID().toString().substring(0, 8);
+        Vendor competitor = createVendor("Competitor " + otherSuffix, "TAX-COMP-" + otherSuffix);
+        User competitorUser = createUser("vendor." + otherSuffix + "@comp.com", Set.of(Role.VENDOR_USER), org.getId(), null);
+        vendorUserRepository.save(new VendorUser(competitorUser.getId(), competitor.getId()));
+        String competitorSessionId = createSession(competitorUser);
+
+        mockMvc.perform(get("/api/v1/receipts/po/" + po.getId())
+                        .cookie(new Cookie("px_session", competitorSessionId)))
+                .andExpect(status().isNotFound());
     }
 }
-

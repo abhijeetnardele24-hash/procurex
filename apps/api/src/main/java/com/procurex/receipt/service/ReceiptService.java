@@ -17,6 +17,8 @@ import com.procurex.receipt.dto.ReceiptDtos.*;
 import com.procurex.receipt.repository.ReceiptDiscrepancyRepository;
 import com.procurex.receipt.repository.ReceiptLineRepository;
 import com.procurex.receipt.repository.ReceiptRepository;
+import com.procurex.vendor.domain.VendorUser;
+import com.procurex.vendor.repository.VendorUserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,7 @@ public class ReceiptService {
     private final ReceiptDiscrepancyRepository discrepancyRepository;
     private final PurchaseOrderRepository poRepository;
     private final PurchaseOrderLineRepository poLineRepository;
+    private final VendorUserRepository vendorUserRepository;
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
 
@@ -43,6 +46,7 @@ public class ReceiptService {
             ReceiptDiscrepancyRepository discrepancyRepository,
             PurchaseOrderRepository poRepository,
             PurchaseOrderLineRepository poLineRepository,
+            VendorUserRepository vendorUserRepository,
             NumberingSequenceService numberingSequenceService,
             AuditService auditService
     ) {
@@ -51,6 +55,7 @@ public class ReceiptService {
         this.discrepancyRepository = discrepancyRepository;
         this.poRepository = poRepository;
         this.poLineRepository = poLineRepository;
+        this.vendorUserRepository = vendorUserRepository;
         this.numberingSequenceService = numberingSequenceService;
         this.auditService = auditService;
     }
@@ -204,9 +209,60 @@ public class ReceiptService {
         PurchaseOrder po = poRepository.findByIdAndOrgId(poId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Purchase order not found: " + poId));
 
+        if (user.getRoles().contains(Role.VENDOR_USER)) {
+            UUID vendorId = vendorUserRepository.findFirstByUserId(user.getId())
+                    .map(VendorUser::getVendorId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "User is not associated with any vendor"));
+            if (!po.getVendor().getId().equals(vendorId)) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "Purchase order not found: " + poId);
+            }
+        }
+
         return receiptRepository.findByPoIdOrderByReceivedAtDesc(po.getId()).stream()
                 .map(this::toSummaryResponse)
                 .toList();
+    }
+
+    // FR-REC-006: Add Damaged/Rejected Delivery Discrepancy
+    @Transactional
+    public ReceiptDiscrepancyResponse addDiscrepancy(UUID orgId, UUID receiptId, ReceiptDiscrepancyInput req, User user) {
+        enforceInternalStaff(user);
+
+        Receipt receipt = receiptRepository.findByIdAndOrgId(receiptId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Receipt not found: " + receiptId));
+
+        PurchaseOrderLine poLine = poLineRepository.findById(req.poLineId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid PO line ID: " + req.poLineId()));
+
+        ReceiptDiscrepancy disc = new ReceiptDiscrepancy(receipt, poLine, req.discrepancyType(), req.discrepantQuantity(), req.description());
+        disc.setVendorNotified(true);
+        ReceiptDiscrepancy saved = discrepancyRepository.save(disc);
+        receipt.getDiscrepancies().add(saved);
+
+        auditService.recordEvent(
+                orgId,
+                "RECEIPT_DISCREPANCY_LOGGED",
+                user.getId(),
+                user.getEmail(),
+                "ADMINISTRATOR",
+                "RECEIPT",
+                receipt.getId().toString(),
+                "DISCREPANCY",
+                "SUCCESS",
+                "Discrepancy logged for receipt " + receipt.getReceiptNumber() + ": " + req.discrepancyType() + " (" + req.discrepantQuantity() + ")",
+                "{\"poLineId\":\"" + poLine.getId() + "\",\"discrepantQuantity\":" + req.discrepantQuantity() + ",\"type\":\"" + req.discrepancyType() + "\"}"
+        );
+
+        return new ReceiptDiscrepancyResponse(
+                saved.getId(),
+                poLine.getId(),
+                poLine.getDescription(),
+                saved.getDiscrepancyType(),
+                saved.getDiscrepantQuantity(),
+                saved.getDescription(),
+                saved.isVendorNotified(),
+                saved.getCreatedAt()
+        );
     }
 
     private void enforceInternalStaff(User user) {

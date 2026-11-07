@@ -125,4 +125,17 @@ public class PerformanceDtos {
             int totalReviewsCount,
             List<VendorScorecardResponse> historicalReviews
     ) {}
+
+    public record CalculateReviewScoreRequest(
+            @NotNull BigDecimal timelinessScore,
+            @NotNull BigDecimal qualityScore,
+            @NotNull BigDecimal commercialScore,
+            @NotNull BigDecimal supportScore,
+            @NotNull BigDecimal complianceScore
+    ) {}
+
+    public record CalculateReviewScoreResponse(
+            BigDecimal overallScore,
+            RatingTier ratingTier
+    ) {}
 }

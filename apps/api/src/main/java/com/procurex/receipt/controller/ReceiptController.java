@@ -54,7 +54,7 @@ public class ReceiptController {
     }
 
     // FR-REC-005: Short-Close PO
-    @PostMapping("/api/v1/orders/{poId}/short-close")
+    @PostMapping({"/api/v1/orders/{poId}/short-close", "/api/v1/purchase-orders/{poId}/short-close"})
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Void> shortClosePo(
             @PathVariable UUID poId,
@@ -63,5 +63,17 @@ public class ReceiptController {
     ) {
         receiptService.shortClosePo(user.getOrganizationId(), poId, req, user);
         return ResponseEntity.noContent().build();
+    }
+
+    // FR-REC-006: Add Damaged/Rejected Delivery Discrepancy
+    @PostMapping("/api/v1/receipts/{id}/discrepancy")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER', 'REQUESTER')")
+    public ResponseEntity<ReceiptDiscrepancyResponse> addDiscrepancy(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User user,
+            @Valid @RequestBody ReceiptDiscrepancyInput req
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(receiptService.addDiscrepancy(user.getOrganizationId(), id, req, user));
     }
 }

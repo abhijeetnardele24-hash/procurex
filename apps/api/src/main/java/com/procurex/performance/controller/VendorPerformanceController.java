@@ -23,10 +23,10 @@ public class VendorPerformanceController {
     }
 
     // FR-PERF-001..003: Create Performance Review
-    @PostMapping("/api/v1/vendors/{vendorId}/reviews")
+    @PostMapping({"/api/v1/vendors/{vendorId}/reviews", "/api/v1/vendor-performance-reviews"})
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorPerformanceReviewResponse> createReview(
-            @PathVariable UUID vendorId,
+            @PathVariable(required = false) UUID vendorId,
             @AuthenticationPrincipal User user,
             @Valid @RequestBody CreateReviewRequest req
     ) {
@@ -34,11 +34,20 @@ public class VendorPerformanceController {
                 .body(performanceService.createReview(user.getOrganizationId(), req, user));
     }
 
+    // FR-PERF-003: Pre-submission calculation of weighted score
+    @PostMapping("/api/v1/vendor-performance-reviews/calculate")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER')")
+    public ResponseEntity<CalculateReviewScoreResponse> calculateReviewScore(
+            @Valid @RequestBody CalculateReviewScoreRequest req
+    ) {
+        return ResponseEntity.ok(performanceService.calculateReviewScore(req));
+    }
+
     // FR-PERF-004: Publish Review
-    @PostMapping("/api/v1/vendors/{vendorId}/reviews/{reviewId}/publish")
+    @PostMapping({"/api/v1/vendors/{vendorId}/reviews/{reviewId}/publish", "/api/v1/vendor-performance-reviews/{reviewId}/publish"})
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorPerformanceReviewResponse> publishReview(
-            @PathVariable UUID vendorId,
+            @PathVariable(required = false) UUID vendorId,
             @PathVariable UUID reviewId,
             @AuthenticationPrincipal User user
     ) {
@@ -46,7 +55,7 @@ public class VendorPerformanceController {
     }
 
     // FR-PERF-005: Vendor Trends Aggregation
-    @GetMapping("/api/v1/vendors/{vendorId}/trends")
+    @GetMapping({"/api/v1/vendors/{vendorId}/trends", "/api/v1/vendors/{vendorId}/performance-trends"})
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER')")
     public ResponseEntity<VendorTrendsResponse> getVendorTrends(
             @PathVariable UUID vendorId,
@@ -56,7 +65,7 @@ public class VendorPerformanceController {
     }
 
     // FR-PERF-006: Vendor Self-Service Scorecard
-    @GetMapping("/api/v1/vendors/me/scorecards")
+    @GetMapping({"/api/v1/vendors/me/scorecards", "/api/v1/vendors/me/performance"})
     @PreAuthorize("hasRole('VENDOR_USER')")
     public ResponseEntity<List<VendorScorecardResponse>> getMyScorecards(
             @AuthenticationPrincipal User user

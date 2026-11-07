@@ -116,9 +116,49 @@ public class VendorPerformanceService {
         return toDetailResponse(saved);
     }
 
+    // FR-PERF-003: Pre-submission weighted score calculation
+    public CalculateReviewScoreResponse calculateReviewScore(CalculateReviewScoreRequest req) {
+        BigDecimal timeliness = req.timelinessScore() != null ? req.timelinessScore() : BigDecimal.ZERO;
+        BigDecimal quality = req.qualityScore() != null ? req.qualityScore() : BigDecimal.ZERO;
+        BigDecimal commercial = req.commercialScore() != null ? req.commercialScore() : BigDecimal.ZERO;
+        BigDecimal support = req.supportScore() != null ? req.supportScore() : BigDecimal.ZERO;
+        BigDecimal compliance = req.complianceScore() != null ? req.complianceScore() : BigDecimal.ZERO;
+
+        BigDecimal overall = timeliness.multiply(new BigDecimal("0.25"))
+                .add(quality.multiply(new BigDecimal("0.25")))
+                .add(commercial.multiply(new BigDecimal("0.20")))
+                .add(support.multiply(new BigDecimal("0.15")))
+                .add(compliance.multiply(new BigDecimal("0.15")))
+                .setScale(2, RoundingMode.HALF_UP);
+
+        RatingTier tier;
+        if (overall.compareTo(new BigDecimal("90.00")) >= 0) {
+            tier = RatingTier.EXEMPLARY;
+        } else if (overall.compareTo(new BigDecimal("80.00")) >= 0) {
+            tier = RatingTier.PREFERRED;
+        } else if (overall.compareTo(new BigDecimal("70.00")) >= 0) {
+            tier = RatingTier.SATISFACTORY;
+        } else if (overall.compareTo(new BigDecimal("60.00")) >= 0) {
+            tier = RatingTier.CONDITIONAL;
+        } else {
+            tier = RatingTier.UNSATISFACTORY;
+        }
+
+        return new CalculateReviewScoreResponse(overall, tier);
+    }
+
     // FR-PERF-005: Vendor Performance Trends Aggregation
     @Transactional(readOnly = true)
     public VendorTrendsResponse getVendorTrends(UUID orgId, UUID vendorId, User user) {
+        if (user.getRoles().contains(Role.VENDOR_USER)) {
+            UUID myVendorId = vendorUserRepository.findFirstByUserId(user.getId())
+                    .map(VendorUser::getVendorId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "User is not associated with any vendor"));
+            if (!myVendorId.equals(vendorId)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Vendors may not view peer vendor performance trends");
+            }
+        }
+
         Vendor vendor = vendorRepository.findByIdAndOrganizationId(vendorId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found: " + vendorId));
 
