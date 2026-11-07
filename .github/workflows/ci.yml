@@ -60,11 +60,9 @@ jobs:
           fetch-depth: 0
 
       - name: Run Gitleaks Secret Scanner
-        uses: gitleaks/gitleaks-action@v2
-        with:
-          args: detect --no-git --config=.gitleaks.toml --verbose
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz
+          ./gitleaks detect --no-git --config=.gitleaks.toml --verbose
 
       - name: Frontend Dependency Audit
         working-directory: apps/web
