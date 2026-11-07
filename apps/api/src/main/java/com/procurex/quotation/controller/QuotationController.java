@@ -93,4 +93,34 @@ public class QuotationController {
     ) {
         return ResponseEntity.ok(quotationService.listMyQuotations(user));
     }
+
+    // FR-QUO-003: Calculate totals before submission
+    @PostMapping("/calculate-totals")
+    @PreAuthorize("hasRole('VENDOR_USER')")
+    public ResponseEntity<CalculateTotalsResponse> calculateTotals(
+            @Valid @RequestBody CalculateTotalsRequest req
+    ) {
+        return ResponseEntity.ok(quotationService.calculateTotals(req));
+    }
+
+    // FR-QUO-009: Late submission exception handling
+    @PostMapping("/{id}/submit-late")
+    @PreAuthorize("hasRole('VENDOR_USER')")
+    public ResponseEntity<QuotationResponse> submitLate(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User user,
+            @Valid @RequestBody LateSubmissionRequest req
+    ) {
+        return ResponseEntity.ok(quotationService.submitLate(id, user, req));
+    }
+
+    // FR-QUO-010: Version snapshot retention
+    @GetMapping("/{id}/versions")
+    @PreAuthorize("hasAnyRole('VENDOR_USER', 'ADMINISTRATOR', 'APPROVER')")
+    public ResponseEntity<List<QuotationVersionResponse>> getVersions(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User user
+    ) {
+        return ResponseEntity.ok(quotationService.getVersions(id, user));
+    }
 }

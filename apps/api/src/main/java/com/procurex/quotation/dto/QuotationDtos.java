@@ -74,6 +74,40 @@ public class QuotationDtos {
             String reason
     ) {}
 
+    public record CalculateTotalsLine(
+            @NotNull BigDecimal unitPrice,
+            @NotNull BigDecimal quantity
+    ) {}
+
+    public record CalculateTotalsRequest(
+            @NotEmpty List<CalculateTotalsLine> lines,
+            BigDecimal taxAmount,
+            BigDecimal shippingAmount,
+            BigDecimal discountAmount
+    ) {}
+
+    public record CalculateTotalsResponse(
+            BigDecimal subtotal,
+            BigDecimal taxAmount,
+            BigDecimal shippingAmount,
+            BigDecimal discountAmount,
+            BigDecimal totalAmount
+    ) {}
+
+    public record LateSubmissionRequest(
+            @NotBlank(message = "Authorization reason is required for late submission")
+            String reason,
+            String authorizedBy
+    ) {}
+
+    public record QuotationVersionResponse(
+            UUID id,
+            UUID quotationId,
+            int versionNumber,
+            String snapshotData,
+            Instant createdAt
+    ) {}
+
     public record QuotationLineResponse(
             UUID id,
             UUID rfqLineId,

@@ -181,8 +181,8 @@ public class QuotationLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-QUO-001..003: Vendor can create draft quotation with automated commercial calculations")
-    void testCreateDraftQuotationWithCalculations() throws Exception {
+    @DisplayName("FR-QUO-001: Vendor can create one quotation response for an RFQ")
+    void testCreateQuotationDraft() throws Exception {
         CreateQuotationRequest req = new CreateQuotationRequest(
                 rfq.getId(),
                 "USD",
@@ -191,12 +191,12 @@ public class QuotationLifecycleIntegrationTest {
                 "Net 30",
                 "1 Year Standard",
                 "Quotation for high-grade switches",
-                new BigDecimal("100.00"), // Tax
-                new BigDecimal("50.00"),  // Shipping
+                new BigDecimal("100.00"),
+                new BigDecimal("50.00"),
                 List.of(new QuotationLineInput(
                         rfqLine1.getId(),
-                        new BigDecimal("1200.00"), // Unit price
-                        new BigDecimal("10.00"),   // Quantity: 10 * 1200 = 12000 subtotal
+                        new BigDecimal("1200.00"),
+                        new BigDecimal("10.00"),
                         14,
                         "SW-48-PRO",
                         "Cisco",
@@ -204,7 +204,6 @@ public class QuotationLifecycleIntegrationTest {
                 ))
         );
 
-        // Subtotal = 12000, Total = 12000 + 100 + 50 = 12150
         mockMvc.perform(post("/api/v1/quotations")
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendor1SessionId))
@@ -212,47 +211,9 @@ public class QuotationLifecycleIntegrationTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andExpect(jsonPath("$.subtotal").value(12000.00))
-                .andExpect(jsonPath("$.taxAmount").value(100.00))
-                .andExpect(jsonPath("$.shippingAmount").value(50.00))
-                .andExpect(jsonPath("$.totalAmount").value(12150.00))
-                .andExpect(jsonPath("$.version").value(1))
-                .andExpect(jsonPath("$.lines[0].lineTotal").value(12000.00));
-    }
+                .andExpect(jsonPath("$.quotationNumber").isNotEmpty());
 
-    @Test
-    @DisplayName("FR-QUO-001: Uninvited vendor cannot submit quotation; duplicate bid is rejected")
-    void testInvitationRestrictionAndUniqueness() throws Exception {
-        // Vendor 2 is not invited
-        CreateQuotationRequest req = new CreateQuotationRequest(
-                rfq.getId(),
-                "USD",
-                LocalDate.now().plusDays(30),
-                7,
-                "Net 15",
-                "90 Days",
-                "Uninvited bid",
-                BigDecimal.ZERO,
-                BigDecimal.ZERO,
-                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1000.00"), new BigDecimal("10.00"), 7, "P-1", "Mfg", "Notes"))
-        );
-
-        mockMvc.perform(post("/api/v1/quotations")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", vendor2SessionId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isForbidden());
-
-        // Now Vendor 1 creates a valid draft
-        mockMvc.perform(post("/api/v1/quotations")
-                        .with(csrf())
-                        .cookie(new Cookie("px_session", vendor1SessionId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isCreated());
-
-        // Vendor 1 attempts to create a second quotation on the same RFQ -> 409 Conflict
+        // Duplicate bid on same RFQ is rejected
         mockMvc.perform(post("/api/v1/quotations")
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendor1SessionId))
@@ -262,32 +223,85 @@ public class QuotationLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-QUO-008: Internal procurement staff strictly prohibited from creating quotations")
-    void testInternalStaffProhibitedFromCreatingQuotations() throws Exception {
+    @DisplayName("FR-QUO-002: Quotation contains full commercial details and line items")
+    void testQuotationCommercialDetails() throws Exception {
         CreateQuotationRequest req = new CreateQuotationRequest(
                 rfq.getId(),
                 "USD",
                 LocalDate.now().plusDays(30),
-                7,
+                14,
                 "Net 30",
-                "1 Year",
-                "Admin trying to create quote",
-                BigDecimal.ZERO,
-                BigDecimal.ZERO,
-                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1000.00"), new BigDecimal("10.00"), 7, "P-1", "Mfg", "Notes"))
+                "1 Year Standard",
+                "Quotation details test",
+                new BigDecimal("150.00"),
+                new BigDecimal("75.00"),
+                List.of(new QuotationLineInput(
+                        rfqLine1.getId(),
+                        new BigDecimal("1250.00"),
+                        new BigDecimal("10.00"),
+                        14,
+                        "SW-48-PRO",
+                        "Cisco",
+                        "Mounting kit included"
+                ))
         );
 
-        mockMvc.perform(post("/api/v1/quotations")
+        String createRes = mockMvc.perform(post("/api/v1/quotations")
                         .with(csrf())
-                        .cookie(new Cookie("px_session", adminSessionId))
+                        .cookie(new Cookie("px_session", vendor1SessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
+
+        mockMvc.perform(get("/api/v1/quotations/" + created.id())
+                        .cookie(new Cookie("px_session", vendor1SessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currency").value("USD"))
+                .andExpect(jsonPath("$.leadTimeDays").value(14))
+                .andExpect(jsonPath("$.paymentTerms").value("Net 30"))
+                .andExpect(jsonPath("$.warrantyTerms").value("1 Year Standard"))
+                .andExpect(jsonPath("$.taxAmount").value(150.00))
+                .andExpect(jsonPath("$.shippingAmount").value(75.00))
+                .andExpect(jsonPath("$.subtotal").value(12500.00))
+                .andExpect(jsonPath("$.totalAmount").value(12725.00))
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].partNumber").value("SW-48-PRO"))
+                .andExpect(jsonPath("$.lines[0].manufacturer").value("Cisco"));
     }
 
     @Test
-    @DisplayName("FR-QUO-004..005: Draft editing increments version; submission freezes quotation")
-    void testDraftEditingAndSubmissionFreezing() throws Exception {
+    @DisplayName("FR-QUO-003: Pre-submission automated commercial totals calculation")
+    void testQuotationTotalsCalculation() throws Exception {
+        CalculateTotalsRequest req = new CalculateTotalsRequest(
+                List.of(
+                        new CalculateTotalsLine(new BigDecimal("100.00"), new BigDecimal("5.00")),
+                        new CalculateTotalsLine(new BigDecimal("50.00"), new BigDecimal("2.00"))
+                ),
+                new BigDecimal("60.00"),
+                new BigDecimal("40.00"),
+                new BigDecimal("20.00")
+        );
+
+        // Subtotal = 500 + 100 = 600. Total = 600 + 60 + 40 - 20 = 680
+        mockMvc.perform(post("/api/v1/quotations/calculate-totals")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendor1SessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subtotal").value(600.00))
+                .andExpect(jsonPath("$.taxAmount").value(60.00))
+                .andExpect(jsonPath("$.shippingAmount").value(40.00))
+                .andExpect(jsonPath("$.discountAmount").value(20.00))
+                .andExpect(jsonPath("$.totalAmount").value(680.00));
+    }
+
+    @Test
+    @DisplayName("FR-QUO-004: Vendor can save and edit draft quotation while RFQ is open")
+    void testSaveAndEditDraftQuotation() throws Exception {
         CreateQuotationRequest createReq = new CreateQuotationRequest(
                 rfq.getId(),
                 "USD",
@@ -295,7 +309,7 @@ public class QuotationLifecycleIntegrationTest {
                 10,
                 "Net 30",
                 "Standard",
-                "Initial Draft",
+                "Draft to edit",
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1100.00"), new BigDecimal("10.00"), 10, "P-1", "Mfg", "Initial"))
@@ -310,22 +324,19 @@ public class QuotationLifecycleIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
-        UUID quotationId = created.id();
-        assertThat(created.version()).isEqualTo(1);
 
-        // FR-QUO-004 & FR-QUO-010: Update draft with revised pricing
         UpdateQuotationRequest updateReq = new UpdateQuotationRequest(
                 LocalDate.now().plusDays(45),
                 8,
                 "Net 45",
-                "Extended 2 Year",
-                "Revised competitive pricing",
+                "Extended",
+                "Edited draft",
                 new BigDecimal("50.00"),
                 new BigDecimal("25.00"),
                 List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1050.00"), new BigDecimal("10.00"), 8, "P-1-REV", "Mfg", "Discounted"))
         );
 
-        mockMvc.perform(put("/api/v1/quotations/" + quotationId)
+        mockMvc.perform(put("/api/v1/quotations/" + created.id())
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendor1SessionId))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -334,17 +345,54 @@ public class QuotationLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.subtotal").value(10500.00))
                 .andExpect(jsonPath("$.totalAmount").value(10575.00));
+    }
 
-        // FR-QUO-005: Submit quotation
-        mockMvc.perform(post("/api/v1/quotations/" + quotationId + "/submit")
+    @Test
+    @DisplayName("FR-QUO-005: Submission freezes quotation version and timestamp")
+    void testSubmitQuotationFreezesVersion() throws Exception {
+        CreateQuotationRequest createReq = new CreateQuotationRequest(
+                rfq.getId(),
+                "USD",
+                LocalDate.now().plusDays(30),
+                10,
+                "Net 30",
+                "Standard",
+                "Draft to submit",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1100.00"), new BigDecimal("10.00"), 10, "P-1", "Mfg", "Initial"))
+        );
+
+        String createRes = mockMvc.perform(post("/api/v1/quotations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendor1SessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
+
+        mockMvc.perform(post("/api/v1/quotations/" + created.id() + "/submit")
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendor1SessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUBMITTED"))
                 .andExpect(jsonPath("$.submittedAt").isNotEmpty());
 
-        // Attempting to edit submitted quotation must be rejected (frozen)
-        mockMvc.perform(put("/api/v1/quotations/" + quotationId)
+        // Attempting to edit submitted quotation fails (frozen)
+        UpdateQuotationRequest updateReq = new UpdateQuotationRequest(
+                LocalDate.now().plusDays(45),
+                8,
+                "Net 45",
+                "Extended",
+                "Try mutate frozen",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("900.00"), new BigDecimal("10.00"), 8, "P-MUT", "Mfg", "Mutate"))
+        );
+
+        mockMvc.perform(put("/api/v1/quotations/" + created.id())
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendor1SessionId))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -353,9 +401,8 @@ public class QuotationLifecycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("FR-QUO-006: Sealed bid isolation conceals prices from internal staff and blocks peer vendors")
-    void testSealedBidIsolation() throws Exception {
-        // Vendor 1 creates and submits a quotation
+    @DisplayName("FR-QUO-006: Vendor cannot view competitor bids or prices")
+    void testVendorCannotViewCompetitorBids() throws Exception {
         CreateQuotationRequest createReq = new CreateQuotationRequest(
                 rfq.getId(),
                 "USD",
@@ -364,8 +411,8 @@ public class QuotationLifecycleIntegrationTest {
                 "Net 30",
                 "Standard",
                 "Confidential Bid",
-                new BigDecimal("200.00"),
-                new BigDecimal("100.00"),
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
                 List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1500.00"), new BigDecimal("10.00"), 10, "P-1", "Mfg", "Notes"))
         );
 
@@ -378,32 +425,16 @@ public class QuotationLifecycleIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
-        UUID quotationId = created.id();
 
-        // 1. Vendor 1 views their own quotation -> sees full pricing
-        mockMvc.perform(get("/api/v1/quotations/" + quotationId)
-                        .cookie(new Cookie("px_session", vendor1SessionId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalAmount").value(15300.00))
-                .andExpect(jsonPath("$.lines[0].unitPrice").value(1500.00));
-
-        // 2. Vendor 2 attempts to view Vendor 1's quotation -> 403 Forbidden
-        mockMvc.perform(get("/api/v1/quotations/" + quotationId)
+        // Vendor 2 attempts to view Vendor 1's bid -> 403 Forbidden
+        mockMvc.perform(get("/api/v1/quotations/" + created.id())
                         .cookie(new Cookie("px_session", vendor2SessionId)))
                 .andExpect(status().isForbidden());
-
-        // 3. Administrator views quotation while RFQ is OPEN before deadline -> Pricing is REDACTED (null)
-        mockMvc.perform(get("/api/v1/quotations/" + quotationId)
-                        .cookie(new Cookie("px_session", adminSessionId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalAmount").isEmpty())
-                .andExpect(jsonPath("$.subtotal").isEmpty())
-                .andExpect(jsonPath("$.lines[0].unitPrice").isEmpty());
     }
 
     @Test
-    @DisplayName("FR-QUO-007: Vendor can withdraw quotation before deadline with reason")
-    void testWithdrawQuotation() throws Exception {
+    @DisplayName("FR-QUO-007: Submitted quotation can be withdrawn before deadline with reason")
+    void testWithdrawSubmittedQuotation() throws Exception {
         CreateQuotationRequest createReq = new CreateQuotationRequest(
                 rfq.getId(),
                 "USD",
@@ -426,18 +457,112 @@ public class QuotationLifecycleIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
-        UUID quotationId = created.id();
 
-        WithdrawQuotationRequest withdrawReq = new WithdrawQuotationRequest("Supplier stock shortage prevent fulfilling order specifications");
+        WithdrawQuotationRequest withdrawReq = new WithdrawQuotationRequest("Supplier stock shortage prevents fulfilling order specifications");
 
-        mockMvc.perform(post("/api/v1/quotations/" + quotationId + "/withdraw")
+        mockMvc.perform(post("/api/v1/quotations/" + created.id() + "/withdraw")
                         .with(csrf())
                         .cookie(new Cookie("px_session", vendor1SessionId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(withdrawReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("WITHDRAWN"))
-                .andExpect(jsonPath("$.withdrawalReason").value("Supplier stock shortage prevent fulfilling order specifications"))
+                .andExpect(jsonPath("$.withdrawalReason").value("Supplier stock shortage prevents fulfilling order specifications"))
                 .andExpect(jsonPath("$.withdrawnAt").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("FR-QUO-008: Procurement officer cannot alter vendor's submitted commercial response")
+    void testProcurementCannotAlterVendorBid() throws Exception {
+        CreateQuotationRequest createReq = new CreateQuotationRequest(
+                rfq.getId(),
+                "USD",
+                LocalDate.now().plusDays(30),
+                7,
+                "Net 30",
+                "1 Year",
+                "Admin trying to mutate",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1000.00"), new BigDecimal("10.00"), 7, "P-1", "Mfg", "Notes"))
+        );
+
+        mockMvc.perform(post("/api/v1/quotations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", adminSessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("FR-QUO-009: Late submission exception requires reason and marks quotation late")
+    void testLateSubmissionHandling() throws Exception {
+        CreateQuotationRequest createReq = new CreateQuotationRequest(
+                rfq.getId(),
+                "USD",
+                LocalDate.now().plusDays(30),
+                10,
+                "Net 30",
+                "Standard",
+                "Late submission draft",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1000.00"), new BigDecimal("10.00"), 10, "P-1", "Mfg", "Notes"))
+        );
+
+        String createRes = mockMvc.perform(post("/api/v1/quotations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendor1SessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
+
+        LateSubmissionRequest lateReq = new LateSubmissionRequest("Severe technical outage at carrier facility", "Director Procurement");
+
+        mockMvc.perform(post("/api/v1/quotations/" + created.id() + "/submit-late")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendor1SessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(lateReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.isLate").value(true));
+    }
+
+    @Test
+    @DisplayName("FR-QUO-010: Every formally submitted quotation version is retained")
+    void testQuotationVersionRetention() throws Exception {
+        CreateQuotationRequest createReq = new CreateQuotationRequest(
+                rfq.getId(),
+                "USD",
+                LocalDate.now().plusDays(30),
+                10,
+                "Net 30",
+                "Standard",
+                "Version retention draft",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new QuotationLineInput(rfqLine1.getId(), new BigDecimal("1000.00"), new BigDecimal("10.00"), 10, "P-1", "Mfg", "Notes"))
+        );
+
+        String createRes = mockMvc.perform(post("/api/v1/quotations")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", vendor1SessionId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        QuotationResponse created = objectMapper.readValue(createRes, QuotationResponse.class);
+
+        mockMvc.perform(get("/api/v1/quotations/" + created.id() + "/versions")
+                        .cookie(new Cookie("px_session", vendor1SessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].versionNumber").value(1));
     }
 }

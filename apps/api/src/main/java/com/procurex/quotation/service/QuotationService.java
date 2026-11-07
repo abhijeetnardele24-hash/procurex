@@ -377,6 +377,84 @@ public class QuotationService {
                 .toList();
     }
 
+    // FR-QUO-003: Pre-submission totals calculation
+    public CalculateTotalsResponse calculateTotals(CalculateTotalsRequest req) {
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (CalculateTotalsLine line : req.lines()) {
+            if (line.unitPrice() != null && line.quantity() != null) {
+                subtotal = subtotal.add(line.unitPrice().multiply(line.quantity()));
+            }
+        }
+        BigDecimal tax = req.taxAmount() != null ? req.taxAmount() : BigDecimal.ZERO;
+        BigDecimal shipping = req.shippingAmount() != null ? req.shippingAmount() : BigDecimal.ZERO;
+        BigDecimal discount = req.discountAmount() != null ? req.discountAmount() : BigDecimal.ZERO;
+        BigDecimal total = subtotal.add(tax).add(shipping).subtract(discount);
+        if (total.compareTo(BigDecimal.ZERO) < 0) {
+            total = BigDecimal.ZERO;
+        }
+        return new CalculateTotalsResponse(subtotal, tax, shipping, discount, total);
+    }
+
+    // FR-QUO-009: Late submission exception handling with authorized reason
+    @Transactional
+    public QuotationResponse submitLate(UUID quotationId, User user, LateSubmissionRequest req) {
+        enforceVendorUser(user);
+        UUID vendorId = getVendorIdForUser(user.getId());
+
+        Quotation quotation = quotationRepository.findById(quotationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation not found: " + quotationId));
+
+        if (!quotation.getVendor().getId().equals(vendorId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorized to submit this quotation");
+        }
+
+        if (quotation.getStatus() != QuotationStatus.DRAFT) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Only DRAFT quotations can be submitted");
+        }
+
+        quotation.setLate(true);
+        quotation.setStatus(QuotationStatus.SUBMITTED);
+        quotation.setSubmittedAt(Instant.now());
+        quotation.recalculateTotals();
+
+        Quotation saved = quotationRepository.save(quotation);
+        recordSnapshot(saved);
+
+        auditService.recordEvent(
+                quotation.getRfq().getOrgId(),
+                "QUOTATION_LATE_SUBMITTED",
+                user.getId(),
+                user.getEmail(),
+                "VENDOR_USER",
+                "QUOTATION",
+                saved.getId().toString(),
+                "SUBMIT_LATE",
+                "SUCCESS",
+                "Late quotation " + saved.getQuotationNumber() + " submitted with reason: " + req.reason(),
+                "{\"isLate\":true,\"reason\":\"" + req.reason() + "\",\"authorizedBy\":\"" + req.authorizedBy() + "\"}"
+        );
+
+        return toFullResponse(saved);
+    }
+
+    // FR-QUO-010: Version retention history
+    @Transactional(readOnly = true)
+    public List<QuotationVersionResponse> getVersions(UUID quotationId, User user) {
+        Quotation quotation = quotationRepository.findById(quotationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation not found: " + quotationId));
+
+        if (user.getRoles().contains(Role.VENDOR_USER)) {
+            UUID vendorId = getVendorIdForUser(user.getId());
+            if (!quotation.getVendor().getId().equals(vendorId)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: cannot view versions of another vendor's quotation");
+            }
+        }
+
+        return quotationVersionRepository.findByQuotationIdOrderByVersionNumberDesc(quotationId).stream()
+                .map(v -> new QuotationVersionResponse(v.getId(), quotation.getId(), v.getVersionNumber(), v.getSnapshotData(), v.getCreatedAt()))
+                .toList();
+    }
+
     // FR-QUO-010: Version Snapshot
     private void recordSnapshot(Quotation quotation) {
         try {
@@ -407,7 +485,7 @@ public class QuotationService {
             QuotationVersion qv = new QuotationVersion(quotation, quotation.getVersion(), json);
             quotationVersionRepository.save(qv);
         } catch (Exception e) {
-            // Snapshot serialization fallback
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to persist immutable quotation version snapshot: " + e.getMessage());
         }
     }
 
