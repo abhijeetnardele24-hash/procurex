@@ -118,54 +118,66 @@ public class DemoDataSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (userRepository.count() > 0) {
+        if (userRepository.findByNormalizedEmail("admin@procurex.io").isPresent()) {
             cleanupAndNormalizeLegacyDemoUsers();
-            log.info("Demo data already present. Cleaned up and normalized to 5 canonical demo personas.");
+            log.info("Demo data already present. Cleaned up and normalized to 4 canonical demo personas.");
             return;
         }
 
-        log.info("Seeding initial ProcureX development environment data with 5 canonical demo personas...");
+        log.info("Seeding initial ProcureX development environment data with 4 canonical demo personas...");
 
         // 1. Organization
-        Organization org = new Organization();
-        org.setCode("APEX-CORP");
-        org.setName("Apex Global Enterprise");
-        org.setFiscalYearStartMonth(1);
-        org.setBaseCurrency("USD");
-        org.setTimeZone("America/Los_Angeles");
-        org.setStatus("ACTIVE");
-        org = organizationRepository.save(org);
+        Organization org = organizationRepository.findByCode("APEX-CORP").orElseGet(() -> {
+            Organization newOrg = new Organization();
+            newOrg.setCode("APEX-CORP");
+            newOrg.setName("Apex Global Enterprise");
+            newOrg.setFiscalYearStartMonth(1);
+            newOrg.setBaseCurrency("USD");
+            newOrg.setTimeZone("America/Los_Angeles");
+            newOrg.setStatus("ACTIVE");
+            return organizationRepository.save(newOrg);
+        });
         UUID orgId = org.getId();
 
         // 2. Numbering Sequences
-        createSequence(orgId, "REQUISITION", "REQ", 5, 1);
-        createSequence(orgId, "PURCHASE_ORDER", "PO", 5, 1);
-        createSequence(orgId, "VENDOR", "VND", 6, 100);
+        if (numberingSequenceRepository.findByOrganizationIdAndSequenceType(orgId, "REQUISITION").isEmpty()) {
+            createSequence(orgId, "REQUISITION", "REQ", 5, 1);
+        }
+        if (numberingSequenceRepository.findByOrganizationIdAndSequenceType(orgId, "PURCHASE_ORDER").isEmpty()) {
+            createSequence(orgId, "PURCHASE_ORDER", "PO", 5, 1);
+        }
+        if (numberingSequenceRepository.findByOrganizationIdAndSequenceType(orgId, "VENDOR").isEmpty()) {
+            createSequence(orgId, "VENDOR", "VND", 6, 100);
+        }
 
         // 3. Departments
-        Department itDept = new Department(orgId, "DEPT-IT", "Information Technology");
-        itDept = departmentRepository.save(itDept);
+        Department itDept = departmentRepository.findByOrganizationIdAndCode(orgId, "DEPT-IT")
+                .orElseGet(() -> departmentRepository.save(new Department(orgId, "DEPT-IT", "Information Technology")));
 
-        Department finDept = new Department(orgId, "DEPT-FIN", "Finance & Accounting");
-        finDept = departmentRepository.save(finDept);
+        Department finDept = departmentRepository.findByOrganizationIdAndCode(orgId, "DEPT-FIN")
+                .orElseGet(() -> departmentRepository.save(new Department(orgId, "DEPT-FIN", "Finance & Accounting")));
 
-        Department procDept = new Department(orgId, "DEPT-PROC", "Global Procurement Operations");
-        procDept = departmentRepository.save(procDept);
+        Department procDept = departmentRepository.findByOrganizationIdAndCode(orgId, "DEPT-PROC")
+                .orElseGet(() -> departmentRepository.save(new Department(orgId, "DEPT-PROC", "Global Procurement Operations")));
 
         // 4. Locations
-        Location hq = new Location();
-        hq.setOrganizationId(orgId);
-        hq.setCode("HQ-SFO");
-        hq.setName("San Francisco Headquarters");
-        hq.setCountry("USA");
-        locationRepository.save(hq);
+        Location hq = locationRepository.findByOrganizationIdAndCode(orgId, "HQ-SFO").orElseGet(() -> {
+            Location loc = new Location();
+            loc.setOrganizationId(orgId);
+            loc.setCode("HQ-SFO");
+            loc.setName("San Francisco Headquarters");
+            loc.setCountry("USA");
+            return locationRepository.save(loc);
+        });
 
-        Location lon = new Location();
-        lon.setOrganizationId(orgId);
-        lon.setCode("HUB-LON");
-        lon.setName("London Technology Hub");
-        lon.setCountry("GBR");
-        locationRepository.save(lon);
+        Location lon = locationRepository.findByOrganizationIdAndCode(orgId, "HUB-LON").orElseGet(() -> {
+            Location loc = new Location();
+            loc.setOrganizationId(orgId);
+            loc.setCode("HUB-LON");
+            loc.setName("London Technology Hub");
+            loc.setCountry("GBR");
+            return locationRepository.save(loc);
+        });
 
         // 5. Users (Exactly the 4 Permanent Demo Accounts)
         String demoPasswordHash = passwordService.hashPassword("Demo@ProcureX2026!");
@@ -183,206 +195,247 @@ public class DemoDataSeeder implements ApplicationRunner {
                 Set.of(Role.VENDOR_USER));
 
         // 6. Categories
-        Category itCat = new Category();
-        itCat.setOrgId(orgId);
-        itCat.setCode("CAT-IT");
-        itCat.setName("IT Hardware & Infrastructure");
-        itCat.setPath("/CAT-IT");
-        itCat = categoryRepository.save(itCat);
+        Category itCat = categoryRepository.findByOrgIdAndCode(orgId, "CAT-IT").orElseGet(() -> {
+            Category cat = new Category();
+            cat.setOrgId(orgId);
+            cat.setCode("CAT-IT");
+            cat.setName("IT Hardware & Infrastructure");
+            cat.setPath("/CAT-IT");
+            return categoryRepository.save(cat);
+        });
 
-        Category laptopCat = new Category();
-        laptopCat.setOrgId(orgId);
-        laptopCat.setParentId(itCat.getId());
-        laptopCat.setCode("SUB_LAPTOP");
-        laptopCat.setName("Enterprise Laptops & Workstations");
-        laptopCat.setPath("/CAT-IT/SUB_LAPTOP");
-        laptopCat = categoryRepository.save(laptopCat);
+        Category laptopCat = categoryRepository.findByOrgIdAndCode(orgId, "SUB_LAPTOP").orElseGet(() -> {
+            Category cat = new Category();
+            cat.setOrgId(orgId);
+            cat.setParentId(itCat.getId());
+            cat.setCode("SUB_LAPTOP");
+            cat.setName("Enterprise Laptops & Workstations");
+            cat.setPath("/CAT-IT/SUB_LAPTOP");
+            return categoryRepository.save(cat);
+        });
 
-        Category serverCat = new Category();
-        serverCat.setOrgId(orgId);
-        serverCat.setParentId(itCat.getId());
-        serverCat.setCode("SUB_SERVER");
-        serverCat.setName("Data Center Servers & Networking");
-        serverCat.setPath("/CAT-IT/SUB_SERVER");
-        serverCat = categoryRepository.save(serverCat);
+        Category serverCat = categoryRepository.findByOrgIdAndCode(orgId, "SUB_SERVER").orElseGet(() -> {
+            Category cat = new Category();
+            cat.setOrgId(orgId);
+            cat.setParentId(itCat.getId());
+            cat.setCode("SUB_SERVER");
+            cat.setName("Data Center Servers & Networking");
+            cat.setPath("/CAT-IT/SUB_SERVER");
+            return categoryRepository.save(cat);
+        });
 
-        Category offCat = new Category();
-        offCat.setOrgId(orgId);
-        offCat.setCode("CAT-OFFICE");
-        offCat.setName("Office Equipment & Facilities");
-        offCat.setPath("/CAT-OFFICE");
-        categoryRepository.save(offCat);
+        Category offCat = categoryRepository.findByOrgIdAndCode(orgId, "CAT-OFFICE").orElseGet(() -> {
+            Category cat = new Category();
+            cat.setOrgId(orgId);
+            cat.setCode("CAT-OFFICE");
+            cat.setName("Office Equipment & Facilities");
+            cat.setPath("/CAT-OFFICE");
+            return categoryRepository.save(cat);
+        });
 
         // 7. Units of Measure
-        UnitOfMeasure eaUom = new UnitOfMeasure();
-        eaUom.setOrgId(orgId);
-        eaUom.setCode("EA");
-        eaUom.setName("Each / Unit");
-        eaUom.setStatus("ACTIVE");
-        eaUom = uomRepository.save(eaUom);
+        UnitOfMeasure eaUom = uomRepository.findByOrgIdAndCode(orgId, "EA").orElseGet(() -> {
+            UnitOfMeasure uom = new UnitOfMeasure();
+            uom.setOrgId(orgId);
+            uom.setCode("EA");
+            uom.setName("Each / Unit");
+            uom.setStatus("ACTIVE");
+            return uomRepository.save(uom);
+        });
 
-        UnitOfMeasure boxUom = new UnitOfMeasure();
-        boxUom.setOrgId(orgId);
-        boxUom.setCode("BOX");
-        boxUom.setName("Standard Box");
-        boxUom.setStatus("ACTIVE");
-        uomRepository.save(boxUom);
+        UnitOfMeasure boxUom = uomRepository.findByOrgIdAndCode(orgId, "BOX").orElseGet(() -> {
+            UnitOfMeasure uom = new UnitOfMeasure();
+            uom.setOrgId(orgId);
+            uom.setCode("BOX");
+            uom.setName("Standard Box");
+            uom.setStatus("ACTIVE");
+            return uomRepository.save(uom);
+        });
 
-        UnitOfMeasure kgUom = new UnitOfMeasure();
-        kgUom.setOrgId(orgId);
-        kgUom.setCode("KG");
-        kgUom.setName("Kilogram");
-        kgUom.setStatus("ACTIVE");
-        uomRepository.save(kgUom);
+        UnitOfMeasure kgUom = uomRepository.findByOrgIdAndCode(orgId, "KG").orElseGet(() -> {
+            UnitOfMeasure uom = new UnitOfMeasure();
+            uom.setOrgId(orgId);
+            uom.setCode("KG");
+            uom.setName("Kilogram");
+            uom.setStatus("ACTIVE");
+            return uomRepository.save(uom);
+        });
 
         // 8. Approval Rules Matrix (Using permanent APPROVER role)
-        ApprovalRule deptRule = new ApprovalRule();
-        deptRule.setOrgId(orgId);
-        deptRule.setName("Department Operational Review");
-        deptRule.setDescription("Department level operational review for spend under $1,000");
-        deptRule.setMinAmount(BigDecimal.ZERO);
-        deptRule.setMaxAmount(new BigDecimal("999.99"));
-        deptRule.setStepOrder(1);
-        deptRule.setApproverRole("APPROVER");
-        deptRule.setDueDays(2);
-        deptRule.setStatus("ACTIVE");
-        approvalRuleRepository.save(deptRule);
+        if (approvalRuleRepository.findByOrgIdOrderByStepOrderAsc(orgId).isEmpty()) {
+            ApprovalRule deptRule = new ApprovalRule();
+            deptRule.setOrgId(orgId);
+            deptRule.setName("Department Operational Review");
+            deptRule.setDescription("Department level operational review for spend under $1,000");
+            deptRule.setMinAmount(BigDecimal.ZERO);
+            deptRule.setMaxAmount(new BigDecimal("999.99"));
+            deptRule.setStepOrder(1);
+            deptRule.setApproverRole("APPROVER");
+            deptRule.setDueDays(2);
+            deptRule.setStatus("ACTIVE");
+            approvalRuleRepository.save(deptRule);
 
-        ApprovalRule financeRule = new ApprovalRule();
-        financeRule.setOrgId(orgId);
-        financeRule.setName("Finance Threshold Review");
-        financeRule.setDescription("Finance expenditure review for spend >= $1,000");
-        financeRule.setMinAmount(new BigDecimal("1000.00"));
-        financeRule.setMaxAmount(new BigDecimal("9999.99"));
-        financeRule.setStepOrder(2);
-        financeRule.setApproverRole("APPROVER");
-        financeRule.setDueDays(3);
-        financeRule.setStatus("ACTIVE");
-        approvalRuleRepository.save(financeRule);
+            ApprovalRule financeRule = new ApprovalRule();
+            financeRule.setOrgId(orgId);
+            financeRule.setName("Finance Threshold Review");
+            financeRule.setDescription("Finance expenditure review for spend >= $1,000");
+            financeRule.setMinAmount(new BigDecimal("1000.00"));
+            financeRule.setMaxAmount(new BigDecimal("9999.99"));
+            financeRule.setStepOrder(2);
+            financeRule.setApproverRole("APPROVER");
+            financeRule.setDueDays(3);
+            financeRule.setStatus("ACTIVE");
+            approvalRuleRepository.save(financeRule);
 
-        ApprovalRule execRule = new ApprovalRule();
-        execRule.setOrgId(orgId);
-        execRule.setName("Executive Strategic Review");
-        execRule.setDescription("Executive sign-off for strategic spend >= $10,000");
-        execRule.setMinAmount(new BigDecimal("10000.00"));
-        execRule.setStepOrder(3);
-        execRule.setApproverRole("APPROVER");
-        execRule.setDueDays(5);
-        execRule.setStatus("ACTIVE");
-        approvalRuleRepository.save(execRule);
+            ApprovalRule execRule = new ApprovalRule();
+            execRule.setOrgId(orgId);
+            execRule.setName("Executive Strategic Review");
+            execRule.setDescription("Executive sign-off for strategic spend >= $10,000");
+            execRule.setMinAmount(new BigDecimal("10000.00"));
+            execRule.setStepOrder(3);
+            execRule.setApproverRole("APPROVER");
+            execRule.setDueDays(5);
+            execRule.setStatus("ACTIVE");
+            approvalRuleRepository.save(execRule);
+        }
 
         // 9. Vendor
-        Vendor vendor = new Vendor(
-                orgId,
-                "VND-000101",
-                "Apex Supplies Global",
-                "Apex Supplies Global Inc.",
-                "US-EIN-98-7654321",
-                "Victor Vendor",
-                "vendor@apexsupplies.com"
-        );
-        vendor.setCity("San Jose");
-        vendor.setState("CA");
-        vendor.setCountry("USA");
-        vendor.setBusinessType("MANUFACTURER");
-        vendor.setPaymentTermsDays(30);
-        vendor.setStatus("APPROVED");
-        vendor = vendorRepository.save(vendor);
+        Vendor vendor = vendorRepository.findByOrganizationIdAndVendorCode(orgId, "VND-000101").orElseGet(() -> {
+            Vendor v = new Vendor(
+                    orgId,
+                    "VND-000101",
+                    "Apex Supplies Global",
+                    "Apex Supplies Global Inc.",
+                    "US-EIN-98-7654321",
+                    "Victor Vendor",
+                    "vendor@apexsupplies.com"
+            );
+            v.setCity("San Jose");
+            v.setState("CA");
+            v.setCountry("USA");
+            v.setBusinessType("MANUFACTURER");
+            v.setPaymentTermsDays(30);
+            v.setStatus("APPROVED");
+            return vendorRepository.save(v);
+        });
 
-        vendorUserRepository.save(new VendorUser(vendorUser.getId(), vendor.getId()));
+        if (!vendorUserRepository.existsByUserIdAndVendorId(vendorUser.getId(), vendor.getId())) {
+            vendorUserRepository.save(new VendorUser(vendorUser.getId(), vendor.getId()));
+        }
 
         // 10. Sample Requisitions
-        Requisition req1 = new Requisition();
-        req1.setOrgId(orgId);
-        req1.setRequisitionNumber("REQ-2026-00001");
-        req1.setTitle("Dell XPS 16 Developer Workstations");
-        req1.setRequesterId(requester.getId());
-        req1.setDepartmentId(itDept.getId());
-        req1.setLocationId(hq.getId());
-        req1.setRequiredByDate(LocalDate.now().plusDays(14));
-        req1.setJustification("Q1 Engineering onboarding hardware allocation");
-        req1.setCurrency("USD");
-        req1.setTotalAmount(new BigDecimal("7500.00"));
-        req1.setStatus("DRAFT");
-        req1.setVersion(1);
+        if (!requisitionRepository.existsByOrgIdAndRequisitionNumber(orgId, "REQ-2026-00001")) {
+            Requisition req1 = new Requisition();
+            req1.setOrgId(orgId);
+            req1.setRequisitionNumber("REQ-2026-00001");
+            req1.setTitle("Dell XPS 16 Developer Workstations");
+            req1.setRequesterId(requester.getId());
+            req1.setDepartmentId(itDept.getId());
+            req1.setLocationId(hq.getId());
+            req1.setRequiredByDate(LocalDate.now().plusDays(14));
+            req1.setJustification("Q1 Engineering onboarding hardware allocation");
+            req1.setCurrency("USD");
+            req1.setTotalAmount(new BigDecimal("7500.00"));
+            req1.setStatus("DRAFT");
+            req1.setVersion(1);
 
-        RequisitionLine line1 = new RequisitionLine();
-        line1.setRequisition(req1);
-        line1.setLineNumber(1);
-        line1.setCategoryId(laptopCat.getId());
-        line1.setDescription("Dell XPS 16 OLED Core Ultra 9 / 64GB RAM / 2TB SSD");
-        line1.setQuantity(new BigDecimal("3.00"));
-        line1.setUomId(eaUom.getId());
-        line1.setEstimatedUnitPrice(new BigDecimal("2500.00"));
-        line1.setLineTotal(new BigDecimal("7500.00"));
-        line1.setSpecifications(Map.of("color", "Platinum Silver", "os", "Ubuntu Linux 24.04 LTS"));
-        req1.setLines(List.of(line1));
-        requisitionRepository.save(req1);
+            RequisitionLine line1 = new RequisitionLine();
+            line1.setRequisition(req1);
+            line1.setLineNumber(1);
+            line1.setCategoryId(laptopCat.getId());
+            line1.setDescription("Dell XPS 16 OLED Core Ultra 9 / 64GB RAM / 2TB SSD");
+            line1.setQuantity(new BigDecimal("3.00"));
+            line1.setUomId(eaUom.getId());
+            line1.setEstimatedUnitPrice(new BigDecimal("2500.00"));
+            line1.setLineTotal(new BigDecimal("7500.00"));
+            line1.setSpecifications(Map.of("color", "Platinum Silver", "os", "Ubuntu Linux 24.04 LTS"));
+            req1.setLines(List.of(line1));
+            requisitionRepository.save(req1);
+        }
 
-        Requisition req2 = new Requisition();
-        req2.setOrgId(orgId);
-        req2.setRequisitionNumber("REQ-2026-00002");
-        req2.setTitle("High-Performance GPU Cluster Nodes");
-        req2.setRequesterId(requester.getId());
-        req2.setDepartmentId(itDept.getId());
-        req2.setLocationId(hq.getId());
-        req2.setRequiredByDate(LocalDate.now().plusDays(21));
-        req2.setJustification("AI Model Training infrastructure compute capacity");
-        req2.setCurrency("USD");
-        req2.setTotalAmount(new BigDecimal("28000.00"));
-        req2.setStatus("UNDER_APPROVAL");
-        req2.setVersion(1);
+        if (!requisitionRepository.existsByOrgIdAndRequisitionNumber(orgId, "REQ-2026-00002")) {
+            Requisition req2 = new Requisition();
+            req2.setOrgId(orgId);
+            req2.setRequisitionNumber("REQ-2026-00002");
+            req2.setTitle("High-Performance GPU Cluster Nodes");
+            req2.setRequesterId(requester.getId());
+            req2.setDepartmentId(itDept.getId());
+            req2.setLocationId(hq.getId());
+            req2.setRequiredByDate(LocalDate.now().plusDays(21));
+            req2.setJustification("AI Model Training infrastructure compute capacity");
+            req2.setCurrency("USD");
+            req2.setTotalAmount(new BigDecimal("28000.00"));
+            req2.setStatus("UNDER_APPROVAL");
+            req2.setVersion(1);
 
-        RequisitionLine line2 = new RequisitionLine();
-        line2.setRequisition(req2);
-        line2.setLineNumber(1);
-        line2.setCategoryId(serverCat.getId());
-        line2.setDescription("NVIDIA H100 SXM5 80GB Compute Server Chassis");
-        line2.setQuantity(new BigDecimal("1.00"));
-        line2.setUomId(eaUom.getId());
-        line2.setEstimatedUnitPrice(new BigDecimal("28000.00"));
-        line2.setLineTotal(new BigDecimal("28000.00"));
-        line2.setSpecifications(Map.of("networking", "InfiniBand 400Gbps", "formFactor", "4U Rackmount"));
-        req2.setLines(List.of(line2));
-        req2 = requisitionRepository.save(req2);
+            RequisitionLine line2 = new RequisitionLine();
+            line2.setRequisition(req2);
+            line2.setLineNumber(1);
+            line2.setCategoryId(serverCat.getId());
+            line2.setDescription("NVIDIA H100 SXM5 80GB Compute Server Chassis");
+            line2.setQuantity(new BigDecimal("1.00"));
+            line2.setUomId(eaUom.getId());
+            line2.setEstimatedUnitPrice(new BigDecimal("28000.00"));
+            line2.setLineTotal(new BigDecimal("28000.00"));
+            line2.setSpecifications(Map.of("networking", "InfiniBand 400Gbps", "formFactor", "4U Rackmount"));
+            req2.setLines(List.of(line2));
+            req2 = requisitionRepository.save(req2);
 
-        // Approval workflow instance and step for req2 (immediately accessible to approver@procurex.io)
-        ApprovalInstance instance2 = new ApprovalInstance(orgId, req2.getId(), req2.getVersion(), 2);
-        ApprovalStep step1 = new ApprovalStep(1, "Department Operational Review", "APPROVER", approver.getId(), new BigDecimal("50000.00"), Instant.now().plus(3, ChronoUnit.DAYS));
-        step1.setStatus("IN_PROGRESS");
-        instance2.addStep(step1);
-        ApprovalStep step2 = new ApprovalStep(2, "Executive Capital Review", "APPROVER", null, null, Instant.now().plus(5, ChronoUnit.DAYS));
-        step2.setStatus("PENDING");
-        instance2.addStep(step2);
-        approvalInstanceRepository.save(instance2);
+            // Approval workflow instance and step for req2 (immediately accessible to approver@procurex.io)
+            ApprovalInstance instance2 = new ApprovalInstance(orgId, req2.getId(), req2.getVersion(), 2);
+            ApprovalStep step1 = new ApprovalStep(1, "Department Operational Review", "APPROVER", approver.getId(), new BigDecimal("50000.00"), Instant.now().plus(3, ChronoUnit.DAYS));
+            step1.setStatus("IN_PROGRESS");
+            instance2.addStep(step1);
+            ApprovalStep step2 = new ApprovalStep(2, "Executive Capital Review", "APPROVER", null, null, Instant.now().plus(5, ChronoUnit.DAYS));
+            step2.setStatus("PENDING");
+            instance2.addStep(step2);
+            approvalInstanceRepository.save(instance2);
+        }
 
-        log.info("Demo data seeding completed successfully! Exactly 5 canonical accounts seeded with password 'Demo@ProcureX2026!'.");
+        cleanupAndNormalizeLegacyDemoUsers();
+        log.info("Demo data seeding completed successfully! Exactly 4 canonical accounts seeded with password 'Demo@ProcureX2026!'.");
     }
 
     private void cleanupAndNormalizeLegacyDemoUsers() {
+        String demoPasswordHash = passwordService.hashPassword("Demo@ProcureX2026!");
         Optional<User> optApprover = userRepository.findByNormalizedEmail("approver@procurex.io");
-        Optional<User> optManager = userRepository.findByNormalizedEmail("manager@procurex.io");
         Optional<User> optAdmin = userRepository.findByNormalizedEmail("admin@procurex.io");
         Optional<User> optRequester = userRepository.findByNormalizedEmail("requester@procurex.io");
         Optional<User> optVendor = userRepository.findByNormalizedEmail("vendor@apexsupplies.com");
 
-        // Normalize roles of canonical accounts
+        // Normalize roles and credentials of canonical accounts
         optAdmin.ifPresent(u -> {
             u.setRoles(new HashSet<>(Set.of(Role.ADMINISTRATOR)));
+            u.setPasswordHash(demoPasswordHash);
+            u.setStatus("ACTIVE");
+            u.setFailedLoginAttempts(0);
+            u.setLockedUntil(null);
             u.setFirstName("Procurement");
             u.setLastName("Administrator");
             userRepository.save(u);
         });
         optRequester.ifPresent(u -> {
             u.setRoles(new HashSet<>(Set.of(Role.REQUESTER)));
+            u.setPasswordHash(demoPasswordHash);
+            u.setStatus("ACTIVE");
+            u.setFailedLoginAttempts(0);
+            u.setLockedUntil(null);
             userRepository.save(u);
         });
         optApprover.ifPresent(u -> {
             u.setRoles(new HashSet<>(Set.of(Role.APPROVER)));
+            u.setPasswordHash(demoPasswordHash);
+            u.setStatus("ACTIVE");
+            u.setFailedLoginAttempts(0);
+            u.setLockedUntil(null);
             userRepository.save(u);
         });
         optVendor.ifPresent(u -> {
             u.setRoles(new HashSet<>(Set.of(Role.VENDOR_USER)));
+            u.setPasswordHash(demoPasswordHash);
+            u.setStatus("ACTIVE");
+            u.setFailedLoginAttempts(0);
+            u.setLockedUntil(null);
             userRepository.save(u);
         });
 

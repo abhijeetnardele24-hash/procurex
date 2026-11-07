@@ -220,8 +220,8 @@ export const LoginView: React.FC = () => {
                 className="badge px-2 py-1"
                 style={{
                   background: 'var(--px-warning-bg, #F8ECD1)',
-                  color: 'var(--px-warning, #9A650B)',
-                  border: '1px solid rgba(154, 101, 11, 0.25)',
+                  color: '#5C3D06',
+                  border: '1px solid rgba(92, 61, 6, 0.3)',
                   fontSize: '0.65rem',
                 }}
               >

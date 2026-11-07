@@ -62,3 +62,4 @@ The demonstration environment runs with pre-seeded demo personas:
 - **Department Requester**: `requester@procurex.io` | `Demo@ProcureX2026!`
 - **Financial / Technical Approver**: `approver@procurex.io` | `Demo@ProcureX2026!`
 - **Supplier Portal User**: `vendor@apexsupplies.com` | `Demo@ProcureX2026!`
+
