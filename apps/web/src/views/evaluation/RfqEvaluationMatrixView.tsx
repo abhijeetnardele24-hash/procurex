@@ -8,6 +8,7 @@ import {
   AwardResponse,
 } from '../../api/evaluationApi';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   ArrowLeft,
   Award,
@@ -459,217 +460,205 @@ export const RfqEvaluationMatrixView: React.FC = () => {
       </div>
 
       {/* Score Modal */}
-      {showScoreModal && scoringBid && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <form onSubmit={handleSaveScore}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">Score Proposal: {scoringBid.vendorName}</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowScoreModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted mb-3">
-                    Weighted scoring: Commercial (40%), Technical (30%), Delivery (20%), Quality (10%).
-                  </p>
-
-                  <div className="row g-3 mb-3">
-                    <div className="col-6">
-                      <label className="form-label small fw-semibold">
-                        Commercial / Price (40%)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        value={commScore}
-                        onChange={(e) => setCommScore(parseFloat(e.target.value) || 0)}
-                        required
-                      />
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label small fw-semibold">
-                        Technical Capability (30%)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        value={techScore}
-                        onChange={(e) => setTechScore(parseFloat(e.target.value) || 0)}
-                        required
-                      />
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label small fw-semibold">
-                        Delivery & SLA (20%)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        value={delScore}
-                        onChange={(e) => setDelScore(parseFloat(e.target.value) || 0)}
-                        required
-                      />
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label small fw-semibold">
-                        Quality & Warranty (10%)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        value={qualScore}
-                        onChange={(e) => setQualScore(parseFloat(e.target.value) || 0)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="alert alert-info py-2 d-flex justify-content-between align-items-center mb-3">
-                    <span className="small fw-semibold">Projected Composite Score:</span>
-                    <span className="fs-5 fw-bold text-primary">{previewComposite} / 100</span>
-                  </div>
-
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Evaluator Remarks</label>
-                    <textarea
-                      rows={3}
-                      className="form-control"
-                      placeholder="Technical merits, risk observations, or commercial notes..."
-                      value={evalComments}
-                      onChange={(e) => setEvalComments(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowScoreModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={savingScore}>
-                    {savingScore ? 'Saving Score...' : 'Submit Evaluation Score'}
-                  </button>
-                </div>
-              </form>
+      <ModalDialog
+        isOpen={Boolean(showScoreModal && scoringBid)}
+        title={scoringBid ? `Score Proposal: ${scoringBid.vendorName}` : 'Score Proposal'}
+        subtitle="Weighted scoring: Commercial (40%), Technical (30%), Delivery (20%), Quality (10%)."
+        onClose={() => setShowScoreModal(false)}
+        closeDisabled={savingScore}
+      >
+        {scoringBid && (
+          <form onSubmit={handleSaveScore}>
+            <div className="row g-3 mb-3">
+              <div className="col-6">
+                <label htmlFor="eval-comm-score" className="form-label-px">
+                  Commercial / Price (40%)
+                </label>
+                <input
+                  id="eval-comm-score"
+                  type="number"
+                  min="0"
+                  max="100"
+                  className="form-control-px tabular-nums"
+                  value={commScore}
+                  onChange={(e) => setCommScore(parseFloat(e.target.value) || 0)}
+                  required
+                />
+              </div>
+              <div className="col-6">
+                <label htmlFor="eval-tech-score" className="form-label-px">
+                  Technical Capability (30%)
+                </label>
+                <input
+                  id="eval-tech-score"
+                  type="number"
+                  min="0"
+                  max="100"
+                  className="form-control-px tabular-nums"
+                  value={techScore}
+                  onChange={(e) => setTechScore(parseFloat(e.target.value) || 0)}
+                  required
+                />
+              </div>
+              <div className="col-6">
+                <label htmlFor="eval-del-score" className="form-label-px">
+                  Delivery & SLA (20%)
+                </label>
+                <input
+                  id="eval-del-score"
+                  type="number"
+                  min="0"
+                  max="100"
+                  className="form-control-px tabular-nums"
+                  value={delScore}
+                  onChange={(e) => setDelScore(parseFloat(e.target.value) || 0)}
+                  required
+                />
+              </div>
+              <div className="col-6">
+                <label htmlFor="eval-qual-score" className="form-label-px">
+                  Quality & Warranty (10%)
+                </label>
+                <input
+                  id="eval-qual-score"
+                  type="number"
+                  min="0"
+                  max="100"
+                  className="form-control-px tabular-nums"
+                  value={qualScore}
+                  onChange={(e) => setQualScore(parseFloat(e.target.value) || 0)}
+                  required
+                />
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+
+            <div className="alert-px alert-px-info py-2 px-3 d-flex justify-content-between align-items-center mb-3">
+              <span className="small fw-semibold">Projected Composite Score:</span>
+              <span className="fs-5 fw-bold text-primary tabular-nums">{previewComposite} / 100</span>
+            </div>
+
+            <div className="mb-3">
+              <label htmlFor="eval-remarks" className="form-label-px">Evaluator Remarks</label>
+              <textarea
+                id="eval-remarks"
+                rows={3}
+                className="form-control-px"
+                placeholder="Technical merits, risk observations, or commercial notes..."
+                value={evalComments}
+                onChange={(e) => setEvalComments(e.target.value)}
+              />
+            </div>
+
+            <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+              <button
+                type="button"
+                className="btn-px btn-px-sm btn-px-secondary"
+                onClick={() => setShowScoreModal(false)}
+                disabled={savingScore}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-px btn-px-sm btn-px-primary" disabled={savingScore}>
+                {savingScore ? 'Saving Score...' : 'Submit Evaluation Score'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
 
       {/* Award Modal */}
-      {showAwardModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-lg">
-            <div className="modal-content">
-              <form onSubmit={handleAuthorizeAward}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">
-                    {isNoAward ? 'Authorize No-Award Outcome' : 'Authorize Final Sourcing Award'}
-                  </h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowAwardModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  {!isNoAward && (
-                    <div className="mb-3">
-                      <label className="form-label small fw-semibold">Select Winning Quotation</label>
-                      <select
-                        className="form-select"
-                        value={selectedQuoteId}
-                        onChange={(e) => setSelectedQuoteId(e.target.value)}
-                        required
-                      >
-                        {matrix.bids.map((b) => (
-                          <option key={b.quotationId} value={b.quotationId}>
-                            #{b.rank} - {b.vendorName} ({b.quotationNumber}) - $
-                            {Number(b.normalizedTotalAmount).toFixed(2)} {matrix.baseCurrency}
-                            {b.isLowestPrice ? ' [Lowest Price]' : ''} (Score: {b.compositeScore})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {requiresJustification && (
-                    <div className="alert alert-warning">
-                      <h6 className="fw-bold mb-1 d-flex align-items-center gap-1">
-                        <AlertTriangle size={16} /> Non-Lowest Price Bid Selected
-                      </h6>
-                      <p className="small mb-2">
-                        You have selected a proposal that is not the lowest price. A mandatory
-                        commercial and technical justification is required by procurement governance
-                        rules (FR-EVL-007).
-                      </p>
-                      <label className="form-label small fw-semibold">
-                        Non-Lowest Price Justification *
-                      </label>
-                      <textarea
-                        rows={3}
-                        className="form-control"
-                        required
-                        placeholder="Detail the technical superiority, warranty terms, SLA, or total cost of ownership justification..."
-                        value={nonLowestJustification}
-                        onChange={(e) => setNonLowestJustification(e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">
-                      Decision Rationale & Executive Summary *
-                    </label>
-                    <textarea
-                      rows={3}
-                      className="form-control"
-                      required
-                      placeholder="Formal statement of evaluation decision for audit and contract issuance..."
-                      value={decisionRationale}
-                      onChange={(e) => setDecisionRationale(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowAwardModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={`btn ${isNoAward ? 'btn-danger' : 'btn-success'}`}
-                    disabled={authorizingAward || !decisionRationale.trim()}
-                  >
-                    {authorizingAward
-                      ? 'Authorizing...'
-                      : isNoAward
-                      ? 'Confirm No-Award Resolution'
-                      : 'Authorize Sourcing Award'}
-                  </button>
-                </div>
-              </form>
+      <ModalDialog
+        isOpen={showAwardModal}
+        title={isNoAward ? 'Authorize No-Award Outcome' : 'Authorize Final Sourcing Award'}
+        onClose={() => setShowAwardModal(false)}
+        closeDisabled={authorizingAward}
+        maxWidth="720px"
+      >
+        <form onSubmit={handleAuthorizeAward}>
+          {!isNoAward && (
+            <div className="mb-3">
+              <label htmlFor="eval-award-quote-select" className="form-label-px">Select Winning Quotation</label>
+              <select
+                id="eval-award-quote-select"
+                className="form-control-px"
+                value={selectedQuoteId}
+                onChange={(e) => setSelectedQuoteId(e.target.value)}
+                required
+              >
+                {matrix.bids.map((b) => (
+                  <option key={b.quotationId} value={b.quotationId}>
+                    #{b.rank} - {b.vendorName} ({b.quotationNumber}) - $
+                    {Number(b.normalizedTotalAmount).toFixed(2)} {matrix.baseCurrency}
+                    {b.isLowestPrice ? ' [Lowest Price]' : ''} (Score: {b.compositeScore})
+                  </option>
+                ))}
+              </select>
             </div>
+          )}
+
+          {requiresJustification && (
+            <div className="alert-px alert-px-warning p-3 mb-3">
+              <h6 className="fw-bold mb-1 d-flex align-items-center gap-1">
+                <AlertTriangle size={16} /> Non-Lowest Price Bid Selected
+              </h6>
+              <p className="small mb-2">
+                You have selected a proposal that is not the lowest price. A mandatory
+                commercial and technical justification is required by procurement governance
+                rules (FR-EVL-007).
+              </p>
+              <label htmlFor="eval-non-lowest-justification" className="form-label-px">
+                Non-Lowest Price Justification *
+              </label>
+              <textarea
+                id="eval-non-lowest-justification"
+                rows={3}
+                className="form-control-px"
+                required
+                placeholder="Detail the technical superiority, warranty terms, SLA, or total cost of ownership justification..."
+                value={nonLowestJustification}
+                onChange={(e) => setNonLowestJustification(e.target.value)}
+              />
+            </div>
+          )}
+
+          <div className="mb-3">
+            <label htmlFor="eval-decision-rationale" className="form-label-px">
+              Decision Rationale & Executive Summary *
+            </label>
+            <textarea
+              id="eval-decision-rationale"
+              rows={3}
+              className="form-control-px"
+              required
+              placeholder="Formal statement of evaluation decision for audit and contract issuance..."
+              value={decisionRationale}
+              onChange={(e) => setDecisionRationale(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowAwardModal(false)}
+              disabled={authorizingAward}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={`btn-px btn-px-sm ${isNoAward ? 'btn-px-danger' : 'btn-px-success'}`}
+              disabled={authorizingAward || !decisionRationale.trim()}
+            >
+              {authorizingAward
+                ? 'Authorizing...'
+                : isNoAward
+                ? 'Confirm No-Award Resolution'
+                : 'Authorize Sourcing Award'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

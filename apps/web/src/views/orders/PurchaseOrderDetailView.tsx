@@ -14,6 +14,7 @@ import {
   DiscrepancyType,
 } from '../../api/receiptApi';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   ArrowLeft,
   Printer,
@@ -710,476 +711,439 @@ export const PurchaseOrderDetailView: React.FC = () => {
       </div>
 
       {/* Record Receipt Modal */}
-      {showReceiptModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-lg">
-            <div className="modal-content">
-              <form onSubmit={handleRecordReceipt}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold d-flex align-items-center gap-2">
-                    <Package size={20} className="text-primary" /> Record Goods / Services Receipt
-                  </h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowReceiptModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted mb-3">
-                    Record delivered quantities against order <strong>{order.poNumber}</strong>. Cumulative
-                    accepted quantities cannot exceed ordered quantities (FR-REC-003).
-                  </p>
-
-                  <div className="row g-3 mb-3">
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold">Delivery Note / Challan #</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. DN-2026-0044"
-                        value={deliveryNote}
-                        onChange={(e) => setDeliveryNote(e.target.value)}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold">Carrier / Courier</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. FedEx, BlueDart"
-                        value={carrier}
-                        onChange={(e) => setCarrier(e.target.value)}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold">Waybill / Tracking #</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. TRK-8821990"
-                        value={trackingNum}
-                        onChange={(e) => setTrackingNum(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <h6 className="fw-bold mb-2">Item Delivery Inspection</h6>
-                  <div className="table-responsive mb-3">
-                    <table className="table table-sm table-bordered align-middle">
-                      <thead className="table-light small">
-                        <tr>
-                          <th>Description</th>
-                          <th style={{ width: '100px' }} className="text-end">Ordered</th>
-                          <th style={{ width: '130px' }}>Accepted Qty *</th>
-                          <th style={{ width: '130px' }}>Rejected Qty</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {receiptLines.map((line, idx) => (
-                          <tr key={line.poLineId}>
-                            <td className="small">{line.description}</td>
-                            <td className="text-end fw-bold">{line.orderedQty}</td>
-                            <td>
-                              <input
-                                type="number"
-                                step="1"
-                                min="0"
-                                max={line.orderedQty}
-                                className="form-control form-control-sm"
-                                required
-                                value={line.acceptedQty}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value) || 0;
-                                  setReceiptLines((prev) => {
-                                    const next = [...prev];
-                                    next[idx] = { ...next[idx], acceptedQty: val };
-                                    return next;
-                                  });
-                                }}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                step="1"
-                                min="0"
-                                className="form-control form-control-sm"
-                                value={line.rejectedQty}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value) || 0;
-                                  setReceiptLines((prev) => {
-                                    const next = [...prev];
-                                    next[idx] = { ...next[idx], rejectedQty: val };
-                                    return next;
-                                  });
-                                }}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Discrepancy reporting toggle */}
-                  <div className="card p-3 bg-light border-0">
-                    <div className="form-check">
-                      <input
-                        type="checkbox"
-                        className="form-check-input"
-                        id="hasDiscCheck"
-                        checked={hasDiscrepancy}
-                        onChange={(e) => setHasDiscrepancy(e.target.checked)}
-                      />
-                      <label className="form-check-label fw-semibold small" htmlFor="hasDiscCheck">
-                        Report Delivery Discrepancy (damaged items, shortage, incorrect specification)
-                      </label>
-                    </div>
-
-                    {hasDiscrepancy && (
-                      <div className="mt-3">
-                        <div className="row g-2 mb-2">
-                          <div className="col-md-5">
-                            <label className="form-label small">Affected Line</label>
-                            <select
-                              className="form-select form-select-sm"
-                              value={discLineId}
-                              onChange={(e) => setDiscLineId(e.target.value)}
-                            >
-                              {receiptLines.map((l) => (
-                                <option key={l.poLineId} value={l.poLineId}>
-                                  {l.description}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="col-md-4">
-                            <label className="form-label small">Discrepancy Type</label>
-                            <select
-                              className="form-select form-select-sm"
-                              value={discType}
-                              onChange={(e) => setDiscType(e.target.value as DiscrepancyType)}
-                            >
-                              <option value="DAMAGED">Damaged Goods</option>
-                              <option value="DEFECTIVE">Defective / Non-Functional</option>
-                              <option value="SHORT_SHIPMENT">Short Shipment</option>
-                              <option value="INCORRECT_SPECIFICATION">Incorrect Specification</option>
-                              <option value="OTHER">Other Discrepancy</option>
-                            </select>
-                          </div>
-                          <div className="col-md-3">
-                            <label className="form-label small">Affected Qty</label>
-                            <input
-                              type="number"
-                              min="1"
-                              className="form-control form-control-sm"
-                              value={discQty}
-                              onChange={(e) => setDiscQty(parseFloat(e.target.value) || 1)}
-                            />
-                          </div>
-                        </div>
-                        <label className="form-label small">Discrepancy Description & Findings *</label>
-                        <textarea
-                          rows={2}
-                          className="form-control form-control-sm"
-                          required={hasDiscrepancy}
-                          placeholder="Detail package condition, damaged seals, or serial mismatches..."
-                          value={discDesc}
-                          onChange={(e) => setDiscDesc(e.target.value)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowReceiptModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>
-                    {actionLoading ? 'Recording Receipt...' : 'Confirm Delivery Receipt'}
-                  </button>
-                </div>
-              </form>
+      <ModalDialog
+        isOpen={showReceiptModal}
+        title="Record Goods / Services Receipt"
+        subtitle={`Record delivered quantities against order ${order.poNumber}. Cumulative accepted quantities cannot exceed ordered quantities (FR-REC-003).`}
+        onClose={() => setShowReceiptModal(false)}
+        closeDisabled={actionLoading}
+        maxWidth="780px"
+      >
+        <form onSubmit={handleRecordReceipt}>
+          <div className="row g-3 mb-3">
+            <div className="col-md-4">
+              <label htmlFor="rec-delivery-note" className="form-label-px">Delivery Note / Challan #</label>
+              <input
+                id="rec-delivery-note"
+                type="text"
+                className="form-control-px"
+                placeholder="e.g. DN-2026-0044"
+                value={deliveryNote}
+                onChange={(e) => setDeliveryNote(e.target.value)}
+              />
+            </div>
+            <div className="col-md-4">
+              <label htmlFor="rec-carrier" className="form-label-px">Carrier / Courier</label>
+              <input
+                id="rec-carrier"
+                type="text"
+                className="form-control-px"
+                placeholder="e.g. FedEx, BlueDart"
+                value={carrier}
+                onChange={(e) => setCarrier(e.target.value)}
+              />
+            </div>
+            <div className="col-md-4">
+              <label htmlFor="rec-tracking" className="form-label-px">Waybill / Tracking #</label>
+              <input
+                id="rec-tracking"
+                type="text"
+                className="form-control-px"
+                placeholder="e.g. TRK-8821990"
+                value={trackingNum}
+                onChange={(e) => setTrackingNum(e.target.value)}
+              />
             </div>
           </div>
-        </div>
-      )}
+
+          <h6 className="fw-bold mb-2">Item Delivery Inspection</h6>
+          <div className="table-enterprise-container mb-3">
+            <div className="table-scroll">
+              <table className="table-enterprise">
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th style={{ width: '100px' }} className="text-end">Ordered</th>
+                    <th style={{ width: '130px' }}>Accepted Qty *</th>
+                    <th style={{ width: '130px' }}>Rejected Qty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {receiptLines.map((line, idx) => (
+                    <tr key={line.poLineId}>
+                      <td className="small">{line.description}</td>
+                      <td className="text-end fw-bold tabular-nums">{line.orderedQty}</td>
+                      <td>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          max={line.orderedQty}
+                          aria-label={`Accepted quantity for ${line.description}`}
+                          className="form-control-px tabular-nums"
+                          required
+                          value={line.acceptedQty}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setReceiptLines((prev) => {
+                              const next = [...prev];
+                              next[idx] = { ...next[idx], acceptedQty: val };
+                              return next;
+                            });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          aria-label={`Rejected quantity for ${line.description}`}
+                          className="form-control-px tabular-nums"
+                          value={line.rejectedQty}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setReceiptLines((prev) => {
+                              const next = [...prev];
+                              next[idx] = { ...next[idx], rejectedQty: val };
+                              return next;
+                            });
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Discrepancy reporting toggle */}
+          <div className="surface-subtle p-3 mb-3">
+            <div className="form-check">
+              <input
+                type="checkbox"
+                className="form-check-input"
+                id="hasDiscCheck"
+                checked={hasDiscrepancy}
+                onChange={(e) => setHasDiscrepancy(e.target.checked)}
+              />
+              <label className="form-check-label fw-semibold small" htmlFor="hasDiscCheck">
+                Report Delivery Discrepancy (damaged items, shortage, incorrect specification)
+              </label>
+            </div>
+
+            {hasDiscrepancy && (
+              <div className="mt-3">
+                <div className="row g-2 mb-2">
+                  <div className="col-md-5">
+                    <label htmlFor="rec-disc-line" className="form-label-px">Affected Line</label>
+                    <select
+                      id="rec-disc-line"
+                      className="form-control-px"
+                      value={discLineId}
+                      onChange={(e) => setDiscLineId(e.target.value)}
+                    >
+                      {receiptLines.map((l) => (
+                        <option key={l.poLineId} value={l.poLineId}>
+                          {l.description}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-md-4">
+                    <label htmlFor="rec-disc-type" className="form-label-px">Discrepancy Type</label>
+                    <select
+                      id="rec-disc-type"
+                      className="form-control-px"
+                      value={discType}
+                      onChange={(e) => setDiscType(e.target.value as DiscrepancyType)}
+                    >
+                      <option value="DAMAGED">Damaged Goods</option>
+                      <option value="DEFECTIVE">Defective / Non-Functional</option>
+                      <option value="SHORT_SHIPMENT">Short Shipment</option>
+                      <option value="INCORRECT_SPECIFICATION">Incorrect Specification</option>
+                      <option value="OTHER">Other Discrepancy</option>
+                    </select>
+                  </div>
+                  <div className="col-md-3">
+                    <label htmlFor="rec-disc-qty" className="form-label-px">Affected Qty</label>
+                    <input
+                      id="rec-disc-qty"
+                      type="number"
+                      min="1"
+                      className="form-control-px tabular-nums"
+                      value={discQty}
+                      onChange={(e) => setDiscQty(parseFloat(e.target.value) || 1)}
+                    />
+                  </div>
+                </div>
+                <label htmlFor="rec-disc-desc" className="form-label-px">Discrepancy Description & Findings *</label>
+                <textarea
+                  id="rec-disc-desc"
+                  rows={2}
+                  className="form-control-px"
+                  required={hasDiscrepancy}
+                  placeholder="Detail package condition, damaged seals, or serial mismatches..."
+                  value={discDesc}
+                  onChange={(e) => setDiscDesc(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowReceiptModal(false)}
+              disabled={actionLoading}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-px btn-px-sm btn-px-primary" disabled={actionLoading}>
+              {actionLoading ? 'Recording Receipt...' : 'Confirm Delivery Receipt'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Short Close Modal */}
-      {showShortCloseModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <form onSubmit={handleShortClose}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold text-warning d-flex align-items-center gap-2">
-                    <AlertTriangle size={20} /> Short Close Partially Received PO
-                  </h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowShortCloseModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted mb-3">
-                    Short-closing permanently marks this order as <strong>COMPLETED</strong> without awaiting
-                    the remainder of unfulfilled quantities (FR-REC-005). This action will be audited.
-                  </p>
-                  <label className="form-label small fw-semibold">Short-Close Operational Reason *</label>
-                  <textarea
-                    rows={3}
-                    className="form-control"
-                    required
-                    placeholder="Provide justification (e.g. supplier discontinued residual production, project closed)..."
-                    value={shortCloseReason}
-                    onChange={(e) => setShortCloseReason(e.target.value)}
-                  />
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowShortCloseModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-warning"
-                    disabled={actionLoading || !shortCloseReason.trim()}
-                  >
-                    {actionLoading ? 'Short-Closing...' : 'Confirm Short Close'}
-                  </button>
-                </div>
-              </form>
-            </div>
+      <ModalDialog
+        isOpen={showShortCloseModal}
+        title="Short Close Partially Received PO"
+        subtitle="Short-closing permanently marks this order as COMPLETED without awaiting the remainder of unfulfilled quantities (FR-REC-005). This action will be audited."
+        titleClassName="text-warning"
+        onClose={() => setShowShortCloseModal(false)}
+        closeDisabled={actionLoading}
+      >
+        <form onSubmit={handleShortClose}>
+          <div className="mb-3">
+            <label htmlFor="po-short-close-reason" className="form-label-px">Short-Close Operational Reason *</label>
+            <textarea
+              id="po-short-close-reason"
+              rows={3}
+              className="form-control-px"
+              required
+              placeholder="Provide justification (e.g. supplier discontinued residual production, project closed)..."
+              value={shortCloseReason}
+              onChange={(e) => setShortCloseReason(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowShortCloseModal(false)}
+              disabled={actionLoading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-secondary"
+              style={{ borderColor: 'var(--px-warning, #9A650B)', color: 'var(--px-warning, #9A650B)' }}
+              disabled={actionLoading || !shortCloseReason.trim()}
+            >
+              {actionLoading ? 'Short-Closing...' : 'Confirm Short Close'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Acknowledge Modal */}
-      {showAckModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <form onSubmit={handleAcknowledge}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">Acknowledge Purchase Order</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowAckModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted mb-3">
-                    Confirm acceptance of this order and provide your internal Sales Order reference.
-                  </p>
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">
-                      Supplier Reference / Sales Order # *
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      required
-                      placeholder="e.g. SO-2026-9901"
-                      value={ackRef}
-                      onChange={(e) => setAckRef(e.target.value)}
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">
-                      Estimated Delivery Date
-                    </label>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={ackDeliveryDate}
-                      onChange={(e) => setAckDeliveryDate(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowAckModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>
-                    {actionLoading ? 'Confirming...' : 'Confirm Acknowledgement'}
-                  </button>
-                </div>
-              </form>
-            </div>
+      <ModalDialog
+        isOpen={showAckModal}
+        title="Acknowledge Purchase Order"
+        subtitle="Confirm acceptance of this order and provide your internal Sales Order reference."
+        onClose={() => setShowAckModal(false)}
+        closeDisabled={actionLoading}
+      >
+        <form onSubmit={handleAcknowledge}>
+          <div className="mb-3">
+            <label htmlFor="po-ack-ref" className="form-label-px">
+              Supplier Reference / Sales Order # *
+            </label>
+            <input
+              id="po-ack-ref"
+              type="text"
+              className="form-control-px"
+              required
+              placeholder="e.g. SO-2026-9901"
+              value={ackRef}
+              onChange={(e) => setAckRef(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+          <div className="mb-3">
+            <label htmlFor="po-ack-delivery-date" className="form-label-px">
+              Estimated Delivery Date
+            </label>
+            <input
+              id="po-ack-delivery-date"
+              type="date"
+              className="form-control-px"
+              value={ackDeliveryDate}
+              onChange={(e) => setAckDeliveryDate(e.target.value)}
+            />
+          </div>
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowAckModal(false)}
+              disabled={actionLoading}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-px btn-px-sm btn-px-primary" disabled={actionLoading}>
+              {actionLoading ? 'Confirming...' : 'Confirm Acknowledgement'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Cancel Modal */}
-      {showCancelModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <form onSubmit={handleCancel}>
-                <div className="modal-header">
-                  <h5 className="modal-title text-danger fw-bold">Cancel Purchase Order</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowCancelModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted mb-3">
-                    Cancelling this order is an irreversible procurement action and will be audited.
-                  </p>
-                  <label className="form-label small fw-semibold">Cancellation Reason *</label>
-                  <textarea
-                    rows={3}
-                    className="form-control"
-                    required
-                    placeholder="Provide explicit operational rationale for order cancellation..."
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                  />
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowCancelModal(false)}
-                  >
-                    Keep Order Active
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-danger"
-                    disabled={actionLoading || !cancelReason.trim()}
-                  >
-                    {actionLoading ? 'Cancelling...' : 'Confirm Cancellation'}
-                  </button>
-                </div>
-              </form>
-            </div>
+      <ModalDialog
+        isOpen={showCancelModal}
+        title="Cancel Purchase Order"
+        subtitle="Cancelling this order is an irreversible procurement action and will be audited."
+        titleClassName="text-danger"
+        onClose={() => setShowCancelModal(false)}
+        closeDisabled={actionLoading}
+      >
+        <form onSubmit={handleCancel}>
+          <div className="mb-3">
+            <label htmlFor="po-cancel-reason" className="form-label-px">Cancellation Reason *</label>
+            <textarea
+              id="po-cancel-reason"
+              rows={3}
+              className="form-control-px"
+              required
+              placeholder="Provide explicit operational rationale for order cancellation..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowCancelModal(false)}
+              disabled={actionLoading}
+            >
+              Keep Order Active
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-danger"
+              disabled={actionLoading || !cancelReason.trim()}
+            >
+              {actionLoading ? 'Cancelling...' : 'Confirm Cancellation'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Revise / Change Order Modal */}
-      {showReviseModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-lg">
-            <div className="modal-content">
-              <form onSubmit={handleRevise}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">Material Change Order (Revision r{order.revision + 1})</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowReviseModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted mb-3">
-                    Modifying line quantities or unit prices will increment the PO revision number
-                    and preserve an immutable snapshot in audit history (FR-PO-009).
-                  </p>
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Change Order Reason *</label>
-                    <textarea
-                      rows={2}
-                      className="form-control"
-                      required
-                      placeholder="e.g. Scope adjustment, unit price renegotiation..."
-                      value={revisionReason}
-                      onChange={(e) => setRevisionReason(e.target.value)}
-                    />
-                  </div>
+      <ModalDialog
+        isOpen={showReviseModal}
+        title={`Material Change Order (Revision r${order.revision + 1})`}
+        subtitle="Modifying line quantities or unit prices will increment the PO revision number and preserve an immutable snapshot in audit history (FR-PO-009)."
+        onClose={() => setShowReviseModal(false)}
+        closeDisabled={actionLoading}
+        maxWidth="760px"
+      >
+        <form onSubmit={handleRevise}>
+          <div className="mb-3">
+            <label htmlFor="po-revision-reason" className="form-label-px">Change Order Reason *</label>
+            <textarea
+              id="po-revision-reason"
+              rows={2}
+              className="form-control-px"
+              required
+              placeholder="e.g. Scope adjustment, unit price renegotiation..."
+              value={revisionReason}
+              onChange={(e) => setRevisionReason(e.target.value)}
+            />
+          </div>
 
-                  <h6 className="fw-bold mb-2">Revise Line Quantities & Unit Prices</h6>
-                  <div className="table-responsive">
-                    <table className="table table-sm table-bordered align-middle">
-                      <thead className="table-light small">
-                        <tr>
-                          <th>Description</th>
-                          <th style={{ width: '120px' }}>Quantity</th>
-                          <th style={{ width: '140px' }}>Unit Price ($)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {reviseLines.map((line, idx) => (
-                          <tr key={idx}>
-                            <td>{line.description}</td>
-                            <td>
-                              <input
-                                type="number"
-                                step="1"
-                                min="0.0001"
-                                className="form-control form-control-sm"
-                                value={line.quantity}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value) || 0;
-                                  setReviseLines((prev) => {
-                                    const next = [...prev];
-                                    next[idx] = { ...next[idx], quantity: val };
-                                    return next;
-                                  });
-                                }}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                className="form-control form-control-sm"
-                                value={line.unitPrice}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value) || 0;
-                                  setReviseLines((prev) => {
-                                    const next = [...prev];
-                                    next[idx] = { ...next[idx], unitPrice: val };
-                                    return next;
-                                  });
-                                }}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowReviseModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={actionLoading || !revisionReason.trim()}
-                  >
-                    {actionLoading ? 'Saving Change Order...' : 'Authorize Change Order'}
-                  </button>
-                </div>
-              </form>
+          <h6 className="fw-bold mb-2">Revise Line Quantities & Unit Prices</h6>
+          <div className="table-enterprise-container mb-3">
+            <div className="table-scroll">
+              <table className="table-enterprise">
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th style={{ width: '120px' }}>Quantity</th>
+                    <th style={{ width: '140px' }}>Unit Price ($)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reviseLines.map((line, idx) => (
+                    <tr key={idx}>
+                      <td>{line.description}</td>
+                      <td>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0.0001"
+                          aria-label={`Revised quantity for ${line.description}`}
+                          className="form-control-px tabular-nums"
+                          value={line.quantity}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setReviseLines((prev) => {
+                              const next = [...prev];
+                              next[idx] = { ...next[idx], quantity: val };
+                              return next;
+                            });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          aria-label={`Revised unit price for ${line.description}`}
+                          className="form-control-px tabular-nums"
+                          value={line.unitPrice}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setReviseLines((prev) => {
+                              const next = [...prev];
+                              next[idx] = { ...next[idx], unitPrice: val };
+                              return next;
+                            });
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-        </div>
-      )}
+
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowReviseModal(false)}
+              disabled={actionLoading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-primary"
+              disabled={actionLoading || !revisionReason.trim()}
+            >
+              {actionLoading ? 'Saving Change Order...' : 'Authorize Change Order'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

@@ -3,7 +3,10 @@ import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rfqApi, RfqDetail, RfqClarification } from '../../api/rfqApi';
 import { quotationApi, QuotationSummary } from '../../api/quotationApi';
+import { vendorApi } from '../../api/vendorApi';
+import { Vendor } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   Clock,
   FileText,
@@ -41,8 +44,57 @@ export const RfqDetailView: React.FC = () => {
   const [clarBroadcast, setClarBroadcast] = useState(true);
   const [postingClar, setPostingClar] = useState(false);
 
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [availableVendors, setAvailableVendors] = useState<Vendor[]>([]);
+  const [loadingVendors, setLoadingVendors] = useState(false);
+  const [vendorLoadError, setVendorLoadError] = useState<string | null>(null);
+  const [selectedVendorIds, setSelectedVendorIds] = useState<string[]>([]);
+  const [invitingVendors, setInvitingVendors] = useState(false);
+
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+
+  const handleOpenInviteModal = async () => {
+    setShowInviteModal(true);
+    setSelectedVendorIds([]);
+    setVendorLoadError(null);
+    setLoadingVendors(true);
+    try {
+      const vendors = await vendorApi.listVendors('APPROVED');
+      const approved = vendors.filter((v) => v.status === 'APPROVED');
+      setAvailableVendors(approved);
+    } catch (err: any) {
+      setVendorLoadError(err?.message || 'Failed to load approved suppliers.');
+      setAvailableVendors([]);
+    } finally {
+      setLoadingVendors(false);
+    }
+  };
+
+  const handleToggleVendorSelection = (vendorId: string) => {
+    setSelectedVendorIds((prev) =>
+      prev.includes(vendorId) ? prev.filter((item) => item !== vendorId) : [...prev, vendorId]
+    );
+  };
+
+  const handleInviteSelectedVendors = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id || selectedVendorIds.length === 0) return;
+    setInvitingVendors(true);
+    setActionError(null);
+    setVendorLoadError(null);
+    try {
+      const updated = await rfqApi.inviteVendors(id, selectedVendorIds);
+      setRfq(updated);
+      setShowInviteModal(false);
+      setSelectedVendorIds([]);
+      setActionSuccess(`Invited ${selectedVendorIds.length} approved supplier(s) to this RFQ.`);
+    } catch (err: any) {
+      setVendorLoadError(err?.message || 'Failed to invite selected suppliers.');
+    } finally {
+      setInvitingVendors(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -395,21 +447,15 @@ export const RfqDetailView: React.FC = () => {
 
       {/* Tab 2: Invited Vendors */}
       {activeTab === 'vendors' && !isVendor && (
-        <div
-          className="card border-0 shadow-sm"
-          style={{
-            background: 'rgba(255, 255, 255, 0.95)',
-            borderRadius: 12,
-            border: '1px solid rgba(220, 210, 200, 0.4)',
-          }}
-        >
+        <div className="surface-card">
           <div className="card-body p-4">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <h5 className="h6 fw-bold mb-0">Participating Suppliers</h5>
               {isAdmin && rfq.status !== 'CLOSED' && rfq.status !== 'AWARDED' && (
                 <button
-                  className="btn btn-sm btn-outline-dark d-inline-flex align-items-center gap-1"
-                  onClick={() => alert('Invite additional vendors via admin dialog')}
+                  type="button"
+                  className="btn-px btn-px-sm btn-px-secondary d-inline-flex align-items-center gap-1"
+                  onClick={handleOpenInviteModal}
                 >
                   <UserPlus size={14} /> Invite Supplier
                 </button>
@@ -437,9 +483,7 @@ export const RfqDetailView: React.FC = () => {
                           <div className="fw-semibold text-dark">{inv.vendorName}</div>
                         </td>
                         <td>
-                          <span className="badge bg-info-subtle text-info border">
-                            {inv.status}
-                          </span>
+                          <StatusBadge status={inv.status} />
                         </td>
                         <td className="text-muted small">
                           {new Date(inv.invitedAt).toLocaleDateString()}
@@ -604,134 +648,213 @@ export const RfqDetailView: React.FC = () => {
         </div>
       )}
 
-      {/* Extend Deadline Modal */}
-      {showExtendModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: 16 }}>
-              <div className="modal-header border-bottom">
-                <h5 className="modal-title fw-bold">Extend Response Deadline</h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setShowExtendModal(false)}
-                />
+      {/* Invite Eligible Suppliers Modal */}
+      <ModalDialog
+        isOpen={showInviteModal}
+        title="Invite Eligible Suppliers"
+        subtitle="Only APPROVED suppliers can be invited to participate in this RFQ."
+        onClose={() => setShowInviteModal(false)}
+        closeDisabled={invitingVendors}
+        maxWidth="620px"
+      >
+        <form onSubmit={handleInviteSelectedVendors}>
+          {vendorLoadError && (
+            <div className="alert-px alert-px-danger py-2 small mb-3" role="alert">
+              {vendorLoadError}
+            </div>
+          )}
+
+          {loadingVendors ? (
+            <div className="text-center py-4 text-muted small">
+              Loading approved suppliers...
+            </div>
+          ) : (() => {
+            const alreadyInvited = new Set(rfq.invitations.map((inv) => inv.vendorId));
+            const eligible = availableVendors.filter((v) => !alreadyInvited.has(v.id));
+
+            if (availableVendors.length === 0) {
+              return (
+                <div className="alert-px alert-px-warning py-3 small mb-0">
+                  No approved suppliers are currently registered in the vendor directory.
+                </div>
+              );
+            }
+
+            if (eligible.length === 0) {
+              return (
+                <div className="alert-px alert-px-info py-3 small mb-0">
+                  All {availableVendors.length} approved supplier(s) have already been invited to this RFQ.
+                </div>
+              );
+            }
+
+            return (
+              <div className="d-flex flex-column gap-2 mb-3" style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                {eligible.map((vendor) => {
+                  const checked = selectedVendorIds.includes(vendor.id);
+                  return (
+                    <label
+                      key={vendor.id}
+                      className="surface-subtle p-3 d-flex align-items-start gap-3"
+                      style={{ cursor: 'pointer', borderColor: checked ? 'var(--px-pine-primary, #195C4A)' : undefined }}
+                    >
+                      <input
+                        type="checkbox"
+                        className="form-check-input mt-1"
+                        checked={checked}
+                        onChange={() => handleToggleVendorSelection(vendor.id)}
+                      />
+                      <div className="flex-grow-1">
+                        <div className="fw-semibold text-dark">
+                          {vendor.legalName || vendor.name}{' '}
+                          <span className="text-muted small">({vendor.vendorCode})</span>
+                        </div>
+                        <div className="small text-muted">
+                          {vendor.primaryContactEmail || vendor.contactEmail || 'No email on file'}
+                        </div>
+                      </div>
+                      <StatusBadge status={vendor.status} />
+                    </label>
+                  );
+                })}
               </div>
-              <form onSubmit={handleExtendDeadline}>
-                <div className="modal-body p-4">
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">Current Deadline</label>
-                    <div className="text-muted">
-                      {new Date(rfq.responseDeadline).toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">New Extended Deadline *</label>
-                    <input
-                      type="datetime-local"
-                      className="form-control"
-                      required
-                      value={newDeadline}
-                      onChange={(e) => setNewDeadline(e.target.value)}
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">Reason for Extension *</label>
-                    <textarea
-                      className="form-control"
-                      rows={2}
-                      required
-                      placeholder="e.g. Additional time requested by prospective bidders..."
-                      value={extendReason}
-                      onChange={(e) => setExtendReason(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer border-top">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowExtendModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={extending}>
-                    {extending ? 'Updating...' : 'Confirm Extension'}
-                  </button>
-                </div>
-              </form>
+            );
+          })()}
+
+          <div className="d-flex justify-content-end gap-2 pt-3 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowInviteModal(false)}
+              disabled={invitingVendors}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-primary"
+              disabled={invitingVendors || loadingVendors || selectedVendorIds.length === 0}
+            >
+              {invitingVendors
+                ? 'Inviting...'
+                : `Invite Selected (${selectedVendorIds.length})`}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Extend Deadline Modal */}
+      <ModalDialog
+        isOpen={showExtendModal}
+        title="Extend Response Deadline"
+        onClose={() => setShowExtendModal(false)}
+        closeDisabled={extending}
+      >
+        <form onSubmit={handleExtendDeadline}>
+          <div className="mb-3">
+            <span className="form-label-px d-block">Current Deadline</span>
+            <div className="text-muted small tabular-nums">
+              {new Date(rfq.responseDeadline).toLocaleString()}
             </div>
           </div>
-        </div>
-      )}
+          <div className="mb-3">
+            <label htmlFor="rfq-new-deadline" className="form-label-px">New Extended Deadline *</label>
+            <input
+              id="rfq-new-deadline"
+              type="datetime-local"
+              className="form-control-px"
+              required
+              value={newDeadline}
+              onChange={(e) => setNewDeadline(e.target.value)}
+            />
+          </div>
+          <div className="mb-3">
+            <label htmlFor="rfq-extend-reason" className="form-label-px">Reason for Extension *</label>
+            <textarea
+              id="rfq-extend-reason"
+              className="form-control-px"
+              rows={2}
+              required
+              placeholder="e.g. Additional time requested by prospective bidders..."
+              value={extendReason}
+              onChange={(e) => setExtendReason(e.target.value)}
+            />
+          </div>
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowExtendModal(false)}
+              disabled={extending}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-px btn-px-sm btn-px-primary" disabled={extending}>
+              {extending ? 'Updating...' : 'Confirm Extension'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Clarification Modal */}
-      {showClarificationModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: 16 }}>
-              <div className="modal-header border-bottom">
-                <h5 className="modal-title fw-bold">Post Clarification / Notice</h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setShowClarificationModal(false)}
-                />
-              </div>
-              <form onSubmit={handlePostClarification}>
-                <div className="modal-body p-4">
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">Subject *</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      required
-                      placeholder="e.g. Clarification regarding technical specs"
-                      value={clarSubject}
-                      onChange={(e) => setClarSubject(e.target.value)}
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">Message *</label>
-                    <textarea
-                      className="form-control"
-                      rows={4}
-                      required
-                      placeholder="Detail the answer or amendment instructions clearly..."
-                      value={clarMessage}
-                      onChange={(e) => setClarMessage(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="checkBroadcast"
-                      checked={clarBroadcast}
-                      onChange={(e) => setClarBroadcast(e.target.checked)}
-                    />
-                    <label className="form-check-label small" htmlFor="checkBroadcast">
-                      Broadcast to all invited suppliers
-                    </label>
-                  </div>
-                </div>
-                <div className="modal-footer border-top">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowClarificationModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={postingClar}>
-                    {postingClar ? 'Posting...' : 'Publish Message'}
-                  </button>
-                </div>
-              </form>
-            </div>
+      <ModalDialog
+        isOpen={showClarificationModal}
+        title="Post Clarification / Notice"
+        onClose={() => setShowClarificationModal(false)}
+        closeDisabled={postingClar}
+      >
+        <form onSubmit={handlePostClarification}>
+          <div className="mb-3">
+            <label htmlFor="rfq-clar-subject" className="form-label-px">Subject *</label>
+            <input
+              id="rfq-clar-subject"
+              type="text"
+              className="form-control-px"
+              required
+              placeholder="e.g. Clarification regarding technical specs"
+              value={clarSubject}
+              onChange={(e) => setClarSubject(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+          <div className="mb-3">
+            <label htmlFor="rfq-clar-message" className="form-label-px">Message *</label>
+            <textarea
+              id="rfq-clar-message"
+              className="form-control-px"
+              rows={4}
+              required
+              placeholder="Detail the answer or amendment instructions clearly..."
+              value={clarMessage}
+              onChange={(e) => setClarMessage(e.target.value)}
+            />
+          </div>
+          <div className="form-check mb-3">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="checkBroadcast"
+              checked={clarBroadcast}
+              onChange={(e) => setClarBroadcast(e.target.checked)}
+            />
+            <label className="form-check-label small" htmlFor="checkBroadcast">
+              Broadcast to all invited suppliers
+            </label>
+          </div>
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowClarificationModal(false)}
+              disabled={postingClar}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-px btn-px-sm btn-px-primary" disabled={postingClar}>
+              {postingClar ? 'Posting...' : 'Publish Message'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

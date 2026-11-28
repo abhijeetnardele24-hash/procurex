@@ -2,7 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { poApi, PurchaseOrderSummary, PoStatus, CreateStandalonePoPayload } from '../../api/poApi';
+import { vendorApi } from '../../api/vendorApi';
+import { Vendor } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   Search,
   ShoppingCart,
@@ -26,6 +29,9 @@ export const PurchaseOrderListView: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [approvedVendors, setApprovedVendors] = useState<Vendor[]>([]);
+  const [vendorsLoading, setVendorsLoading] = useState(false);
+  const [vendorsError, setVendorsError] = useState<string | null>(null);
 
   const [newPo, setNewPo] = useState<CreateStandalonePoPayload>({
     vendorId: '',
@@ -64,6 +70,40 @@ export const PurchaseOrderListView: React.FC = () => {
   useEffect(() => {
     loadOrders();
   }, [loadOrders]);
+
+  const handleOpenCreateModal = async () => {
+    setCreateError(null);
+    setShowCreateModal(true);
+    setVendorsLoading(true);
+    setVendorsError(null);
+    try {
+      const vendors = await vendorApi.listVendors('APPROVED');
+      const approved = vendors.filter((v) => v.status === 'APPROVED');
+      setApprovedVendors(approved);
+    } catch (err: any) {
+      setVendorsError(err?.message || 'Failed to load approved vendors.');
+      setApprovedVendors([]);
+    } finally {
+      setVendorsLoading(false);
+    }
+  };
+
+  const handleAddPoLine = () => {
+    setNewPo((prev) => ({
+      ...prev,
+      lines: [
+        ...prev.lines,
+        { description: '', quantity: 1, unitOfMeasure: 'UNIT', unitPrice: 0 },
+      ],
+    }));
+  };
+
+  const handleRemovePoLine = (idx: number) => {
+    setNewPo((prev) => ({
+      ...prev,
+      lines: prev.lines.length > 1 ? prev.lines.filter((_, i) => i !== idx) : prev.lines,
+    }));
+  };
 
   const handleCreatePo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,8 +152,8 @@ export const PurchaseOrderListView: React.FC = () => {
         {isAdmin && (
           <button
             type="button"
-            className="btn btn-primary d-inline-flex align-items-center gap-2"
-            onClick={() => setShowCreateModal(true)}
+            className="btn-px btn-px-md btn-px-primary d-inline-flex align-items-center gap-2"
+            onClick={handleOpenCreateModal}
           >
             <Plus size={16} /> Create Purchase Order
           </button>
@@ -254,156 +294,200 @@ export const PurchaseOrderListView: React.FC = () => {
         </div>
       </div>
       {/* Create Standalone PO Modal */}
-      {showCreateModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-lg">
-            <div className="modal-content">
-              <form onSubmit={handleCreatePo}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">Create Direct Purchase Order</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowCreateModal(false)}
-                  />
+      <ModalDialog
+        isOpen={showCreateModal}
+        title="Create Direct Purchase Order"
+        subtitle="Select an approved supplier and specify order line items."
+        onClose={() => setShowCreateModal(false)}
+        closeDisabled={createSubmitting}
+        maxWidth="760px"
+      >
+        <form onSubmit={handleCreatePo}>
+          {createError && (
+            <div className="alert-px alert-px-danger py-2 small mb-3" role="alert">
+              {createError}
+            </div>
+          )}
+
+          {vendorsError && (
+            <div className="alert-px alert-px-warning py-2 small mb-3" role="alert">
+              {vendorsError}
+            </div>
+          )}
+
+          <div className="row g-3 mb-3">
+            <div className="col-md-6">
+              <label htmlFor="po-vendor-select" className="form-label-px">
+                Approved Vendor *
+              </label>
+              {vendorsLoading ? (
+                <div className="form-control-px text-muted small">Loading approved vendors...</div>
+              ) : approvedVendors.length === 0 ? (
+                <div className="alert-px alert-px-warning py-2 px-3 small mb-0">
+                  No approved suppliers are currently available. Approve a vendor before creating a direct PO.
                 </div>
-                <div className="modal-body">
-                  {createError && (
-                    <div className="alert alert-danger py-2 small mb-3">{createError}</div>
-                  )}
-
-                  <div className="row g-3 mb-3">
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Vendor ID *</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        required
-                        placeholder="Vendor UUID..."
-                        value={newPo.vendorId}
-                        onChange={(e) => setNewPo({ ...newPo, vendorId: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Currency</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        value={newPo.currency}
-                        onChange={(e) => setNewPo({ ...newPo, currency: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Payment Terms</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        value={newPo.paymentTerms}
-                        onChange={(e) => setNewPo({ ...newPo, paymentTerms: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Promised Delivery Date</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        value={newPo.promisedDeliveryDate}
-                        onChange={(e) => setNewPo({ ...newPo, promisedDeliveryDate: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-12">
-                      <label className="form-label small fw-semibold">Shipping Address</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        value={newPo.shippingAddress}
-                        onChange={(e) => setNewPo({ ...newPo, shippingAddress: e.target.value })}
-                      />
-                    </div>
-                  </div>
-
-                  <h6 className="fw-bold mb-2">Line Items</h6>
-                  {newPo.lines.map((line, idx) => (
-                    <div key={idx} className="row g-2 mb-2 align-items-center">
-                      <div className="col-md-6">
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          placeholder="Item Description *"
-                          required
-                          value={line.description}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setNewPo((prev) => {
-                              const lines = [...prev.lines];
-                              lines[idx] = { ...lines[idx], description: val };
-                              return { ...prev, lines };
-                            });
-                          }}
-                        />
-                      </div>
-                      <div className="col-md-3">
-                        <input
-                          type="number"
-                          step="1"
-                          min="0.0001"
-                          className="form-control form-control-sm"
-                          placeholder="Quantity"
-                          required
-                          value={line.quantity}
-                          onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            setNewPo((prev) => {
-                              const lines = [...prev.lines];
-                              lines[idx] = { ...lines[idx], quantity: val };
-                              return { ...prev, lines };
-                            });
-                          }}
-                        />
-                      </div>
-                      <div className="col-md-3">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          className="form-control form-control-sm"
-                          placeholder="Unit Price ($)"
-                          required
-                          value={line.unitPrice}
-                          onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            setNewPo((prev) => {
-                              const lines = [...prev.lines];
-                              lines[idx] = { ...lines[idx], unitPrice: val };
-                              return { ...prev, lines };
-                            });
-                          }}
-                        />
-                      </div>
-                    </div>
+              ) : (
+                <select
+                  id="po-vendor-select"
+                  className="form-control-px"
+                  required
+                  value={newPo.vendorId}
+                  onChange={(e) => setNewPo({ ...newPo, vendorId: e.target.value })}
+                >
+                  <option value="">Select approved vendor...</option>
+                  {approvedVendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.legalName || v.name} ({v.vendorCode})
+                    </option>
                   ))}
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={createSubmitting}
-                  >
-                    {createSubmitting ? 'Creating...' : 'Create Purchase Order'}
-                  </button>
-                </div>
-              </form>
+                </select>
+              )}
+            </div>
+            <div className="col-md-6">
+              <label htmlFor="po-currency-input" className="form-label-px">Currency</label>
+              <input
+                id="po-currency-input"
+                type="text"
+                className="form-control-px"
+                value={newPo.currency}
+                onChange={(e) => setNewPo({ ...newPo, currency: e.target.value })}
+              />
+            </div>
+            <div className="col-md-6">
+              <label htmlFor="po-payment-terms-input" className="form-label-px">Payment Terms</label>
+              <input
+                id="po-payment-terms-input"
+                type="text"
+                className="form-control-px"
+                value={newPo.paymentTerms}
+                onChange={(e) => setNewPo({ ...newPo, paymentTerms: e.target.value })}
+              />
+            </div>
+            <div className="col-md-6">
+              <label htmlFor="po-delivery-date-input" className="form-label-px">Promised Delivery Date</label>
+              <input
+                id="po-delivery-date-input"
+                type="date"
+                className="form-control-px"
+                value={newPo.promisedDeliveryDate}
+                onChange={(e) => setNewPo({ ...newPo, promisedDeliveryDate: e.target.value })}
+              />
+            </div>
+            <div className="col-12">
+              <label htmlFor="po-shipping-address-input" className="form-label-px">Shipping Address</label>
+              <input
+                id="po-shipping-address-input"
+                type="text"
+                className="form-control-px"
+                value={newPo.shippingAddress}
+                onChange={(e) => setNewPo({ ...newPo, shippingAddress: e.target.value })}
+              />
             </div>
           </div>
-        </div>
-      )}
+
+          <div className="d-flex justify-content-between align-items-center mb-2">
+            <h6 className="fw-bold mb-0">Line Items</h6>
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={handleAddPoLine}
+            >
+              + Add Line
+            </button>
+          </div>
+          {newPo.lines.map((line, idx) => (
+            <div key={idx} className="row g-2 mb-2 align-items-center">
+              <div className="col-md-5">
+                <input
+                  type="text"
+                  className="form-control-px"
+                  aria-label={`Line ${idx + 1} description`}
+                  placeholder="Item Description *"
+                  required
+                  value={line.description}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewPo((prev) => {
+                      const lines = [...prev.lines];
+                      lines[idx] = { ...lines[idx], description: val };
+                      return { ...prev, lines };
+                    });
+                  }}
+                />
+              </div>
+              <div className="col-md-2">
+                <input
+                  type="number"
+                  step="any"
+                  min="0.0001"
+                  className="form-control-px tabular-nums"
+                  aria-label={`Line ${idx + 1} quantity`}
+                  placeholder="Quantity"
+                  required
+                  value={line.quantity}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value) || 0;
+                    setNewPo((prev) => {
+                      const lines = [...prev.lines];
+                      lines[idx] = { ...lines[idx], quantity: val };
+                      return { ...prev, lines };
+                    });
+                  }}
+                />
+              </div>
+              <div className="col-md-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="form-control-px tabular-nums"
+                  aria-label={`Line ${idx + 1} unit price`}
+                  placeholder="Unit Price ($)"
+                  required
+                  value={line.unitPrice}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value) || 0;
+                    setNewPo((prev) => {
+                      const lines = [...prev.lines];
+                      lines[idx] = { ...lines[idx], unitPrice: val };
+                      return { ...prev, lines };
+                    });
+                  }}
+                />
+              </div>
+              <div className="col-md-2 text-end">
+                {newPo.lines.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn-px btn-px-sm btn-px-danger"
+                    onClick={() => handleRemovePoLine(idx)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+
+          <div className="d-flex justify-content-end gap-2 pt-3 mt-3 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowCreateModal(false)}
+              disabled={createSubmitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-primary"
+              disabled={createSubmitting || vendorsLoading || approvedVendors.length === 0}
+            >
+              {createSubmitting ? 'Creating...' : 'Create Purchase Order'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

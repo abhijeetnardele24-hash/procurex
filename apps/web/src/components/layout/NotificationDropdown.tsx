@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Bell, CheckCheck, Clock } from 'lucide-react';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import { Bell, CheckCheck, Clock, AlertTriangle } from 'lucide-react';
 import { notificationApi, NotificationItem } from '../../api/notificationApi';
 
 export const NotificationDropdown: React.FC = () => {
@@ -7,6 +7,9 @@ export const NotificationDropdown: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const popoverId = useId();
 
   useEffect(() => {
     loadUnreadCount();
@@ -14,22 +17,46 @@ export const NotificationDropdown: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
   const loadUnreadCount = async () => {
     try {
       const res = await notificationApi.getUnreadCount();
       setUnreadCount(res.unreadCount);
     } catch {
-      // Ignore background poll errors
+      // Background polling failures stay silent to avoid noisy chrome toasts
     }
   };
 
   const loadNotifications = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await notificationApi.getNotifications(0, 15);
       setNotifications(res.content);
-    } catch {
-      // Ignore
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load notifications.');
     } finally {
       setLoading(false);
     }
@@ -46,58 +73,69 @@ export const NotificationDropdown: React.FC = () => {
   const handleMarkRead = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
+      setError(null);
       await notificationApi.markAsRead(id);
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch {
-      // Ignore
+    } catch (err: any) {
+      setError(err?.message || 'Unable to mark notification as read.');
     }
   };
 
   const handleMarkAllRead = async () => {
     try {
+      setError(null);
       await notificationApi.markAllAsRead();
       setNotifications((prev) =>
         prev.map((n) => ({ ...n, isRead: true, readAt: new Date().toISOString() }))
       );
       setUnreadCount(0);
-    } catch {
-      // Ignore
+    } catch (err: any) {
+      setError(err?.message || 'Unable to mark all notifications as read.');
     }
   };
 
+  const badgeText = unreadCount > 99 ? '99+' : `${unreadCount}`;
+  const buttonAriaLabel =
+    unreadCount > 0 ? `Notifications (${badgeText} unread)` : 'Notifications';
+
   return (
-    <div className="dropdown position-relative">
+    <div ref={containerRef} className="dropdown position-relative">
       <button
         type="button"
-        className="btn btn-sm border position-relative d-flex align-items-center justify-content-center p-2 text-dark"
+        className="btn-px btn-px-sm btn-px-secondary position-relative d-flex align-items-center justify-content-center p-2"
         onClick={handleToggle}
-        aria-label="Notifications"
-        style={{
-          background: 'var(--px-surface-content, #FBFAF7)',
-          borderColor: 'var(--px-border, rgba(51,55,49,0.14))',
-        }}
+        aria-label={buttonAriaLabel}
+        aria-expanded={isOpen}
+        aria-controls={popoverId}
+        style={{ minWidth: '34px', height: '34px' }}
       >
         <Bell size={16} className="text-secondary" />
-        {unreadCount > 0 && (
-          <span
-            className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
-            style={{ fontSize: '0.65rem' }}
-          >
-            {unreadCount > 99 ? '99+' : unreadCount}
-            <span className="visually-hidden">unread notifications</span>
-          </span>
-        )}
       </button>
+      {unreadCount > 0 && (
+        <span
+          aria-hidden="true"
+          className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger tabular-nums"
+          style={{ fontSize: '0.65rem', pointerEvents: 'none', zIndex: 2 }}
+        >
+          {badgeText}
+        </span>
+      )}
 
       {isOpen && (
         <div
-          className="dropdown-menu dropdown-menu-end shadow p-0 show"
+          id={popoverId}
+          role="region"
+          aria-label="Procurement Notifications"
+          className="dropdown-menu dropdown-menu-end shadow p-0 show surface-card"
           style={{ width: '340px', maxHeight: '420px', overflowY: 'auto', right: 0 }}
         >
-          <div className="p-3 border-bottom d-flex align-items-center justify-content-between bg-light">
+          <div
+            className="p-3 border-bottom d-flex align-items-center justify-content-between"
+            style={{ background: 'var(--px-surface-subtle, #F5F2EB)' }}
+          >
             <h6 className="mb-0 fw-bold" style={{ fontSize: '0.9rem' }}>
               Procurement Notifications
             </h6>
@@ -112,6 +150,13 @@ export const NotificationDropdown: React.FC = () => {
               </button>
             )}
           </div>
+
+          {error && (
+            <div className="alert-px alert-px-danger m-2 py-2 px-3 small d-flex align-items-center gap-2" role="alert">
+              <AlertTriangle size={14} className="flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="list-group list-group-flush">
             {loading ? (
@@ -137,6 +182,7 @@ export const NotificationDropdown: React.FC = () => {
                       <button
                         type="button"
                         className="btn btn-link text-muted p-0 ms-2"
+                        aria-label={`Mark notification "${n.title}" as read`}
                         title="Mark as read"
                         onClick={(e) => handleMarkRead(n.id, e)}
                       >
@@ -147,7 +193,7 @@ export const NotificationDropdown: React.FC = () => {
                   <p className="small text-muted mb-1" style={{ fontSize: '0.8rem' }}>
                     {n.message}
                   </p>
-                  <div className="d-flex align-items-center gap-1 text-muted" style={{ fontSize: '0.72rem' }}>
+                  <div className="d-flex align-items-center gap-1 text-muted tabular-nums" style={{ fontSize: '0.72rem' }}>
                     <Clock size={12} />
                     <span>{new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>

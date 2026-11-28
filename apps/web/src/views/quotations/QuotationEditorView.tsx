@@ -10,6 +10,7 @@ import {
   UpdateQuotationPayload,
 } from '../../api/quotationApi';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog, ConfirmDialog } from '../../components/common/ModalDialog';
 import {
   ArrowLeft,
   Save,
@@ -60,7 +61,8 @@ export const QuotationEditorView: React.FC = () => {
     }>
   >([]);
 
-  // Withdrawal modal
+  // Confirmation & withdrawal modals
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawReason, setWithdrawReason] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
@@ -223,20 +225,22 @@ export const QuotationEditorView: React.FC = () => {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (!quotation) {
       setError('Please save draft first before submitting.');
       return;
     }
-    if (!window.confirm('Submitting this quotation will freeze your bid. Proceed?')) {
-      return;
-    }
+    setShowSubmitConfirm(true);
+  };
 
+  const handleConfirmedSubmit = async () => {
+    if (!quotation) return;
     try {
       setSaving(true);
       setError(null);
       const submitted = await quotationApi.submit(quotation.id);
       setQuotation(submitted);
+      setShowSubmitConfirm(false);
       setSuccessMsg('Quotation submitted successfully! It is now sealed for evaluation.');
     } catch (err: any) {
       setError(err?.message || 'Failed to submit quotation');
@@ -608,56 +612,61 @@ export const QuotationEditorView: React.FC = () => {
         </div>
       </div>
 
+      {/* Submit Bid Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showSubmitConfirm}
+        title="Submit Sealed Quotation"
+        message="Submitting this quotation will freeze your commercial pricing and line items until the RFQ response deadline closes. Proceed with formal submission?"
+        confirmLabel="Submit Sealed Bid"
+        variant="success"
+        isConfirming={saving}
+        onConfirm={handleConfirmedSubmit}
+        onCancel={() => setShowSubmitConfirm(false)}
+      />
+
       {/* Withdraw Modal */}
-      {showWithdrawModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <form onSubmit={handleWithdraw}>
-                <div className="modal-header">
-                  <h5 className="modal-title text-danger">Withdraw Quotation</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowWithdrawModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <p className="small text-muted">
-                    Withdrawing this quotation will permanently retract your bid from evaluation.
-                    Please provide an audit rationale.
-                  </p>
-                  <label className="form-label small fw-semibold">Withdrawal Reason</label>
-                  <textarea
-                    rows={3}
-                    className="form-control"
-                    required
-                    placeholder="State reason for bid retraction..."
-                    value={withdrawReason}
-                    onChange={(e) => setWithdrawReason(e.target.value)}
-                  />
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowWithdrawModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-danger"
-                    disabled={withdrawing || !withdrawReason.trim()}
-                  >
-                    {withdrawing ? 'Withdrawing...' : 'Confirm Withdrawal'}
-                  </button>
-                </div>
-              </form>
-            </div>
+      <ModalDialog
+        isOpen={showWithdrawModal}
+        title="Withdraw Quotation"
+        subtitle="Withdrawing this quotation will permanently retract your bid from evaluation."
+        titleClassName="text-danger"
+        onClose={() => setShowWithdrawModal(false)}
+        closeDisabled={withdrawing}
+      >
+        <form onSubmit={handleWithdraw}>
+          <div className="mb-3">
+            <label htmlFor="withdraw-reason-input" className="form-label-px">
+              Withdrawal Reason *
+            </label>
+            <textarea
+              id="withdraw-reason-input"
+              rows={3}
+              className="form-control-px"
+              required
+              placeholder="State reason for bid retraction..."
+              value={withdrawReason}
+              onChange={(e) => setWithdrawReason(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowWithdrawModal(false)}
+              disabled={withdrawing}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-danger"
+              disabled={withdrawing || !withdrawReason.trim()}
+            >
+              {withdrawing ? 'Withdrawing...' : 'Confirm Withdrawal'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

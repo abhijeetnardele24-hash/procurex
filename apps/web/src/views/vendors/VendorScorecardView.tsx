@@ -8,6 +8,7 @@ import {
   CreateReviewPayload,
   RatingTier,
 } from '../../api/performanceApi';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   ArrowLeft,
   CheckCircle,
@@ -302,158 +303,158 @@ export const VendorScorecardView: React.FC = () => {
       </div>
 
       {/* Conduct Review Modal (Admin) */}
-      {showReviewModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-lg">
-            <div className="modal-content">
-              <form onSubmit={handleCreateReview}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">Conduct Vendor Performance Review</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    onClick={() => setShowReviewModal(false)}
-                  />
-                </div>
-                <div className="modal-body">
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Review Period *</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      required
-                      placeholder="e.g. 2026-Q1, Annual 2026"
-                      value={reviewPeriod}
-                      onChange={(e) => setReviewPeriod(e.target.value)}
-                    />
-                  </div>
+      <ModalDialog
+        isOpen={showReviewModal}
+        title="Conduct Vendor Performance Review"
+        onClose={() => setShowReviewModal(false)}
+        closeDisabled={submittingReview}
+        maxWidth="720px"
+      >
+        <form onSubmit={handleCreateReview}>
+          <div className="mb-3">
+            <label htmlFor="sc-review-period" className="form-label-px">Review Period *</label>
+            <input
+              id="sc-review-period"
+              type="text"
+              className="form-control-px"
+              required
+              placeholder="e.g. 2026-Q1, Annual 2026"
+              value={reviewPeriod}
+              onChange={(e) => setReviewPeriod(e.target.value)}
+            />
+          </div>
 
-                  <h6 className="fw-bold mb-2">Standardized Evaluation Criteria (0 - 100)</h6>
-                  <div className="row g-3 mb-3">
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">
-                        Delivery Timeliness (25%) *
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        required
-                        value={timeliness}
-                        onChange={(e) => setTimeliness(parseFloat(e.target.value) || 0)}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">
-                        Quality & Defect Rate (25%) *
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        required
-                        value={quality}
-                        onChange={(e) => setQuality(parseFloat(e.target.value) || 0)}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold">
-                        Commercial Competitiveness (20%) *
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        required
-                        value={commercial}
-                        onChange={(e) => setCommercial(parseFloat(e.target.value) || 0)}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold">
-                        Customer Support & SLA (15%) *
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        required
-                        value={support}
-                        onChange={(e) => setSupport(parseFloat(e.target.value) || 0)}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold">
-                        Compliance & ESG (15%) *
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        className="form-control"
-                        required
-                        value={compliance}
-                        onChange={(e) => setCompliance(parseFloat(e.target.value) || 0)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="alert alert-info py-2 d-flex justify-content-between align-items-center mb-3">
-                    <span className="small fw-semibold">Calculated Composite Score:</span>
-                    <span className="fs-5 fw-bold text-primary">{calculatedOverall} / 100</span>
-                  </div>
-
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">
-                      Internal Confidential Reviewer Notes
-                    </label>
-                    <textarea
-                      rows={2}
-                      className="form-control"
-                      placeholder="Confidential risk assessment and vendor relationship notes (never shared with vendor)..."
-                      value={internalNotes}
-                      onChange={(e) => setInternalNotes(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">
-                      Vendor Feedback & Guidance (Visible to Supplier)
-                    </label>
-                    <textarea
-                      rows={2}
-                      className="form-control"
-                      placeholder="Constructive feedback released to supplier on scorecard..."
-                      value={vendorFeedback}
-                      onChange={(e) => setVendorFeedback(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowReviewModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={submittingReview}
-                  >
-                    {submittingReview ? 'Publishing...' : 'Publish Scorecard'}
-                  </button>
-                </div>
-              </form>
+          <h6 className="fw-bold mb-2">Standardized Evaluation Criteria (0 - 100)</h6>
+          <div className="row g-3 mb-3">
+            <div className="col-md-6">
+              <label htmlFor="sc-timeliness" className="form-label-px">
+                Delivery Timeliness (25%) *
+              </label>
+              <input
+                id="sc-timeliness"
+                type="number"
+                min="0"
+                max="100"
+                className="form-control-px tabular-nums"
+                required
+                value={timeliness}
+                onChange={(e) => setTimeliness(parseFloat(e.target.value) || 0)}
+              />
+            </div>
+            <div className="col-md-6">
+              <label htmlFor="sc-quality" className="form-label-px">
+                Quality & Defect Rate (25%) *
+              </label>
+              <input
+                id="sc-quality"
+                type="number"
+                min="0"
+                max="100"
+                className="form-control-px tabular-nums"
+                required
+                value={quality}
+                onChange={(e) => setQuality(parseFloat(e.target.value) || 0)}
+              />
+            </div>
+            <div className="col-md-4">
+              <label htmlFor="sc-commercial" className="form-label-px">
+                Commercial Competitiveness (20%) *
+              </label>
+              <input
+                id="sc-commercial"
+                type="number"
+                min="0"
+                max="100"
+                className="form-control-px tabular-nums"
+                required
+                value={commercial}
+                onChange={(e) => setCommercial(parseFloat(e.target.value) || 0)}
+              />
+            </div>
+            <div className="col-md-4">
+              <label htmlFor="sc-support" className="form-label-px">
+                Customer Support & SLA (15%) *
+              </label>
+              <input
+                id="sc-support"
+                type="number"
+                min="0"
+                max="100"
+                className="form-control-px tabular-nums"
+                required
+                value={support}
+                onChange={(e) => setSupport(parseFloat(e.target.value) || 0)}
+              />
+            </div>
+            <div className="col-md-4">
+              <label htmlFor="sc-compliance" className="form-label-px">
+                Compliance & ESG (15%) *
+              </label>
+              <input
+                id="sc-compliance"
+                type="number"
+                min="0"
+                max="100"
+                className="form-control-px tabular-nums"
+                required
+                value={compliance}
+                onChange={(e) => setCompliance(parseFloat(e.target.value) || 0)}
+              />
             </div>
           </div>
-        </div>
-      )}
+
+          <div className="alert-px alert-px-info py-2 px-3 d-flex justify-content-between align-items-center mb-3">
+            <span className="small fw-semibold">Calculated Composite Score:</span>
+            <span className="fs-5 fw-bold text-primary tabular-nums">{calculatedOverall} / 100</span>
+          </div>
+
+          <div className="mb-3">
+            <label htmlFor="sc-internal-notes" className="form-label-px">
+              Internal Confidential Reviewer Notes
+            </label>
+            <textarea
+              id="sc-internal-notes"
+              rows={2}
+              className="form-control-px"
+              placeholder="Confidential risk assessment and vendor relationship notes (never shared with vendor)..."
+              value={internalNotes}
+              onChange={(e) => setInternalNotes(e.target.value)}
+            />
+          </div>
+
+          <div className="mb-3">
+            <label htmlFor="sc-vendor-feedback" className="form-label-px">
+              Vendor Feedback & Guidance (Visible to Supplier)
+            </label>
+            <textarea
+              id="sc-vendor-feedback"
+              rows={2}
+              className="form-control-px"
+              placeholder="Constructive feedback released to supplier on scorecard..."
+              value={vendorFeedback}
+              onChange={(e) => setVendorFeedback(e.target.value)}
+            />
+          </div>
+
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowReviewModal(false)}
+              disabled={submittingReview}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-primary"
+              disabled={submittingReview}
+            >
+              {submittingReview ? 'Publishing...' : 'Publish Scorecard'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

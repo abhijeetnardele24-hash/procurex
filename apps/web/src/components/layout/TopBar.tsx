@@ -14,12 +14,12 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileNav, isMobileNavOp
   const primaryRole = getPrimaryRoleLabel(user?.roles);
 
   return (
-    <header className="px-3 px-md-4 py-2 border-bottom d-flex align-items-center justify-content-between glass-topbar" style={{ height: '56px', background: 'var(--px-surface-elevated, rgba(255,255,255,0.85))', backdropFilter: 'blur(12px)' }}>
-      <div className="d-flex align-items-center gap-2">
+    <header className="px-2 px-md-4 py-2 border-bottom d-flex align-items-center justify-content-between gap-2 glass-topbar" style={{ height: '56px', background: 'var(--px-surface-elevated, rgba(255,255,255,0.85))', backdropFilter: 'blur(12px)' }}>
+      <div className="d-flex align-items-center gap-2 min-w-0 flex-shrink-1">
         {/* Mobile Navigation Drawer Toggle */}
         <button
           type="button"
-          className="btn btn-sm border d-md-none d-flex align-items-center justify-content-center p-2 text-dark"
+          className="btn btn-sm border d-md-none d-flex align-items-center justify-content-center p-2 text-dark flex-shrink-0"
           onClick={onToggleMobileNav}
           aria-label="Toggle navigation menu"
           aria-expanded={isMobileNavOpen}
@@ -29,23 +29,23 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileNav, isMobileNavOp
         </button>
 
         {/* Tenant Switcher Dropdown */}
-        <div className="dropdown">
+        <div className="dropdown min-w-0">
           <button
-            className="btn btn-sm border d-flex align-items-center gap-2 px-2 px-md-3 fw-medium"
+            className="btn btn-sm border d-flex align-items-center gap-2 px-2 px-md-3 fw-medium mw-100"
             type="button"
             data-bs-toggle="dropdown"
             aria-expanded="false"
             style={{ background: 'var(--px-surface-content, #FBFAF7)', borderColor: 'var(--px-border, rgba(51,55,49,0.14))' }}
           >
-            <Building size={16} className="text-secondary" />
-            <span className="text-dark fw-semibold text-truncate" style={{ fontSize: '0.85rem', maxWidth: '120px' }}>{currentOrg?.name || 'Select Organization'}</span>
+            <Building size={16} className="text-secondary flex-shrink-0" />
+            <span className="text-dark fw-semibold text-truncate" style={{ fontSize: '0.85rem', maxWidth: 'clamp(76px, 24vw, 180px)' }}>{currentOrg?.name || 'Select Organization'}</span>
             <span className="badge bg-secondary-subtle text-secondary ms-1 d-none d-sm-inline">{currentOrg?.code || 'ORG'}</span>
-            <ChevronDown size={14} className="text-muted ms-1" />
+            <ChevronDown size={14} className="text-muted ms-1 flex-shrink-0" />
           </button>
           <ul className="dropdown-menu shadow-sm">
             <li className="dropdown-header text-uppercase small">Available Organizations</li>
-            {organizations.map((org) => (
-              <li key={org.id}>
+            {organizations.map((org, idx) => (
+              <li key={org.id || org.code || idx}>
                 <button
                   className={`dropdown-item d-flex align-items-center justify-content-between ${
                     currentOrg?.id === org.id ? 'active' : ''
@@ -61,30 +61,32 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileNav, isMobileNavOp
         </div>
       </div>
 
-      <div className="d-flex align-items-center gap-3">
+      <div className="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
         {/* Real-Time Procurement Notification Center */}
         <NotificationDropdown />
 
         {/* Single Concise Primary Role Badge */}
         {user && (
           <span
-            className="badge px-3 py-1 d-inline-flex align-items-center gap-1 fw-medium"
+            className="badge px-2 px-md-3 py-1 d-inline-flex align-items-center gap-1 fw-medium text-truncate"
             style={{
               background: 'var(--px-pine-soft-bg, #E2EEE9)',
               color: 'var(--px-pine-primary, #195C4A)',
               border: '1px solid rgba(25, 92, 74, 0.2)',
               fontSize: '0.78rem',
               borderRadius: '6px',
+              maxWidth: 'clamp(112px, 34vw, 220px)',
             }}
+            title={primaryRole}
           >
-            <Shield size={13} />
-            {primaryRole}
+            <Shield size={13} className="flex-shrink-0" />
+            <span className="text-truncate">{primaryRole}</span>
           </span>
         )}
 
         {/* Currency Pill */}
         <div
-          className="badge px-2 py-1 text-secondary"
+          className="badge px-2 py-1 text-secondary d-none d-md-inline-flex"
           style={{ background: 'var(--px-surface-content, #FBFAF7)', border: '1px solid var(--px-border, rgba(51,55,49,0.14))', fontSize: '0.75rem' }}
         >
           Base: {currentOrg?.baseCurrency || 'USD'}

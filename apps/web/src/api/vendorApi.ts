@@ -2,7 +2,8 @@ import { apiFetch } from './client';
 import { Vendor, VendorComplianceDoc } from '../types';
 
 export const vendorApi = {
-  listVendors: () => apiFetch<Vendor[]>('/api/v1/vendors'),
+  listVendors: (status?: string) =>
+    apiFetch<Vendor[]>(status ? `/api/v1/vendors?status=${encodeURIComponent(status)}` : '/api/v1/vendors'),
 
   getVendor: (id: string) => apiFetch<Vendor>(`/api/v1/vendors/${id}`),
 

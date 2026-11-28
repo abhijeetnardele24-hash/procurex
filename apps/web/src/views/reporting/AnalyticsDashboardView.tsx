@@ -154,11 +154,13 @@ export const AnalyticsDashboardView: React.FC = () => {
               </div>
             </div>
             <div className="col-md-3">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">Policy Compliance Rate</span>
-                <div className="fs-4 fw-bold text-dark mt-1 d-flex align-items-center gap-1">
+                <div className="fs-4 fw-bold text-dark mt-1 d-flex align-items-center gap-1 tabular-nums">
                   <ShieldCheck size={20} className="text-success" />
-                  {counters.complianceRate || 99.2}%
+                  {counters.complianceRate !== undefined && counters.complianceRate !== null
+                    ? `${counters.complianceRate}%`
+                    : '—'}
                 </div>
                 <span className="text-muted small mt-1">Zero unauthorized spend</span>
               </div>
@@ -169,30 +171,30 @@ export const AnalyticsDashboardView: React.FC = () => {
         {metrics?.role === 'REQUESTER' && (
           <>
             <div className="col-md-3">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">My Requisitions</span>
-                <div className="fs-4 fw-bold text-primary mt-1">{counters.myRequisitionsTotal || 0}</div>
+                <div className="fs-4 fw-bold text-primary mt-1 tabular-nums">{counters.myRequisitionsTotal || 0}</div>
                 <span className="text-muted small mt-1">Total created requests</span>
               </div>
             </div>
             <div className="col-md-3">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">Pending Review</span>
-                <div className="fs-4 fw-bold text-warning mt-1">{counters.pendingApprovals || 0}</div>
+                <div className="fs-4 fw-bold text-warning mt-1 tabular-nums">{counters.pendingApprovals || 0}</div>
                 <span className="text-muted small mt-1">Awaiting approval</span>
               </div>
             </div>
             <div className="col-md-3">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">Approved Requests</span>
-                <div className="fs-4 fw-bold text-success mt-1">{counters.approvedCount || 0}</div>
+                <div className="fs-4 fw-bold text-success mt-1 tabular-nums">{counters.approvedCount || 0}</div>
                 <span className="text-muted small mt-1">Ready for purchasing</span>
               </div>
             </div>
             <div className="col-md-3">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">Approved Spend</span>
-                <div className="fs-4 fw-bold text-dark mt-1">
+                <div className="fs-4 fw-bold text-dark mt-1 num-currency">
                   ${Number(counters.approvedSpend || 0).toFixed(2)}
                 </div>
                 <span className="text-muted small mt-1">Fiscal year-to-date</span>
@@ -204,16 +206,20 @@ export const AnalyticsDashboardView: React.FC = () => {
         {metrics?.role === 'APPROVER' && (
           <>
             <div className="col-md-4">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">Pending Approval Queue</span>
-                <div className="fs-4 fw-bold text-warning mt-1">{counters.pendingReviewsCount || 0}</div>
+                <div className="fs-4 fw-bold text-warning mt-1 tabular-nums">{counters.pendingReviewsCount || 0}</div>
                 <span className="text-muted small mt-1">Awaiting your authorization</span>
               </div>
             </div>
             <div className="col-md-4">
-              <div className="card shadow-sm border-0 p-3">
+              <div className="surface-card p-3">
                 <span className="text-muted small">Average Queue Aging</span>
-                <div className="fs-4 fw-bold text-primary mt-1">{counters.averageQueueAgingDays || 1.4} Days</div>
+                <div className="fs-4 fw-bold text-primary mt-1 tabular-nums">
+                  {counters.averageQueueAgingDays !== undefined && counters.averageQueueAgingDays !== null
+                    ? `${counters.averageQueueAgingDays} Days`
+                    : '—'}
+                </div>
                 <span className="text-muted small mt-1">Within target SLA</span>
               </div>
             </div>

@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { approvalApi } from '../../api/approvalApi';
 import { PendingApprovalTask } from '../../types';
 import { ControlStrip } from '../../components/layout/ControlStrip';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { formatRoleLabel } from '../../utils/roles';
 import { AlertTriangle, Clock, CheckCircle, XCircle, CornerDownLeft, Eye } from 'lucide-react';
 
 export const ApprovalInboxView: React.FC = () => {
+  const { hasRole } = useAuth();
+  const canManageRules = hasRole('ADMINISTRATOR');
+
   const [tasks, setTasks] = useState<PendingApprovalTask[]>([]);
   const [overdueTasks, setOverdueTasks] = useState<PendingApprovalTask[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'overdue'>('pending');
@@ -81,9 +86,11 @@ export const ApprovalInboxView: React.FC = () => {
         }
         breadcrumbs={[{ label: 'ProcureX', href: '/' }, { label: 'Approvals' }]}
         actions={
-          <Link to="/approvals/rules" className="btn btn-sm btn-px btn-px-secondary" style={{ height: '34px' }}>
-            Manage Approval Rules
-          </Link>
+          canManageRules ? (
+            <Link to="/approvals/rules" className="btn btn-sm btn-px btn-px-secondary" style={{ height: '34px' }}>
+              Manage Approval Rules
+            </Link>
+          ) : undefined
         }
       />
 
@@ -269,88 +276,94 @@ export const ApprovalInboxView: React.FC = () => {
       </div>
 
       {/* Decision Modal */}
-      {selectedTask && (
-        <div
-          className="modal show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(32, 35, 31, 0.45)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px', background: '#FBFAF7', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.16))' }}>
-              <div className="modal-header border-bottom py-3 px-4">
-                <h5 className="modal-title fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '1.1rem' }}>
-                  {decisionType === 'APPROVE' && 'Approve Requisition'}
-                  {decisionType === 'REJECT' && 'Reject Requisition'}
-                  {decisionType === 'RETURN' && 'Return Requisition'}
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setSelectedTask(null)} />
+      <ModalDialog
+        isOpen={Boolean(selectedTask)}
+        title={
+          decisionType === 'APPROVE'
+            ? 'Approve Requisition'
+            : decisionType === 'REJECT'
+            ? 'Reject Requisition'
+            : 'Return Requisition'
+        }
+        onClose={() => setSelectedTask(null)}
+        closeDisabled={submitting}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setSelectedTask(null)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={`btn-px btn-px-sm ${
+                decisionType === 'APPROVE'
+                  ? 'btn-px-success'
+                  : decisionType === 'RETURN'
+                  ? 'btn-px-secondary'
+                  : 'btn-px-danger'
+              }`}
+              style={decisionType === 'RETURN' ? { borderColor: 'var(--px-warning, #9A650B)', color: 'var(--px-warning, #9A650B)' } : {}}
+              disabled={submitting || (decisionType !== 'APPROVE' && !decisionComment.trim())}
+              onClick={handleDecision}
+            >
+              {submitting ? 'Recording...' : `Confirm ${decisionType}`}
+            </button>
+          </>
+        }
+      >
+        {selectedTask && (
+          <>
+            <div
+              className="p-3 rounded mb-3 small"
+              style={{ background: 'rgba(234, 227, 215, 0.4)', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.12))' }}
+            >
+              <div><strong className="text-dark">Requisition:</strong> {selectedTask.requisitionNumber} - {selectedTask.requisitionTitle}</div>
+              <div>
+                <strong className="text-dark">Total Amount:</strong>{' '}
+                <span className="num-currency">${Number(selectedTask.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </div>
-              <div className="modal-body p-4">
-                <div
-                  className="p-3 rounded mb-3 small"
-                  style={{ background: 'rgba(234, 227, 215, 0.4)', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.12))' }}
-                >
-                  <div><strong className="text-dark">Requisition:</strong> {selectedTask.requisitionNumber} - {selectedTask.requisitionTitle}</div>
-                  <div><strong className="text-dark">Total Amount:</strong> ${Number(selectedTask.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
-                  <div><strong className="text-dark">Workflow Step:</strong> {selectedTask.stepName}</div>
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label-px">Decision Action</label>
-                  <select
-                    className="form-control-px"
-                    value={decisionType}
-                    onChange={(e: any) => setDecisionType(e.target.value)}
-                    style={{ background: '#FFFFFF' }}
-                  >
-                    <option value="APPROVE">Approve</option>
-                    <option value="RETURN">Return for Correction (Mandatory Comment)</option>
-                    <option value="REJECT">Reject (Terminal State, Mandatory Comment)</option>
-                  </select>
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label-px">
-                    Comments {decisionType !== 'APPROVE' && <span className="required-star">* (Mandatory)</span>}
-                  </label>
-                  <textarea
-                    className="form-control-px"
-                    rows={3}
-                    placeholder={
-                      decisionType === 'APPROVE'
-                        ? 'Optional approval comments...'
-                        : 'Explain required changes or reasons for rejection...'
-                    }
-                    value={decisionComment}
-                    onChange={(e) => setDecisionComment(e.target.value)}
-                    required={decisionType !== 'APPROVE'}
-                  />
-                </div>
-              </div>
-              <div className="modal-footer border-top py-3 px-4">
-                <button type="button" className="btn btn-sm btn-px btn-px-secondary" onClick={() => setSelectedTask(null)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm btn-px ${
-                    decisionType === 'APPROVE'
-                      ? 'btn-px-success'
-                      : decisionType === 'RETURN'
-                      ? 'btn-px-secondary'
-                      : 'btn-px-danger'
-                  }`}
-                  style={decisionType === 'RETURN' ? { borderColor: 'var(--px-warning, #9A650B)', color: 'var(--px-warning, #9A650B)' } : {}}
-                  disabled={submitting || (decisionType !== 'APPROVE' && !decisionComment.trim())}
-                  onClick={handleDecision}
-                >
-                  {submitting ? 'Recording...' : `Confirm ${decisionType}`}
-                </button>
-              </div>
+              <div><strong className="text-dark">Workflow Step:</strong> {selectedTask.stepName}</div>
             </div>
-          </div>
-        </div>
-      )}
+
+            <div className="mb-3">
+              <label htmlFor="approval-decision-select" className="form-label-px">Decision Action</label>
+              <select
+                id="approval-decision-select"
+                className="form-control-px"
+                value={decisionType}
+                onChange={(e: any) => setDecisionType(e.target.value)}
+              >
+                <option value="APPROVE">Approve</option>
+                <option value="RETURN">Return for Correction (Mandatory Comment)</option>
+                <option value="REJECT">Reject (Terminal State, Mandatory Comment)</option>
+              </select>
+            </div>
+
+            <div className="mb-2">
+              <label htmlFor="approval-decision-comment" className="form-label-px">
+                Comments {decisionType !== 'APPROVE' && <span className="required-star">* (Mandatory)</span>}
+              </label>
+              <textarea
+                id="approval-decision-comment"
+                className="form-control-px"
+                rows={3}
+                placeholder={
+                  decisionType === 'APPROVE'
+                    ? 'Optional approval comments...'
+                    : 'Explain required changes or reasons for rejection...'
+                }
+                value={decisionComment}
+                onChange={(e) => setDecisionComment(e.target.value)}
+                required={decisionType !== 'APPROVE'}
+              />
+            </div>
+          </>
+        )}
+      </ModalDialog>
     </div>
   );
 };

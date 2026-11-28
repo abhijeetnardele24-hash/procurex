@@ -174,18 +174,22 @@ export interface ApprovalRule {
 
 export interface Vendor {
   id: string;
-  organizationId: string;
+  organizationId?: string;
   vendorCode: string;
+  name?: string;
   legalName: string;
   tradeName?: string;
-  taxId: string;
-  businessStructure: string;
-  contactEmail: string;
+  taxId?: string;
+  businessStructure?: string;
+  businessType?: string;
+  primaryContactName?: string;
+  primaryContactEmail?: string;
+  contactEmail?: string;
   contactPhone?: string;
-  currency: string;
-  paymentTerms: string;
-  status: 'INVITED' | 'SUBMITTED' | 'ACTIVE' | 'SUSPENDED';
-  hasActiveCompliance: boolean;
+  currency?: string;
+  paymentTerms?: string;
+  status: 'DRAFT' | 'PENDING_APPROVAL' | 'RETURNED' | 'APPROVED' | 'REJECTED' | 'INVITED' | 'SUBMITTED' | 'ACTIVE' | 'SUSPENDED';
+  hasActiveCompliance?: boolean;
   createdAt: string;
   bankDetails?: {
     bankName: string;

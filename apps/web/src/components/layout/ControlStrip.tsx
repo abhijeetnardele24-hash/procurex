@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 interface ControlStripProps {
   title: string;
@@ -39,9 +40,9 @@ export const ControlStrip: React.FC<ControlStripProps> = ({
                   {isLast || !bc.href ? (
                     bc.label
                   ) : (
-                    <a href={bc.href} className="text-decoration-none text-secondary">
+                    <Link to={bc.href} className="text-decoration-none text-secondary">
                       {bc.label}
-                    </a>
+                    </Link>
                   )}
                 </li>
               );

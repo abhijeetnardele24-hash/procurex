@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rfqApi, RfqSummary, RfqStatus, CreateRfqPayload } from '../../api/rfqApi';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { Plus, Search, FileText, Building, Clock } from 'lucide-react';
 
 export const RfqListView: React.FC = () => {
@@ -116,7 +117,7 @@ export const RfqListView: React.FC = () => {
       {/* Header Bar */}
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-          <h1 className="h3 mb-1 text-dark fw-bold" style={{ fontFamily: 'var(--font-serif, serif)' }}>
+          <h1 className="h3 mb-1 text-dark fw-bold" style={{ letterSpacing: '-0.02em' }}>
             Sourcing & RFQ Events
           </h1>
           <p className="text-muted small mb-0">
@@ -129,9 +130,9 @@ export const RfqListView: React.FC = () => {
         {isAdmin && (
           <button
             id="btn-create-rfq"
-            className="btn btn-primary d-flex align-items-center gap-2"
+            type="button"
+            className="btn-px btn-px-md btn-px-primary d-flex align-items-center gap-2"
             onClick={() => setShowCreateModal(true)}
-            style={{ borderRadius: 8, padding: '0.5rem 1rem' }}
           >
             <Plus size={16} />
             <span>New RFQ</span>
@@ -140,15 +141,7 @@ export const RfqListView: React.FC = () => {
       </div>
 
       {/* Control Strip */}
-      <div
-        className="card mb-4 border-0 shadow-sm"
-        style={{
-          background: 'rgba(255, 255, 255, 0.85)',
-          backdropFilter: 'blur(8px)',
-          borderRadius: 12,
-          border: '1px solid rgba(220, 210, 200, 0.4)',
-        }}
-      >
+      <div className="surface-card mb-4">
         <div className="card-body p-3">
           <div className="row g-2 align-items-center">
             <div className="col-12 col-md-5">
@@ -287,196 +280,198 @@ export const RfqListView: React.FC = () => {
       </div>
 
       {/* Create RFQ Modal */}
-      {showCreateModal && (
-        <div className="modal show d-block" tabIndex={-1} style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: 16 }}>
-              <div className="modal-header border-bottom">
-                <h5 className="modal-title fw-bold">Create New Request for Quotation</h5>
+      <ModalDialog
+        isOpen={showCreateModal}
+        title="Create New Request for Quotation"
+        onClose={() => setShowCreateModal(false)}
+        closeDisabled={createSubmitting}
+        maxWidth="760px"
+      >
+        <form onSubmit={handleCreateSubmit}>
+          {formError && (
+            <div className="alert-px alert-px-danger py-2 small mb-3" role="alert">
+              {formError}
+            </div>
+          )}
+
+          <div className="row g-3">
+            <div className="col-12">
+              <label htmlFor="rfq-title-input" className="form-label-px">RFQ Title *</label>
+              <input
+                id="rfq-title-input"
+                type="text"
+                className="form-control-px"
+                required
+                placeholder="e.g. Enterprise Laptops Procurement 2026"
+                value={newRfq.title}
+                onChange={(e) => setNewRfq({ ...newRfq, title: e.target.value })}
+              />
+            </div>
+
+            <div className="col-12">
+              <label htmlFor="rfq-description-input" className="form-label-px">Description / Scope of Work</label>
+              <textarea
+                id="rfq-description-input"
+                className="form-control-px"
+                rows={2}
+                placeholder="Detailed sourcing objectives and background..."
+                value={newRfq.description}
+                onChange={(e) => setNewRfq({ ...newRfq, description: e.target.value })}
+              />
+            </div>
+
+            <div className="col-md-6">
+              <label htmlFor="rfq-deadline-input" className="form-label-px">Response Deadline *</label>
+              <input
+                id="rfq-deadline-input"
+                type="datetime-local"
+                className="form-control-px"
+                required
+                value={newRfq.responseDeadline}
+                onChange={(e) => setNewRfq({ ...newRfq, responseDeadline: e.target.value })}
+              />
+            </div>
+
+            <div className="col-md-6">
+              <label htmlFor="rfq-currency-select" className="form-label-px">Currency *</label>
+              <select
+                id="rfq-currency-select"
+                className="form-control-px"
+                value={newRfq.currency}
+                onChange={(e) => setNewRfq({ ...newRfq, currency: e.target.value })}
+              >
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="INR">INR (₹)</option>
+              </select>
+            </div>
+
+            <div className="col-md-6">
+              <label htmlFor="rfq-delivery-req-input" className="form-label-px">Delivery Requirements</label>
+              <input
+                id="rfq-delivery-req-input"
+                type="text"
+                className="form-control-px"
+                placeholder="e.g. FOB Destination, Austin TX"
+                value={newRfq.deliveryRequirements}
+                onChange={(e) => setNewRfq({ ...newRfq, deliveryRequirements: e.target.value })}
+              />
+            </div>
+
+            <div className="col-md-6">
+              <label htmlFor="rfq-commercial-terms-input" className="form-label-px">Commercial Terms</label>
+              <input
+                id="rfq-commercial-terms-input"
+                type="text"
+                className="form-control-px"
+                placeholder="e.g. Net 30, warranty 12 months"
+                value={newRfq.commercialTerms}
+                onChange={(e) => setNewRfq({ ...newRfq, commercialTerms: e.target.value })}
+              />
+            </div>
+
+            {/* Line Items Builder */}
+            <div className="col-12 mt-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="form-label-px text-uppercase mb-0">
+                  RFQ Line Items
+                </span>
                 <button
                   type="button"
-                  className="btn-close"
-                  onClick={() => setShowCreateModal(false)}
-                />
+                  className="btn-px btn-px-sm btn-px-secondary"
+                  onClick={handleAddLine}
+                >
+                  + Add Item
+                </button>
               </div>
-              <form onSubmit={handleCreateSubmit}>
-                <div className="modal-body p-4">
-                  {formError && (
-                    <div className="alert alert-danger py-2 small mb-3">{formError}</div>
-                  )}
 
-                  <div className="row g-3">
-                    <div className="col-12">
-                      <label className="form-label small fw-bold">RFQ Title *</label>
+              {newRfq.lines.map((line, idx) => (
+                <div key={idx} className="surface-subtle p-3 mb-2">
+                  <div className="row g-2">
+                    <div className="col-md-6">
                       <input
                         type="text"
-                        className="form-control"
+                        className="form-control-px"
+                        aria-label={`Line ${idx + 1} item description`}
+                        placeholder="Item description *"
                         required
-                        placeholder="e.g. Enterprise Laptops Procurement 2026"
-                        value={newRfq.title}
-                        onChange={(e) => setNewRfq({ ...newRfq, title: e.target.value })}
+                        value={line.description}
+                        onChange={(e) => {
+                          const updated = [...newRfq.lines];
+                          updated[idx].description = e.target.value;
+                          setNewRfq({ ...newRfq, lines: updated });
+                        }}
                       />
                     </div>
-
-                    <div className="col-12">
-                      <label className="form-label small fw-bold">Description / Scope of Work</label>
-                      <textarea
-                        className="form-control"
-                        rows={2}
-                        placeholder="Detailed sourcing objectives and background..."
-                        value={newRfq.description}
-                        onChange={(e) => setNewRfq({ ...newRfq, description: e.target.value })}
-                      />
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-bold">Response Deadline *</label>
+                    <div className="col-md-2">
                       <input
-                        type="datetime-local"
-                        className="form-control"
+                        type="number"
+                        className="form-control-px tabular-nums"
+                        aria-label={`Line ${idx + 1} quantity`}
+                        placeholder="Qty *"
+                        min="0.0001"
+                        step="any"
                         required
-                        value={newRfq.responseDeadline}
-                        onChange={(e) => setNewRfq({ ...newRfq, responseDeadline: e.target.value })}
+                        value={line.quantity}
+                        onChange={(e) => {
+                          const updated = [...newRfq.lines];
+                          updated[idx].quantity = parseFloat(e.target.value) || 0;
+                          setNewRfq({ ...newRfq, lines: updated });
+                        }}
                       />
                     </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-bold">Currency *</label>
-                      <select
-                        className="form-select"
-                        value={newRfq.currency}
-                        onChange={(e) => setNewRfq({ ...newRfq, currency: e.target.value })}
-                      >
-                        <option value="USD">USD ($)</option>
-                        <option value="EUR">EUR (€)</option>
-                        <option value="GBP">GBP (£)</option>
-                        <option value="INR">INR (₹)</option>
-                      </select>
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-bold">Delivery Requirements</label>
+                    <div className="col-md-2">
                       <input
                         type="text"
-                        className="form-control"
-                        placeholder="e.g. FOB Destination, Austin TX"
-                        value={newRfq.deliveryRequirements}
-                        onChange={(e) => setNewRfq({ ...newRfq, deliveryRequirements: e.target.value })}
+                        className="form-control-px"
+                        aria-label={`Line ${idx + 1} unit of measure`}
+                        placeholder="Unit *"
+                        required
+                        value={line.unitOfMeasure}
+                        onChange={(e) => {
+                          const updated = [...newRfq.lines];
+                          updated[idx].unitOfMeasure = e.target.value;
+                          setNewRfq({ ...newRfq, lines: updated });
+                        }}
                       />
                     </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-bold">Commercial Terms</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. Net 30, warranty 12 months"
-                        value={newRfq.commercialTerms}
-                        onChange={(e) => setNewRfq({ ...newRfq, commercialTerms: e.target.value })}
-                      />
-                    </div>
-
-                    {/* Line Items Builder */}
-                    <div className="col-12 mt-4">
-                      <div className="d-flex justify-content-between align-items-center mb-2">
-                        <label className="form-label small fw-bold text-uppercase text-muted mb-0">
-                          RFQ Line Items
-                        </label>
+                    <div className="col-md-2 d-flex justify-content-end align-items-center">
+                      {newRfq.lines.length > 1 && (
                         <button
                           type="button"
-                          className="btn btn-sm btn-outline-primary"
-                          onClick={handleAddLine}
+                          className="btn-px btn-px-sm btn-px-danger"
+                          onClick={() => handleRemoveLine(idx)}
                         >
-                          + Add Item
+                          Remove
                         </button>
-                      </div>
-
-                      {newRfq.lines.map((line, idx) => (
-                        <div key={idx} className="card p-3 mb-2 bg-light border-0" style={{ borderRadius: 8 }}>
-                          <div className="row g-2">
-                            <div className="col-md-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Item description *"
-                                required
-                                value={line.description}
-                                onChange={(e) => {
-                                  const updated = [...newRfq.lines];
-                                  updated[idx].description = e.target.value;
-                                  setNewRfq({ ...newRfq, lines: updated });
-                                }}
-                              />
-                            </div>
-                            <div className="col-md-2">
-                              <input
-                                type="number"
-                                className="form-control form-control-sm"
-                                placeholder="Qty *"
-                                min="0.0001"
-                                step="any"
-                                required
-                                value={line.quantity}
-                                onChange={(e) => {
-                                  const updated = [...newRfq.lines];
-                                  updated[idx].quantity = parseFloat(e.target.value) || 0;
-                                  setNewRfq({ ...newRfq, lines: updated });
-                                }}
-                              />
-                            </div>
-                            <div className="col-md-2">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Unit *"
-                                required
-                                value={line.unitOfMeasure}
-                                onChange={(e) => {
-                                  const updated = [...newRfq.lines];
-                                  updated[idx].unitOfMeasure = e.target.value;
-                                  setNewRfq({ ...newRfq, lines: updated });
-                                }}
-                              />
-                            </div>
-                            <div className="col-md-2 d-flex justify-content-end align-items-center">
-                              {newRfq.lines.length > 1 && (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline-danger"
-                                  onClick={() => handleRemoveLine(idx)}
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                      )}
                     </div>
                   </div>
                 </div>
-
-                <div className="modal-footer border-top">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setShowCreateModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={createSubmitting}
-                  >
-                    {createSubmitting ? 'Creating...' : 'Save Draft RFQ'}
-                  </button>
-                </div>
-              </form>
+              ))}
             </div>
           </div>
-        </div>
-      )}
+
+          <div className="d-flex justify-content-end gap-2 pt-3 mt-3 border-top">
+            <button
+              type="button"
+              className="btn-px btn-px-sm btn-px-secondary"
+              onClick={() => setShowCreateModal(false)}
+              disabled={createSubmitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-sm btn-px-primary"
+              disabled={createSubmitting}
+            >
+              {createSubmitting ? 'Creating...' : 'Save Draft RFQ'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };
