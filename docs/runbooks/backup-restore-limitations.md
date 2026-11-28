@@ -14,7 +14,8 @@ This runbook outlines the backup and restore procedures and explicitly documents
 | **RTO (Recovery Time)** | <= 8 hours | Dependent on manual redeployment |
 | **Database Storage** | Scalable enterprise storage | 1 GB project limit on Neon Free |
 | **Compute / Memory** | Multi-node autoscaling | 512 MB RAM shared vCPU on Render Free |
-| **Malware Scanning** | Active inline file scanner | Deferred interface (`FR-DOC-004`) |
+| **Malware Scanning** | Fail-closed ClamAV inline scanning (`FR-DOC-004`) | Same fail-closed boundary (`QUARANTINED` on scanner unreachable); requires ClamAV sidecar in deployment for `ACTIVE` release |
+| **Attachment Storage** | Durable S3-compatible object storage (`STORAGE_TYPE=s3`) | Production profile fails closed unless S3/R2 bucket and credentials are configured |
 
 ---
 
