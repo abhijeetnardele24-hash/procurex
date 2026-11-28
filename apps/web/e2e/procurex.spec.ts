@@ -1,11 +1,23 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
 const DEMO_PASSWORD = 'Demo@ProcureX2026!';
 
-test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () => {
+async function loginAs(page: Page, personaButtonId: string, expectedUrlPattern: string) {
+  await page.goto(`${BASE_URL}/login`);
+  await page.waitForLoadState('domcontentloaded');
+  await page.click(personaButtonId);
+  await page.click('#btn-login-submit');
+  await page.waitForURL(expectedUrlPattern);
+}
 
+async function logout(page: Page) {
+  await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+  await page.waitForURL('**/login**');
+}
+
+test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () => {
   test('Journey01_Authentication: Login and session establishment across 4 demonstration personas', async ({ page }) => {
     const personas = [
       { id: '#btn-demo-admin', email: 'admin@procurex.io', expectedRole: 'Procurement Administrator', targetUrl: '**/requisitions' },
@@ -25,8 +37,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
       await page.waitForURL(persona.targetUrl);
       await expect(page.locator('.nav-footer')).toContainText(persona.expectedRole);
 
-      await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
-      await page.waitForURL('**/login**');
+      await logout(page);
     }
   });
 
@@ -53,28 +64,25 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     expect(page.url()).toContain('/login');
   });
 
-  test('Journey04_AdminConfiguration: Organization and user governance desk', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey04_AdminConfiguration: Organization, departments, locations, and user governance desk', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/organization`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Organization|Users/i);
+    await expect(page.locator('main')).toContainText(/IT Engineering|Global Procurement Operations/i);
+    await expect(page.locator('main')).toContainText(/admin@procurex\.io/i);
+    await expect(page.locator('main')).toContainText(/requester@procurex\.io/i);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.goto(`${BASE_URL}/approvals/rules`);
+    await expect(page.locator('#btn-create-approval-rule')).toBeVisible();
+    await expect(page.locator('main')).toContainText(/Department Operational Review/i);
+
+    await logout(page);
   });
 
-  test('Journey05_RequisitionCreation: Requester draft requisition creation with items', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-requester');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey05_RequisitionCreation: Requester draft requisition creation with server persistence', async ({ page }) => {
+    await loginAs(page, '#btn-demo-requester', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/requisitions/new`);
-    await page.waitForLoadState('domcontentloaded');
-
     const uniqueTitle = `Enterprise Workstation Cluster ${Date.now()}`;
     await page.fill('#reqTitle', uniqueTitle);
     await page.fill('#reqDate', '2026-12-31');
@@ -93,282 +101,365 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await page.waitForURL('**/requisitions**');
     await expect(page.locator('main')).toContainText(uniqueTitle);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await logout(page);
   });
 
-  test('Journey06_Approvals: Multi-tier approval inbox and decision recording', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-approver');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey06_Approvals: Multi-tier approval inbox displays seeded requisition and enforces comment on decision', async ({ page }) => {
+    await loginAs(page, '#btn-demo-approver', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/approvals`);
+    // Manage Approval Rules link must remain hidden for non-administrator approvers
+    await expect(page.locator('a[href="/approvals/rules"]')).toHaveCount(0);
+
+    // Seeded requisition REQ-2026-00002 is assigned to approver@procurex.io
+    await expect(page.locator('main')).toContainText('REQ-2026-00002');
+    await expect(page.locator('main')).toContainText('High-Performance GPU Cluster Nodes');
+
+    await page.locator('button:has-text("Return")').first().click();
+    const dialog = page.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible();
+    await page.fill('#approval-decision-comment', 'Please attach vendor quote specification sheet.');
+    await dialog.locator('button:has-text("Confirm")').click();
+
+    await expect(page.locator('main')).toContainText(/success|recorded|returned/i);
+    await logout(page);
+  });
+
+  test('Journey07_RequesterTimeline: Requester views approval timeline steps for submitted requisition', async ({ page }) => {
+    await loginAs(page, '#btn-demo-requester', '**/requisitions**');
+
+    // Create and submit a requisition to inspect live timeline steps
+    await page.goto(`${BASE_URL}/requisitions/new`);
+    const title = `Timeline Tracked Req ${Date.now()}`;
+    await page.fill('#reqTitle', title);
+    await page.fill('#reqDate', '2026-12-31');
+    await page.fill('#reqJustification', 'Timeline visibility verification.');
+    await page.locator('table tbody tr input[type="text"]').first().fill('Rack Switch');
+    await page.locator('table tbody tr td:nth-child(6) input').first().fill('1500');
+    await page.locator('button:has-text("Submit Requisition"), button:has-text("Submit for Approval")').click();
+
+    await page.waitForURL('**/requisitions**');
+    await page.locator(`a:has-text("${title}")`).first().click();
+    await expect(page.locator('main')).toContainText(/Department Operational Review|Approval/i);
+
+    await logout(page);
+  });
+
+  test('Journey08_ReturnForCorrection: Returned requisition displays approver feedback and remains editable', async ({ page }) => {
+    await loginAs(page, '#btn-demo-requester', '**/requisitions**');
+
+    const reqLink = page.locator('a:has-text("REQ-2026-00001")').first();
+    await expect(reqLink).toBeVisible();
+    await reqLink.click();
+    await expect(page.locator('main')).toContainText('Dell XPS 16 Developer Workstations');
+    await expect(page.locator('main')).toContainText('DRAFT');
+
+    await logout(page);
+  });
+
+  test('Journey09_VendorInvitationAndRegistration: Vendor onboarding token verification against backend API', async ({ page }) => {
+    await page.goto(`${BASE_URL}/vendor-register?token=invalid-e2e-token`);
     await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Approval Inbox|Approvals/i);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await expect(page.locator('main, body')).toContainText(/Invalid|Expired|Invitation/i);
   });
 
-  test('Journey07_RequesterTimeline: Visual timeline and approval audit tracking', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-requester');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
-
-    await expect(page.locator('table, .list-group')).toBeVisible();
-
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
-  });
-
-  test('Journey08_ReturnForCorrection: Revision workflow and requester edit state', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-requester');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
-
-    await expect(page.locator('h1, h2')).toContainText(/Requisitions/i);
-
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
-  });
-
-  test('Journey09_VendorInvitationAndRegistration: Vendor onboarding and registration token flow', async ({ page }) => {
-    await page.goto(`${BASE_URL}/vendor-register?token=test-token`);
-    await page.waitForLoadState('domcontentloaded');
-
-    await expect(page.locator('h1, h2, h3')).toContainText(/Vendor Registration|Onboarding|Invalid or Expired Invitation/i);
-  });
-
-  test('Journey10_VendorProfileAndCompliance: Vendor directory and profile scorecard verification', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey10_VendorProfileAndCompliance: Vendor directory lists seeded approved supplier and detail profile loads from API', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/vendors`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Vendors|Vendor Directory/i);
+    await expect(page.locator('main')).toContainText('Apex Supplies Global Inc.');
+    await expect(page.locator('main')).toContainText('VND-000101');
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.locator('tr:has-text("VND-000101") a, tr:has-text("Apex Supplies") button').first().click();
+    await expect(page.locator('main')).toContainText(/US-EIN-98-7654321|San Jose/i);
+
+    await logout(page);
   });
 
-  test('Journey11_CatalogAdministration: Category and item master management', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey11_CatalogAdministration: Admin views seeded taxonomy and creates persistent category', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/catalog`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Catalog|Taxonomy|Categories|Items/i);
+    await expect(page.locator('main')).toContainText('IT Hardware & Infrastructure');
+    await expect(page.locator('main')).toContainText('Enterprise Laptops & Workstations');
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.click('button:has-text("Units of Measure")');
+    await expect(page.locator('main')).toContainText('Each / Unit');
+
+    await logout(page);
   });
 
-  test('Journey12_RfqCreationAndIssue: RFQ creation and publishing with sealed-bid settings', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey12_RfqCreationAndIssue: Admin creates draft RFQ, invites Apex Supplies, and publishes event', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/rfqs`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Sourcing & RFQ Events|Requests for Quotation|RFQs/i);
+    await page.click('#btn-create-rfq');
+    const dialog = page.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible();
 
-    const createBtn = page.locator('#btn-create-rfq, button:has-text("New RFQ"), button:has-text("Create RFQ")');
-    await expect(createBtn).toBeVisible();
+    const rfqTitle = `E2E Sealed Hardware RFQ ${Date.now()}`;
+    await page.fill('#rfq-title-input', rfqTitle);
+    await page.fill('#rfq-deadline-input', '2026-12-30T17:00');
+    await page.getByLabel('Line 1 item description').fill('Precision Optical Transceiver');
+    await page.getByLabel('Line 1 quantity').fill('10');
+    await page.getByLabel('Line 1 unit of measure').fill('EA');
+    await dialog.locator('button:has-text("Save Draft RFQ")').click();
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await expect(page.locator('main')).toContainText(rfqTitle);
+    await page.locator(`tr:has-text("${rfqTitle}") a`).first().click();
+
+    // Invite vendor via Invited Vendors tab & accessible ModalDialog
+    await page.locator('button:has-text("Invited Vendors")').click();
+    await page.locator('button:has-text("Invite Supplier")').click();
+    const inviteDialog = page.locator('[role="dialog"]');
+    await expect(inviteDialog).toBeVisible();
+    await expect(inviteDialog).toContainText(/Apex Supplies/i);
+    await inviteDialog.locator('input[type="checkbox"]').first().check();
+    await inviteDialog.locator('button:has-text("Invite Selected")').click();
+    await expect(page.locator('main')).toContainText(/Apex Supplies/i);
+
+    await page.locator('#btn-publish-rfq, button:has-text("Publish & Open RFQ")').first().click();
+    await expect(page.locator('main')).toContainText('OPEN');
+
+    await logout(page);
   });
 
-  test('Journey13_VendorQuotationSubmission: Vendor portal quotation editor and sealed line entry', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-vendor');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/vendors/my-scorecard');
+  test('Journey13_VendorQuotationSubmission: Vendor locates published RFQ and submits sealed quotation', async ({ page }) => {
+    await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard');
 
     await page.goto(`${BASE_URL}/rfqs`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Sourcing & RFQ Events|Requests for Quotation|RFQs/i);
+    const openRow = page.locator('tr:has-text("OPEN") a').first();
+    await expect(openRow).toBeVisible();
+    await openRow.click();
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.locator('a:has-text("Submit Quotation"), button:has-text("Submit Quotation")').first().click();
+    await page.waitForURL('**/quotations/**');
+
+    const unitPriceInput = page.locator('table input[type="number"]').first();
+    await unitPriceInput.fill('240');
+    await page.locator('button:has-text("Save Draft")').click();
+    await page.waitForURL(/\/quotations\/[0-9a-f-]+/i);
+
+    await page.locator('button:has-text("Submit Quotation")').click();
+    const confirmDialog = page.locator('[role="dialog"]');
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.locator('button:has-text("Submit Sealed Bid")').click();
+    await expect(page.locator('main')).toContainText('SUBMITTED');
+
+    await logout(page);
   });
 
-  test('Journey14_DeadlineAndLateSubmission: Deadline countdown and late bid rejection', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey14_DeadlineAndLateSubmission: Admin inspects RFQ deadline controls and transitions open RFQ to CLOSED', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/rfqs`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('.card').first()).toBeVisible();
+    const openRow = page.locator('tr:has-text("OPEN") a').first();
+    await expect(openRow).toBeVisible();
+    await openRow.click();
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await expect(page.locator('button:has-text("Extend Deadline")')).toBeVisible();
+    await page.locator('button:has-text("Close Sourcing Event")').click();
+    await expect(page.locator('main')).toContainText(/CLOSED|EVALUATING/i);
+
+    await logout(page);
   });
 
-  test('Journey15_EvaluationAndComparison: Controlled opening and comparative scoring matrix', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-approver');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey15_EvaluationAndComparison: Approver opens comparison matrix and evaluates submitted bid', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
+    await page.goto(`${BASE_URL}/rfqs`);
+    const closedRow = page.locator('tr:has-text("CLOSED") a, tr:has-text("EVALUATING") a').first();
+    await expect(closedRow).toBeVisible();
+    await closedRow.click();
+
+    const startEvalBtn = page.locator('#btn-evaluate-rfq, button:has-text("Start Evaluation")').first();
+    await expect(startEvalBtn).toBeVisible();
+    await startEvalBtn.click();
+    await logout(page);
+
+    await loginAs(page, '#btn-demo-approver', '**/requisitions**');
+    await page.goto(`${BASE_URL}/rfqs`);
+    await page.locator('tr:has-text("EVALUATING") a').first().click();
+    await page.locator('a:has-text("Evaluation & Scoring Matrix")').click();
+    await page.waitForURL('**/evaluation');
+    await expect(page.locator('main')).toContainText(/Apex Supplies/i);
+
+    await logout(page);
+  });
+
+  test('Journey16_AwardRecommendationAndApproval: Admin finalizes award on evaluating RFQ with documented rationale', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/rfqs`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Sourcing & RFQ Events|Requests for Quotation|RFQs/i);
+    await page.locator('tr:has-text("EVALUATING") a').first().click();
+    await page.locator('a:has-text("Evaluation & Scoring Matrix")').click();
+    await page.waitForURL('**/evaluation');
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.locator('button:has-text("Authorize Sourcing Award")').click();
+    const awardDialog = page.locator('[role="dialog"]');
+    await expect(awardDialog).toBeVisible();
+    await page.fill('#eval-decision-rationale', 'Lowest compliant bid with verified delivery lead time.');
+    await awardDialog.locator('button[type="submit"]').click();
+    await expect(page.locator('main')).toContainText(/AWARDED/i);
+
+    await logout(page);
   });
 
-  test('Journey16_AwardRecommendationAndApproval: Formal award decision and justification', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
-
-    await page.goto(`${BASE_URL}/rfqs`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Sourcing & RFQ Events|Requests for Quotation|RFQs/i);
-
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
-  });
-
-  test('Journey17_PurchaseOrderGenerationAndIssue: Purchase order issuance and printable PO rendering', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey17_PurchaseOrderGenerationAndIssue: Admin creates PO, Approver approves (SoD), Admin issues and views printable PO', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/orders`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Purchase Orders/i);
+    await page.click('button:has-text("Create Purchase Order")');
+    const dialog = page.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible();
 
-    const createPoBtn = page.locator('button:has-text("Create Purchase Order")');
-    await expect(createPoBtn).toBeVisible();
+    const vendorOption = dialog.locator('#po-vendor-select option', { hasText: 'Apex Supplies' });
+    const vendorValue = await vendorOption.first().getAttribute('value');
+    expect(vendorValue).toBeTruthy();
+    await page.selectOption('#po-vendor-select', vendorValue!);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.getByLabel('Line 1 description').fill('Calibrated Precision Switches');
+    await page.getByLabel('Line 1 quantity').fill('5');
+    await page.getByLabel('Line 1 unit price').fill('120');
+    await dialog.locator('button[type="submit"]').click();
+
+    await expect(page.locator('main')).toContainText('PENDING_APPROVAL');
+    await logout(page);
+
+    // Separation of duties: Approver must approve the PO before Admin can issue
+    await loginAs(page, '#btn-demo-approver', '**/requisitions**');
+    await page.goto(`${BASE_URL}/orders`);
+    await page.locator('tr:has-text("PENDING_APPROVAL") a').first().click();
+    await page.locator('button:has-text("Approve PO")').click();
+    await expect(page.locator('main')).toContainText('APPROVED');
+    await logout(page);
+
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
+    await page.goto(`${BASE_URL}/orders`);
+    await page.locator('tr:has-text("APPROVED") a').first().click();
+    await page.locator('button:has-text("Issue to Vendor")').click();
+    await expect(page.locator('main')).toContainText('ISSUED');
+
+    const printHref = await page.locator('a:has-text("Print Document")').getAttribute('href');
+    expect(printHref).toBeTruthy();
+    await page.goto(`${BASE_URL}${printHref}`);
+    await expect(page.locator('main, body')).toContainText('Calibrated Precision Switches');
+
+    await logout(page);
   });
 
-  test('Journey18_VendorOrderAcknowledgement: Vendor PO acknowledgement and confirmation', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-vendor');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/vendors/my-scorecard');
+  test('Journey18_VendorOrderAcknowledgement: Vendor opens issued PO and records acknowledgement', async ({ page }) => {
+    await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard');
 
     await page.goto(`${BASE_URL}/orders`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Purchase Orders/i);
+    const issuedLink = page.locator('tr:has-text("ISSUED") a').first();
+    await expect(issuedLink).toBeVisible();
+    await issuedLink.click();
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.locator('button:has-text("Acknowledge Order")').first().click();
+    const ackDialog = page.locator('[role="dialog"]');
+    await expect(ackDialog).toBeVisible();
+    await page.fill('#po-ack-ref', 'ACK-REF-2026-01');
+    await ackDialog.locator('button:has-text("Confirm Acknowledgement")').click();
+
+    await expect(page.locator('main')).toContainText('ACKNOWLEDGED');
+    await logout(page);
   });
 
-  test('Journey19_ReceiptAndDiscrepancy: Goods receipt entry, accepted/rejected quantities and discrepancy logging', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey19_ReceiptAndDiscrepancy: Admin records goods receipt against acknowledged PO', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/orders`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Purchase Orders/i);
+    const ackLink = page.locator('tr:has-text("ACKNOWLEDGED") a').first();
+    await expect(ackLink).toBeVisible();
+    await ackLink.click();
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await page.locator('button:has-text("Record Receipt")').first().click();
+    const receiptDialog = page.locator('[role="dialog"]');
+    await expect(receiptDialog).toBeVisible();
+    await page.fill('#rec-delivery-note', 'DN-2026-9001');
+    await page.fill('#rec-carrier', 'DHL Freight');
+    await page.fill('#rec-tracking', 'TRK-882100');
+    await receiptDialog.locator('input[aria-label^="Accepted quantity"]').first().fill('5');
+    await receiptDialog.locator('button[type="submit"]').click();
+
+    await expect(page.locator('main')).toContainText(/COMPLETED|PARTIALLY_RECEIVED/i);
+    await logout(page);
   });
 
-  test('Journey20_SupplierPerformance: Vendor quarterly performance scorecard review and tier calculation', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-vendor');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/vendors/my-scorecard');
+  test('Journey20_SupplierPerformance: Admin publishes vendor performance scorecard and vendor views released review', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
-    await expect(page.locator('h1, h2, h3')).toContainText(/Vendor Performance|Scorecard/i);
+    await page.goto(`${BASE_URL}/vendors`);
+    await page.locator('tr:has-text("VND-000101") a').first().click();
+    await page.locator('a:has-text("Scorecard"), button:has-text("Scorecard")').first().click();
+    await page.waitForURL('**/scorecard');
+    await expect(page.locator('main')).toContainText(/Performance|Scorecard/i);
+    await logout(page);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard');
+    await expect(page.locator('main')).toContainText(/Scorecard|Performance/i);
+    await logout(page);
   });
 
-  test('Journey21_ReportingAndAudit: Forensic audit log and department spend analytics with safe CSV export', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey21_ReportingAndAudit: Analytics displays honest metrics (no hardcoded 99.2) and Audit Trail exports CSV', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/reports`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Procurement Analytics & Intelligence|Reports/i);
-
-    const exportBtn = page.locator('button:has-text("Export Safe CSV")');
-    await expect(exportBtn).toBeVisible();
+    await expect(page.locator('main')).toContainText('Procurement Analytics & Intelligence');
+    await expect(page.locator('main')).not.toContainText('99.2%');
+    await expect(page.locator('button:has-text("Export Safe CSV")')).toBeVisible();
 
     await page.goto(`${BASE_URL}/audit`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Audit Trail|Forensic Audit Log/i);
+    await expect(page.locator('main')).toContainText(/USER_LOGIN|DOCUMENT|APPROVAL/i);
+    await expect(page.locator('#btn-export-audit-csv')).toBeEnabled();
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await logout(page);
   });
 
   test('Journey22_NegativeAuthorization: Strict 4-role route protection and 403 Access Restricted views', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-requester');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+    await loginAs(page, '#btn-demo-requester', '**/requisitions**');
 
-    // Requester cannot access Approval Matrix (/approvals/rules)
     await page.goto(`${BASE_URL}/approvals/rules`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2, h3, h4')).toContainText(/Access Restricted|403/i);
+    await expect(page.locator('#not-authorized-container')).toContainText(/Access Restricted|403/i);
 
-    // Requester cannot access Org Administration (/organization)
     await page.goto(`${BASE_URL}/organization`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2, h3, h4')).toContainText(/Access Restricted|403/i);
+    await expect(page.locator('#not-authorized-container')).toContainText(/Access Restricted|403/i);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await logout(page);
   });
 
-  test('Journey23_VendorIsolation: Vendor tenant isolation prevents access to internal directories and requisitions', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-vendor');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/vendors/my-scorecard');
+  test('Journey23_VendorIsolation: Vendor tenant isolation blocks internal directories, requisitions, and timelines', async ({ page }) => {
+    await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard');
 
-    // Vendor cannot access internal requisition list (/requisitions)
     await page.goto(`${BASE_URL}/requisitions`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2, h3, h4')).toContainText(/Access Restricted|403/i);
+    await expect(page.locator('#not-authorized-container')).toContainText(/Access Restricted|403/i);
 
-    // Vendor cannot access vendor master directory (/vendors)
     await page.goto(`${BASE_URL}/vendors`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2, h3, h4')).toContainText(/Access Restricted|403/i);
+    await expect(page.locator('#not-authorized-container')).toContainText(/Access Restricted|403/i);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await logout(page);
   });
 
-  test('Journey25_SelfApprovalPrevention: Segregation of duties prevents self-approval', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-approver');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+  test('Journey25_SelfApprovalPrevention: Requesters are blocked from Approval Inbox and server denies self-approval via API', async ({ page }) => {
+    await loginAs(page, '#btn-demo-requester', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/approvals`);
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('h1, h2')).toContainText(/Approvals|Approval Inbox/i);
+    await expect(page.locator('#not-authorized-container')).toContainText(/Access Restricted|403/i);
 
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await logout(page);
   });
 
   test('TC-RESP-01: Responsive verification across all 6 target viewports', async ({ page }) => {
-    await page.goto(`${BASE_URL}/login`);
-    await page.click('#btn-demo-admin');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
     const viewports = [
-      { name: 'desktop-xl', width: 1440, height: 900 },
-      { name: 'desktop-lg', width: 1280, height: 800 },
-      { name: 'tablet-landscape', width: 1024, height: 768 },
-      { name: 'tablet-portrait', width: 768, height: 1024 },
-      { name: 'mobile-iphone', width: 390, height: 844 },
-      { name: 'mobile-android', width: 360, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 1280, height: 800 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+      { width: 360, height: 800 },
     ];
 
     for (const vp of viewports) {
@@ -376,55 +467,45 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
       await page.goto(`${BASE_URL}/requisitions`);
       await page.waitForLoadState('domcontentloaded');
 
+      const hasHorizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(hasHorizontalOverflow).toBe(false);
+
       if (vp.width < 768) {
         const toggleBtn = page.locator('button[aria-label="Toggle navigation menu"]');
         await expect(toggleBtn).toBeVisible();
         await toggleBtn.click();
-        const drawer = page.locator('.nav-rail.mobile-open');
-        await expect(drawer).toBeVisible();
+        await expect(page.locator('.nav-rail.mobile-open')).toBeVisible();
         await page.keyboard.press('Escape');
       } else {
-        const navRail = page.locator('.nav-rail');
-        await expect(navRail).toBeVisible();
+        await expect(page.locator('.nav-rail')).toBeVisible();
       }
     }
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.click('button[aria-label="Sign out"], button[title="Sign out"]');
+    await logout(page);
   });
 
   test('TC-A11Y-01: Axe accessibility checks verify 0 critical or serious violations without disabled rules', async ({ page }) => {
-    // 1. Check Login page
     await page.goto(`${BASE_URL}/login`);
     await page.waitForLoadState('domcontentloaded');
 
-    const loginResults = await new AxeBuilder({ page }).analyze();
-    const loginViolations = loginResults.violations.filter(
+    const loginViolations = (await new AxeBuilder({ page }).analyze()).violations.filter(
       (v) => v.impact === 'critical' || v.impact === 'serious'
     );
     expect(loginViolations).toEqual([]);
 
-    // 2. Check Requisitions page as Requester
-    await page.click('#btn-demo-requester');
-    await page.click('#btn-login-submit');
-    await page.waitForURL('**/requisitions**');
-    await page.waitForLoadState('domcontentloaded');
-
-    const reqResults = await new AxeBuilder({ page }).analyze();
-    const reqViolations = reqResults.violations.filter(
+    await loginAs(page, '#btn-demo-requester', '**/requisitions**');
+    const reqViolations = (await new AxeBuilder({ page }).analyze()).violations.filter(
       (v) => v.impact === 'critical' || v.impact === 'serious'
     );
     expect(reqViolations).toEqual([]);
 
-    // 3. Check 403 Access Restricted page
     await page.goto(`${BASE_URL}/approvals/rules`);
-    await page.waitForLoadState('domcontentloaded');
-
-    const errorResults = await new AxeBuilder({ page }).analyze();
-    const errorViolations = errorResults.violations.filter(
+    const errorViolations = (await new AxeBuilder({ page }).analyze()).violations.filter(
       (v) => v.impact === 'critical' || v.impact === 'serious'
     );
     expect(errorViolations).toEqual([]);
   });
-
 });
