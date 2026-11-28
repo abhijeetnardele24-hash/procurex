@@ -25,9 +25,17 @@ services:
       - key: SESSION_TIMEOUT_MINUTES
         value: "30"
       - key: STORAGE_TYPE
-        value: local
-      - key: STORAGE_LOCAL_PATH
-        value: /tmp/procurex/attachments
+        value: s3
+      - key: AWS_REGION
+        value: us-east-1
+      - key: AWS_S3_BUCKET
+        sync: false
+      - key: AWS_S3_ENDPOINT
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: procurex-db

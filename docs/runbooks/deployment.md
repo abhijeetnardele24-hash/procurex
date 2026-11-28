@@ -42,6 +42,12 @@ This runbook documents the steps for deploying ProcureX to the free cloud tier u
      - `PROCUREX_BANK_ENCRYPTION_KEY`: `<generated-32-byte-base64>`
      - `SESSION_COOKIE_SECURE`: `true`
      - `RESEND_API_KEY`: `<resend-api-key>`
+     - `STORAGE_TYPE`: `s3` (mandatory in `prod`; startup fails closed if set to `local`)
+     - `AWS_S3_BUCKET`: `<durable-bucket-name>`
+     - `AWS_S3_ENDPOINT`: `<s3-or-r2-endpoint-url>`
+     - `AWS_REGION`: `us-east-1` (or `auto` for Cloudflare R2)
+     - `AWS_ACCESS_KEY_ID`: `<s3-access-key>`
+     - `AWS_SECRET_ACCESS_KEY`: `<s3-secret-key>`
 
 ---
 

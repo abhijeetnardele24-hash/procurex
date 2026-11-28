@@ -38,6 +38,7 @@ cd apps/api
 The API starts on `http://localhost:8080`.
 - Health endpoint: `http://localhost:8080/actuator/health`
 - Swagger / OpenAPI UI: `http://localhost:8080/swagger-ui.html`
+- Document storage in `dev`/`test` uses `STORAGE_TYPE=local` (`./data/attachments`). Production (`prod` profile) fails closed unless `STORAGE_TYPE=s3` with `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` configured.
 
 ---
 

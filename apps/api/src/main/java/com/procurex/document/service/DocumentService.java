@@ -8,18 +8,14 @@ import com.procurex.document.domain.DocumentVersion;
 import com.procurex.document.domain.DownloadToken;
 import com.procurex.document.dto.DocumentDtos.*;
 import com.procurex.document.port.MalwareScanningPort;
+import com.procurex.document.port.StoragePort;
 import com.procurex.document.repository.DocumentRepository;
 import com.procurex.document.repository.DocumentVersionRepository;
 import com.procurex.document.repository.DownloadTokenRepository;
 import com.procurex.identity.domain.User;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -28,8 +24,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -45,8 +40,8 @@ public class DocumentService {
     private final DocumentValidationService validationService;
     private final DocumentAuthorizationService authorizationService;
     private final MalwareScanningPort malwareScanner;
+    private final StoragePort storagePort;
     private final AuditService auditService;
-    private final String storageRoot;
 
     public DocumentService(DocumentRepository documentRepository,
                            DocumentVersionRepository versionRepository,
@@ -54,16 +49,16 @@ public class DocumentService {
                            DocumentValidationService validationService,
                            DocumentAuthorizationService authorizationService,
                            MalwareScanningPort malwareScanner,
-                           AuditService auditService,
-                           @Value("${procurex.storage.directory:data/attachments}") String storageRoot) {
+                           StoragePort storagePort,
+                           AuditService auditService) {
         this.documentRepository = documentRepository;
         this.versionRepository = versionRepository;
         this.tokenRepository = tokenRepository;
         this.validationService = validationService;
         this.authorizationService = authorizationService;
         this.malwareScanner = malwareScanner;
+        this.storagePort = storagePort;
         this.auditService = auditService;
-        this.storageRoot = storageRoot;
     }
 
     private UUID getTenantId() {
@@ -101,7 +96,8 @@ public class DocumentService {
 
         // 3. Save physical file to storage path
         String relativeStoragePath = String.format("%s/%s/%s_v1.bin", orgId, entityType.toLowerCase(), docId);
-        saveFileToDisk(relativeStoragePath, fileBytes);
+        storagePort.upload(relativeStoragePath, new ByteArrayInputStream(fileBytes), fileBytes.length,
+                detectedContentType, Map.of("organizationId", orgId.toString(), "entityType", entityType.toUpperCase()));
 
         // 4. Save metadata separately in database (FR-DOC-002)
         Document document = new Document(
@@ -222,7 +218,8 @@ public class DocumentService {
         }
         // CLEAN — safe to persist new version bytes and update metadata
         String relativeStoragePath = String.format("%s/%s/%s_v%d.bin", orgId, document.getEntityType().toLowerCase(), documentId, newVersionNumber);
-        saveFileToDisk(relativeStoragePath, fileBytes);
+        storagePort.upload(relativeStoragePath, new ByteArrayInputStream(fileBytes), fileBytes.length,
+                detectedContentType, Map.of("organizationId", orgId.toString(), "version", Integer.toString(newVersionNumber)));
 
         // Create new historical version (FR-DOC-006)
         DocumentVersion newVersion = new DocumentVersion(
@@ -366,6 +363,7 @@ public class DocumentService {
         String storageRelPath = document.getStoragePath();
         String downloadFileName = document.getOriginalFileName();
         String contentType = document.getContentType();
+        long contentLength = document.getFileSizeBytes();
 
         // If specific historical version requested
         if (versionNumber != null && versionNumber != document.getCurrentVersion()) {
@@ -374,13 +372,13 @@ public class DocumentService {
             storageRelPath = v.getStoragePath();
             downloadFileName = v.getFileName();
             contentType = v.getContentType();
+            contentLength = v.getFileSizeBytes();
         }
 
-        Path fullPath = Paths.get(storageRoot, storageRelPath);
-        File file = fullPath.toFile();
-        if (!file.exists()) {
+        if (!storagePort.exists(storageRelPath)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Physical file missing from storage repository");
         }
+        InputStream stream = storagePort.download(storageRelPath);
 
         auditService.logEvent(
                 orgId,
@@ -392,7 +390,7 @@ public class DocumentService {
                 Map.of("fileName", downloadFileName, "version", versionNumber != null ? versionNumber : document.getCurrentVersion())
         );
 
-        return new DownloadResult(new FileSystemResource(file), downloadFileName, contentType, file.length());
+        return new DownloadResult(new InputStreamResource(stream), downloadFileName, contentType, contentLength);
     }
 
     // --- Detail & Version Query (FR-DOC-006) ---
@@ -424,18 +422,6 @@ public class DocumentService {
     }
 
     // --- Helpers ---
-
-    private void saveFileToDisk(String relativePath, byte[] data) {
-        try {
-            Path fullPath = Paths.get(storageRoot, relativePath);
-            Files.createDirectories(fullPath.getParent());
-            try (FileOutputStream fos = new FileOutputStream(fullPath.toFile())) {
-                fos.write(data);
-            }
-        } catch (IOException e) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to persist file to physical storage: " + e.getMessage());
-        }
-    }
 
     private String calculateSha256(byte[] data) {
         try {
@@ -483,15 +469,13 @@ public class DocumentService {
 
         authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.SCAN, actor);
 
-        Path fullPath = Paths.get(storageRoot, document.getStoragePath());
-        File file = fullPath.toFile();
-        if (!file.exists()) {
+        if (!storagePort.exists(document.getStoragePath())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Physical file missing from storage repository");
         }
 
         byte[] bytes;
-        try {
-            bytes = Files.readAllBytes(fullPath);
+        try (InputStream stream = storagePort.download(document.getStoragePath())) {
+            bytes = stream.readAllBytes();
         } catch (IOException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file for scanning");
         }

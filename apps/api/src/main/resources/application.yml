@@ -67,6 +67,13 @@ procurex:
   storage:
     type: ${STORAGE_TYPE:local}
     local-path: ${STORAGE_LOCAL_PATH:./data/attachments}
+    allow-ephemeral-in-prod: ${STORAGE_ALLOW_EPHEMERAL_IN_PROD:false}
+    s3:
+      bucket: ${AWS_S3_BUCKET:}
+      region: ${AWS_REGION:us-east-1}
+      endpoint: ${AWS_S3_ENDPOINT:}
+      access-key-id: ${AWS_ACCESS_KEY_ID:}
+      secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
   email:
     adapter: ${EMAIL_ADAPTER:mailpit}
     resend-api-key: ${RESEND_API_KEY:}

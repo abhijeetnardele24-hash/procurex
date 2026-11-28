@@ -3,10 +3,12 @@ package com.procurex.document;
 import com.procurex.audit.service.AuditService;
 import com.procurex.common.context.TenantContext;
 import com.procurex.common.error.ApiException;
+import com.procurex.document.adapter.LocalFilesystemStorageAdapter;
 import com.procurex.document.adapter.TestMalwareScanningAdapter;
 import com.procurex.document.domain.Document;
 import com.procurex.document.dto.DocumentDtos.DocumentResponse;
 import com.procurex.document.dto.DocumentDtos.DownloadTokenResponse;
+import com.procurex.document.port.StoragePort;
 import com.procurex.document.repository.DocumentRepository;
 import com.procurex.document.repository.DocumentVersionRepository;
 import com.procurex.document.repository.DownloadTokenRepository;
@@ -45,6 +47,7 @@ class DocumentServiceSecurityUnitTest {
     private DocumentValidationService validationService;
     private DocumentAuthorizationService authorizationService;
     private TestMalwareScanningAdapter malwareScanner;
+    private StoragePort storagePort;
     private AuditService auditService;
     private DocumentService documentService;
 
@@ -60,6 +63,7 @@ class DocumentServiceSecurityUnitTest {
         validationService = Mockito.mock(DocumentValidationService.class);
         authorizationService = Mockito.mock(DocumentAuthorizationService.class);
         malwareScanner = new TestMalwareScanningAdapter();
+        storagePort = new LocalFilesystemStorageAdapter(tempDir.toString());
         auditService = Mockito.mock(AuditService.class);
 
         documentService = new DocumentService(
@@ -69,8 +73,8 @@ class DocumentServiceSecurityUnitTest {
                 validationService,
                 authorizationService,
                 malwareScanner,
-                auditService,
-                tempDir.toString()
+                storagePort,
+                auditService
         );
 
         orgId = UUID.randomUUID();
