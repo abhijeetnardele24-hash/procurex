@@ -74,23 +74,29 @@ public class ApprovalController {
     }
 
     @PostMapping("/api/v1/approval-tasks/{id}/decision")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR', 'REQUESTER')")
     public ResponseEntity<ApprovalStepResponse> recordDecision(
             @PathVariable UUID id,
             @Valid @RequestBody ApprovalDecisionRequest request,
             @AuthenticationPrincipal User user
     ) {
-        ensureAuthenticated(user);
+        ensureHasAnyRole(user, com.procurex.identity.domain.Role.APPROVER,
+                com.procurex.identity.domain.Role.ADMINISTRATOR,
+                com.procurex.identity.domain.Role.REQUESTER);
         return ResponseEntity.ok(approvalService.recordDecision(id, request, user));
     }
 
     // --- Approval Timeline (FR-APR-006, FR-APR-010) ---
 
     @GetMapping("/api/v1/approvals/requisitions/{requisitionId}/timeline")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER', 'REQUESTER')")
     public ResponseEntity<ApprovalTimelineResponse> getApprovalTimeline(
             @PathVariable UUID requisitionId,
             @AuthenticationPrincipal User user
     ) {
-        ensureAuthenticated(user);
+        ensureHasAnyRole(user, com.procurex.identity.domain.Role.ADMINISTRATOR,
+                com.procurex.identity.domain.Role.APPROVER,
+                com.procurex.identity.domain.Role.REQUESTER);
         return ResponseEntity.ok(approvalService.getApprovalTimeline(requisitionId));
     }
 

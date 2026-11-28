@@ -74,14 +74,25 @@ public class AuditController {
                     escapeCsv(e.getTargetType()),
                     escapeCsv(e.getTargetId()),
                     escapeCsv(e.getAction()),
-                    e.getOutcome(),
-                    e.getSummary() != null ? e.getSummary().replace("\"", "\"\"") : ""
+                    escapeCsv(e.getOutcome()),
+                    sanitizeCsvFormula(e.getSummary()).replace("\"", "\"\"")
             );
         }
         writer.flush();
     }
 
     private String escapeCsv(String val) {
-        return val != null ? val.replace(",", " ") : "";
+        return sanitizeCsvFormula(val).replace(",", " ").replace("\"", "\"\"");
+    }
+
+    private String sanitizeCsvFormula(String val) {
+        if (val == null || val.isEmpty()) {
+            return "";
+        }
+        char c = val.charAt(0);
+        if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r') {
+            return "'" + val;
+        }
+        return val;
     }
 }
