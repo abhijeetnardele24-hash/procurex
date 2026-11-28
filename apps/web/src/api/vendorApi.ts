@@ -7,14 +7,34 @@ export const vendorApi = {
 
   getVendor: (id: string) => apiFetch<Vendor>(`/api/v1/vendors/${id}`),
 
-  inviteVendor: (legalName: string, contactEmail: string) =>
-    apiFetch<{ invitationId: string; token: string }>('/api/v1/vendors/invitations', {
-      method: 'POST',
-      body: JSON.stringify({ legalName, contactEmail }),
-    }),
+  inviteVendor: async (legalName: string, contactEmail: string) => {
+    const res = await apiFetch<{ invitation?: { id: string }; invitationToken?: string; invitationId?: string; token?: string }>(
+      '/api/v1/vendors/invite',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email: contactEmail, companyName: legalName }),
+      }
+    );
+    return {
+      invitationId: res.invitation?.id ?? res.invitationId ?? '',
+      token: res.invitationToken ?? res.token ?? '',
+    };
+  },
 
-  verifyInvitationToken: (token: string) =>
-    apiFetch<{ valid: boolean; email: string; legalName: string }>(`/api/v1/vendors/invitations/verify?token=${token}`),
+  verifyInvitationToken: async (token: string) => {
+    const res = await apiFetch<{
+      valid?: boolean;
+      status?: string;
+      email: string;
+      companyName?: string;
+      legalName?: string;
+    }>(`/api/v1/vendors/invitations/verify?token=${encodeURIComponent(token)}`);
+    return {
+      valid: res.valid ?? res.status === 'PENDING',
+      email: res.email,
+      legalName: res.companyName ?? res.legalName ?? '',
+    };
+  },
 
   registerVendor: (payload: {
     token: string;
@@ -37,23 +57,61 @@ export const vendorApi = {
 
   updateStatus: (id: string, status: 'ACTIVE' | 'SUSPENDED', reason?: string) =>
     apiFetch<Vendor>(`/api/v1/vendors/${id}/status`, {
-      method: 'PUT',
-      body: JSON.stringify({ status, reason }),
+      method: 'POST',
+      body: JSON.stringify({
+        targetStatus: status,
+        comment: reason?.trim() || `Status updated to ${status}`,
+      }),
     }),
 
-  listComplianceDocs: (vendorId: string) =>
-    apiFetch<VendorComplianceDoc[]>(`/api/v1/vendors/${vendorId}/compliance`),
+  listComplianceDocs: async (vendorId: string): Promise<VendorComplianceDoc[]> => {
+    const detail = await apiFetch<Vendor & { documents?: Array<{
+      id: string;
+      vendorId: string;
+      documentType: string;
+      fileName: string;
+      issueDate?: string;
+      expirationDate?: string;
+      verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+      expired?: boolean;
+      createdAt: string;
+    }> }>(`/api/v1/vendors/${vendorId}`);
+    return (detail.documents ?? []).map((d) => ({
+      id: d.id,
+      vendorId: d.vendorId,
+      documentType: d.documentType,
+      documentName: d.fileName,
+      issuedDate: d.issueDate,
+      expiryDate: d.expirationDate,
+      verificationStatus: d.verificationStatus,
+      isExpired: Boolean(d.expired),
+      createdAt: d.createdAt,
+    }));
+  },
 
   verifyComplianceDoc: (vendorId: string, docId: string, status: 'VERIFIED' | 'REJECTED') =>
-    apiFetch<VendorComplianceDoc>(`/api/v1/vendors/${vendorId}/compliance/${docId}/verify`, {
-      method: 'PUT',
-      body: JSON.stringify({ status }),
+    apiFetch<VendorComplianceDoc>(`/api/v1/vendors/${vendorId}/documents/${docId}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ verificationStatus: status }),
     }),
 
-  getBankDetails: (vendorId: string) =>
-    apiFetch<{ bankName: string; routingNumber: string; accountNumber: string; accountHolderName: string }>(
-      `/api/v1/vendors/${vendorId}/bank-details`
-    ),
+  getBankDetails: async (vendorId: string) => {
+    const res = await apiFetch<{
+      bankName: string;
+      routingCode?: string;
+      routingNumber?: string;
+      decryptedAccountNumber?: string;
+      accountNumber?: string;
+      branchName?: string;
+      accountHolderName?: string;
+    }>(`/api/v1/vendors/${vendorId}/bank-details/decrypted`);
+    return {
+      bankName: res.bankName,
+      routingNumber: res.routingCode ?? res.routingNumber ?? '',
+      accountNumber: res.decryptedAccountNumber ?? res.accountNumber ?? '',
+      accountHolderName: res.accountHolderName ?? res.branchName ?? '',
+    };
+  },
 
   updateBankDetails: (
     vendorId: string,
