@@ -47,6 +47,9 @@ jobs:
       - name: Enforce 4-role architecture
         run: python scripts/check_four_roles.py
 
+      - name: Validate OpenAPI contract sync
+        run: python scripts/check_openapi_sync.py
+
       - name: Validate 134/134 traceability matrix release gate
         run: python scripts/validate_traceability.py --release
 
@@ -68,7 +71,46 @@ jobs:
         working-directory: apps/web
         run: |
           npm ci
-          npm audit --omit=dev --audit-level=critical || true
+          npm audit --omit=dev --audit-level=critical
+
+      - name: Trivy Filesystem & Dependency Vulnerability Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
+
+  codeql:
+    name: CodeQL SAST (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ['java-kotlin', 'javascript-typescript']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21 LTS (for Java analysis)
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
 
   frontend:
     name: Frontend Quality Gates
@@ -200,23 +242,29 @@ jobs:
           cd ../web
           npm run build
           nohup npm run preview -- --port 5173 > web.log 2>&1 &
+          READY=0
           for i in $(seq 1 45); do
             if curl -s -f http://localhost:8080/actuator/health > /dev/null 2>&1 && curl -s -f http://localhost:5173 > /dev/null 2>&1; then
               echo "Services ready after $i iterations!"
+              READY=1
               break
             fi
             echo "Waiting for backend & frontend services ($i/45)..."
             sleep 2
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "Services failed to become ready within timeout"
+            exit 1
+          fi
           npm run test:e2e
 
       - name: Print service logs on failure
         if: failure()
         run: |
           echo "=== Backend API Log ==="
-          cat apps/api/api.log || true
+          if [ -f apps/api/api.log ]; then cat apps/api/api.log; fi
           echo "=== Frontend Web Log ==="
-          cat apps/web/web.log || true
+          if [ -f apps/web/web.log ]; then cat apps/web/web.log; fi
 
   docker:
     name: Container Build & Health Gate
@@ -252,6 +300,14 @@ jobs:
           load: true
           push: false
           tags: procurex:test
+
+      - name: Scan container image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'procurex:test'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
 
       - name: Verify Container Health Endpoints
         run: |
