@@ -54,7 +54,7 @@ public class Document {
     private int currentVersion = 1;
 
     @Column(name = "status", nullable = false, length = 30)
-    private String status = "ACTIVE";
+    private String status = "PENDING_SCAN";
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -83,7 +83,7 @@ public class Document {
         this.storagePath = storagePath;
         this.uploadedBy = uploadedBy;
         this.currentVersion = 1;
-        this.status = "ACTIVE";
+        this.status = "PENDING_SCAN";
         this.createdAt = Instant.now();
         this.updatedAt = Instant.now();
     }

@@ -385,7 +385,7 @@ public class DocumentSecurityIntegrationTest {
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Cannot download quarantined or infected document"));
+                .andExpect(jsonPath("$.message").value("Document is not yet available for download (pending scan, quarantined, or infected)"));
 
         // 4. Upload clean file
         byte[] cleanContent = createValidPdfBytes("Clean Supplier Compliance Cert");
@@ -435,6 +435,156 @@ public class DocumentSecurityIntegrationTest {
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Cannot download quarantined or infected document"));
+                .andExpect(jsonPath("$.message").value("Document is not yet available for download (pending scan, quarantined, or infected)"));
+    }
+
+    @Test
+    @DisplayName("FR-DOC-004: Document with PENDING_SCAN status must not be downloadable (fail-closed default)")
+    void testPendingScanDocumentIsNotDownloadable() throws Exception {
+        // Upload a clean file — scanner defaults to CLEAN so doc becomes ACTIVE after inline scan
+        byte[] pdfContent = createValidPdfBytes("PendingScan Security Test");
+        MockMultipartFile file = new MockMultipartFile("file", "PendingTest.pdf", "application/pdf", pdfContent);
+
+        String res = mockMvc.perform(multipart("/api/v1/documents")
+                        .file(file)
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        UUID docId = UUID.fromString(objectMapper.readTree(res).get("id").asText());
+
+        // Manually revert document to PENDING_SCAN (simulating an async scanner scenario)
+        Document doc = documentRepository.findById(docId).orElseThrow();
+        doc.setStatus("PENDING_SCAN");
+        documentRepository.save(doc);
+
+        // Download token MUST be blocked for PENDING_SCAN
+        mockMvc.perform(post("/api/v1/documents/" + docId + "/download-token")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Document is not yet available for download (pending scan, quarantined, or infected)"));
+    }
+
+    @Test
+    @DisplayName("FR-DOC-004, FR-DOC-006: replaceDocument must reject infected replacement and preserve original")
+    void testReplaceDocumentRejectsInfectedReplacement() throws Exception {
+        // 1. Upload and confirm clean document exists
+        byte[] cleanContent = createValidPdfBytes("Original Contract");
+        MockMultipartFile cleanFile = new MockMultipartFile("file", "Contract.pdf", "application/pdf", cleanContent);
+
+        String uploadRes = mockMvc.perform(multipart("/api/v1/documents")
+                        .file(cleanFile)
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        UUID docId = UUID.fromString(objectMapper.readTree(uploadRes).get("id").asText());
+        assertThat(objectMapper.readTree(uploadRes).get("status").asText()).isEqualTo("ACTIVE");
+
+        // 2. Attempt to replace with infected content (EICAR signature)
+        malwareScanner.setSimulateInfected(true);
+        byte[] infectedContent = ("%PDF-1.4\n% EICAR-TEST\n%%EOF").getBytes();
+        MockMultipartFile infectedFile = new MockMultipartFile("file", "InfectedContract.pdf", "application/pdf", infectedContent);
+
+        mockMvc.perform(multipart("/api/v1/documents/" + docId + "/replace")
+                        .file(infectedFile)
+                        .param("changeSummary", "Updated contract")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().is(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY.value()));
+
+        // 3. Original document must still be ACTIVE (replacement rejected)
+        Document originalDoc = documentRepository.findById(docId).orElseThrow();
+        assertThat(originalDoc.getStatus()).isEqualTo("ACTIVE");
+        assertThat(originalDoc.getCurrentVersion()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("FR-DOC-004: Initial upload must fail closed into QUARANTINED when scanner returns ERROR")
+    void testInitialUploadScannerErrorQuarantinesFailClosed() throws Exception {
+        malwareScanner.setSimulateTimeout(true);
+        byte[] pdfContent = createValidPdfBytes("Scanner Error Upload");
+        MockMultipartFile file = new MockMultipartFile("file", "ErrorUpload.pdf", "application/pdf", pdfContent);
+
+        String res = mockMvc.perform(multipart("/api/v1/documents")
+                        .file(file)
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("QUARANTINED"))
+                .andReturn().getResponse().getContentAsString();
+
+        UUID docId = UUID.fromString(objectMapper.readTree(res).get("id").asText());
+
+        // Download token MUST be forbidden while quarantined
+        mockMvc.perform(post("/api/v1/documents/" + docId + "/download-token")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Document is not yet available for download (pending scan, quarantined, or infected)"));
+    }
+
+    @Test
+    @DisplayName("FR-DOC-004, FR-DOC-006: replaceDocument rejects scanner ERROR without overwriting metadata")
+    void testReplaceDocumentScannerErrorPreservesOriginal() throws Exception {
+        byte[] cleanContent = createValidPdfBytes("Original Clean Contract");
+        MockMultipartFile cleanFile = new MockMultipartFile("file", "Contract.pdf", "application/pdf", cleanContent);
+
+        String uploadRes = mockMvc.perform(multipart("/api/v1/documents")
+                        .file(cleanFile)
+                        .param("entityType", "REQUISITION")
+                        .param("entityId", testRequisition.getId().toString())
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        UUID docId = UUID.fromString(objectMapper.readTree(uploadRes).get("id").asText());
+
+        // Scanner becomes unavailable during replace
+        malwareScanner.setSimulateTimeout(true);
+        MockMultipartFile replacementFile = new MockMultipartFile("file", "ContractV2.pdf", "application/pdf",
+                createValidPdfBytes("Replacement Contract V2"));
+
+        mockMvc.perform(multipart("/api/v1/documents/" + docId + "/replace")
+                        .file(replacementFile)
+                        .param("changeSummary", "Attempted replacement during outage")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isServiceUnavailable());
+
+        Document preservedDoc = documentRepository.findById(docId).orElseThrow();
+        assertThat(preservedDoc.getStatus()).isEqualTo("ACTIVE");
+        assertThat(preservedDoc.getCurrentVersion()).isEqualTo(1);
+        assertThat(preservedDoc.getOriginalFileName()).isEqualTo("Contract.pdf");
+
+        // Once scanner recovers, clean replacement succeeds and increments version
+        malwareScanner.reset();
+        mockMvc.perform(multipart("/api/v1/documents/" + docId + "/replace")
+                        .file(replacementFile)
+                        .param("changeSummary", "Clean replacement v2")
+                        .with(csrf())
+                        .cookie(new Cookie("px_session", sessionToken))
+                        .header("X-Organization-Id", testOrg.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.currentVersion").value(2));
     }
 }

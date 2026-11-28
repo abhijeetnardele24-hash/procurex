@@ -134,6 +134,12 @@ public class DocumentService {
         MalwareScanningPort.ScanResult uploadScan = malwareScanner.scan(fileBytes, sanitizedFilename);
         if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
             document.setStatus("INFECTED");
+        } else if (uploadScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            // Fail-closed: scanner error → quarantine, never leave accessible (FR-DOC-004)
+            document.setStatus("QUARANTINED");
+        } else {
+            // CLEAN → promote to ACTIVE
+            document.setStatus("ACTIVE");
         }
 
         Document saved = documentRepository.save(document);
@@ -147,6 +153,24 @@ public class DocumentService {
                 "SUCCESS",
                 Map.of("fileName", originalFilename, "contentType", detectedContentType, "sizeBytes", file.getSize(), "checksum", checksum)
         );
+
+        if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+            auditService.logEvent(
+                    orgId, actor.getEmail(), "DOCUMENT_MALWARE_DETECTED", "DOCUMENT", saved.getId().toString(),
+                    "FAILURE", Map.of("status", "INFECTED", "quarantine", "true",
+                            "signature", uploadScan.signature() != null ? uploadScan.signature() : "DETECTED")
+            );
+        } else if (uploadScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            auditService.logEvent(
+                    orgId, actor.getEmail(), "DOCUMENT_SCAN_FAILED", "DOCUMENT", saved.getId().toString(),
+                    "FAILURE", Map.of("status", "QUARANTINED", "error", uploadScan.message() != null ? uploadScan.message() : "Scanner error")
+            );
+        } else {
+            auditService.logEvent(
+                    orgId, actor.getEmail(), "DOCUMENT_SCAN_CLEAN", "DOCUMENT", saved.getId().toString(),
+                    "SUCCESS", Map.of("status", "ACTIVE", "quarantineReleased", "true")
+            );
+        }
 
         return mapDocument(saved);
     }
@@ -181,6 +205,22 @@ public class DocumentService {
         String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file.bin";
         String sanitizedFilename = sanitizeFilename(originalFilename);
 
+        // Enforce fail-closed scan lifecycle on replacement bytes BEFORE writing to storage or updating metadata (FR-DOC-004)
+        MalwareScanningPort.ScanResult replaceScan = malwareScanner.scan(fileBytes, sanitizedFilename);
+        if (replaceScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+            auditService.logEvent(orgId, actor.getEmail(), "DOCUMENT_REPLACE_REJECTED_INFECTED",
+                    "DOCUMENT", documentId.toString(), "FAILURE",
+                    Map.of("newVersion", newVersionNumber, "fileName", originalFilename, "reason", "INFECTED"));
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Replacement file is infected with malware and has been rejected");
+        } else if (replaceScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            auditService.logEvent(orgId, actor.getEmail(), "DOCUMENT_REPLACE_REJECTED_SCAN_ERROR",
+                    "DOCUMENT", documentId.toString(), "FAILURE",
+                    Map.of("newVersion", newVersionNumber, "fileName", originalFilename, "reason", "SCAN_ERROR"));
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Malware scanner is unavailable; replacement rejected to preserve integrity");
+        }
+        // CLEAN — safe to persist new version bytes and update metadata
         String relativeStoragePath = String.format("%s/%s/%s_v%d.bin", orgId, document.getEntityType().toLowerCase(), documentId, newVersionNumber);
         saveFileToDisk(relativeStoragePath, fileBytes);
 
@@ -261,8 +301,9 @@ public class DocumentService {
         if ("DELETED".equals(document.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
         }
-        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Cannot download quarantined or infected document");
+        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())
+                || "PENDING_SCAN".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Document is not yet available for download (pending scan, quarantined, or infected)");
         }
 
         String token = UUID.randomUUID().toString();
@@ -317,8 +358,9 @@ public class DocumentService {
         if ("DELETED".equals(document.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
         }
-        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Cannot download quarantined or infected document");
+        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())
+                || "PENDING_SCAN".equals(document.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Document is not yet available for download (pending scan, quarantined, or infected)");
         }
 
         String storageRelPath = document.getStoragePath();

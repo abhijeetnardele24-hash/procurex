@@ -91,8 +91,9 @@ public class DocumentAuthorizationService {
             if ("DELETED".equals(document.getStatus())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
             }
-            if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "Cannot download quarantined or infected document");
+            if (!"ACTIVE".equals(document.getStatus())) {
+                throw new ApiException(HttpStatus.FORBIDDEN,
+                        "Document is not yet available for download (pending scan, quarantined, or infected)");
             }
         }
 
