@@ -59,15 +59,14 @@ Vite is pre-configured to proxy `/api` calls to `http://localhost:8080`.
 
 ## 5. Seed Demo Accounts (Development Profile)
 
-When running with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`), exactly five canonical seed accounts are automatically available for evaluation:
+When running with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`), exactly **four canonical seed accounts** are automatically available for evaluation:
 
 | Persona | Email | Password | Role | Responsibilities |
 | :--- | :--- | :--- | :--- | :--- |
-| **Administrator** | `admin@procurex.io` | `Demo@ProcureX2026!` | `ADMINISTRATOR` | Organization settings, user provisioning, security, and audit trail |
+| **Procurement Administrator** | `admin@procurex.io` | `Demo@ProcureX2026!` | `ADMINISTRATOR` | Organization settings, user provisioning, approval matrix, vendors, catalog, sourcing, POs, and audit trail |
 | **Requester** | `requester@procurex.io` | `Demo@ProcureX2026!` | `REQUESTER` | Draft, validate, submit, and track purchase requisitions |
 | **Approver** | `approver@procurex.io` | `Demo@ProcureX2026!` | `APPROVER` | Approval inbox tasks, line-item review, decisions, and history |
-| **Procurement Manager** | `manager@procurex.io` | `Demo@ProcureX2026!` | `PROCUREMENT_MANAGER` | Vendor directory governance, compliance review, and item catalog |
-| **Vendor** | `vendor@apexsupplies.com` | `Demo@ProcureX2026!` | `VENDOR_USER` | External supplier portal, company profile, and document uploads |
+| **Vendor User** | `vendor@apexsupplies.com` | `Demo@ProcureX2026!` | `VENDOR_USER` | External supplier portal, company profile, compliance docs, RFQs, quotations, PO acknowledgement, and scorecards |
 
 > [!WARNING]
 > **DEVELOPMENT / DEMO CREDENTIALS ONLY**:

@@ -41,18 +41,15 @@ The first release is designed as a responsive web application backed by a versio
 
 ## Project status
 
-This repository contains the verified **Phase 1 / 50% Milestone** covering the request-to-approved-requisition vertical slice (exactly 67 of 134 requirements implemented and tested).
+ProcureX enforces the permanent **four-role enterprise architecture** (`ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`) across end-to-end procurement modules (IAM, Organization, Vendor Onboarding, Requisitions, Sequential Approvals, Sourcing/RFQ, Quotations, Evaluation & Award, Purchase Orders, Goods Receipt, Scorecards, Reporting, and Audit Trail). Live verification status and remaining security/infrastructure hardening gates are tracked in [docs/release-evidence/1.0/completion-ledger.md](docs/release-evidence/1.0/completion-ledger.md).
 
 | Area | State |
 | --- | --- |
-| Software Requirements Specification | Baseline complete (docs/SRS-WT.pdf) |
-| Phase 1 Requirements (67/134) | **Verified Implemented & Tested** |
-| Architecture & Modular Monolith | **Implemented & Verified** |
-| Backend-Enforced Authorization | **Enforced (Deny by Default)** |
-| 5 Canonical Personas | **Active (Legacy Roles Retired)** |
-| Playwright E2E & Axe Accessibility | **Passing (0 Critical / Serious Violations)** |
-| Automated Integration Test Suite | **100% Green (67 Tests, 0 Failures)** |
-| Deployment Baseline | **Ready for Deployment (Render Free-Tier / Docker)** |
+| Software Requirements Specification | Baseline defined (`docs/SRS-WT.pdf`, 134 FR identifiers tracked) |
+| Architecture & Modular Monolith | **Implemented** |
+| Backend-Enforced Authorization | **Enforced (4 Canonical Roles, Deny by Default)** |
+| Frontend Web Client & Design System | **Warm Precision Liquid Glass (React 18 + Vite + TypeScript)** |
+| Remaining Release Blockers | Tracked in [completion-ledger.md](docs/release-evidence/1.0/completion-ledger.md) (security, CI, and deployment hardening) |
 
 ## Problem statement
 
@@ -94,17 +91,16 @@ Initial acceptance targets from the SRS are:
 
 ## Users and roles
 
-ProcureX consolidates enterprise procurement into five permanent canonical roles that balance comprehensive governance with operational simplicity:
+ProcureX consolidates enterprise procurement into **exactly four permanent canonical roles** that balance comprehensive governance with operational simplicity:
 
 | Role | Human-Facing Label | Primary capabilities | Key restriction |
 | :--- | :--- | :--- | :--- |
-| ADMINISTRATOR | Administrator | Organization configuration, user management, security policies, approval rules, and audit trail inspection. (Consolidates System Admin, Org Admin, and Auditor). | Cannot silently bypass audit trails or alter immutable system audit events. |
-| REQUESTER | Requester | Create, edit, attach items, validate, submit, and track purchase requisitions. | Strictly barred from approving own requisitions (FR-APR-005) or managing vendors. |
-| APPROVER | Approver | Review assigned inbox tasks, evaluate requisition line items, and approve, reject, or return with comments. (Consolidates Department Head, Finance Reviewer, and Finance Manager). | Actions restricted strictly to tasks assigned to them via configured routing conditions. |
-| PROCUREMENT_MANAGER | Procurement Manager | Strategic and operational procurement oversight: vendor directory governance, compliance review, and item catalog pricing. (Consolidates Procurement Manager, Officer, and Buyer). | Isolated from tenant organization user administration; cannot approve requisitions unless assigned as approver. |
-| VENDOR_USER | Vendor | External supplier portal: self-registration, company profile maintenance, compliance documents upload, viewing active purchase orders/quotation requests. | Strictly isolated from internal requisitions, approval matrix, organization settings, and competitor data. |
+| `ADMINISTRATOR` | Procurement Administrator | Organization configuration, user provisioning, security policies, approval rules, vendor governance, item catalog, RFQ sourcing, evaluation/award, PO issuance, receiving oversight, and audit trail inspection. | Cannot silently bypass audit trails or alter immutable system audit events. |
+| `REQUESTER` | Requester | Create, edit, attach items, validate, submit, and track purchase requisitions. | Strictly barred from approving own requisitions (FR-APR-005), configuring approval rules, or managing vendors. |
+| `APPROVER` | Approver | Review assigned inbox tasks, evaluate requisition line items, and approve, reject, or return with comments (supporting multi-step threshold routing). | Actions restricted strictly to tasks assigned to them via configured routing conditions; cannot approve own requisitions. |
+| `VENDOR_USER` | Vendor User | External supplier portal: self-registration, company profile maintenance, compliance document uploads, responding to invited RFQs, submitting/withdrawing quotations, viewing and acknowledging own purchase orders, and viewing published vendor scorecards. | Strictly isolated from internal requisitions, approval matrix, organization settings, and competitor data. |
 
-For full details on the consolidation from the SRS baseline and demo accounts, see [Role Model Consolidation Architecture](docs/architecture/role-model-consolidation.md).
+For full architectural rationale, migration history (`V10__consolidate_four_roles.sql`), and demo account details, see [ADR-003](docs/decisions/ADR-003-role-based-access-control-and-separation-of-duties.md) and [Role Model Consolidation Architecture](docs/architecture/role-model-consolidation.md).
 
 Separation of duties is a default control. Emergency overrides, if enabled, require elevated permission, a reason, and a permanent audit event.
 

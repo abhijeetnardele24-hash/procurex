@@ -1,6 +1,7 @@
 # ProcureX Final Remediation and Release Verification Plan
 
 > **Date:** November 6, 2026
+> **Historical Planning Snapshot:** Preserved as the initial remediation plan. Current verified execution status and `HYDROGEN_SAFE` vs. `CLAUDE_REQUIRED` handoff status are tracked in [docs/release-evidence/1.0/completion-ledger.md](../../release-evidence/1.0/completion-ledger.md).
 > **Repository:** `https://github.com/abhijeetnardele24-hash/procurex`
 > **Branch:** `codex/procurex-100-percent`
 > **Pull Request:** [#2](https://github.com/abhijeetnardele24-hash/procurex/pull/2)

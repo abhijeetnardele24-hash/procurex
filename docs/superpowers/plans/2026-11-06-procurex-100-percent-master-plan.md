@@ -1,5 +1,7 @@
 # ProcureX 100% SRS Master Execution Plan
 
+> **Historical Planning Snapshot (Nov 6, 2026)**: Preserved as the original 4-role implementation slice plan. Live verification status and remaining security/infrastructure work are tracked in [docs/release-evidence/1.0/completion-ledger.md](../../release-evidence/1.0/completion-ledger.md).
+
 **Goal**: Deliver 100% of the 134 SRS-defined functional requirements on branch `codex/procurex-100-percent` using the permanent 4-role architecture, verified vertical slices, and end-to-end evidence.
 
 ---

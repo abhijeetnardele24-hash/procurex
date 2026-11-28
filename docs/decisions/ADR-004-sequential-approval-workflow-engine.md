@@ -26,9 +26,10 @@ Requisitions must be approved in a controlled, auditable, and predictable sequen
    - Editing an approved or submitted requisition creates a new immutable version and invalidates prior approvals, initiating a fresh approval cycle.
 
 ## Default Approval Thresholds (INR)
-- **Below INR 50,000**: Step 1: Department Approver (`APPROVER`).
-- **INR 50,000 to INR 499,999.99**: Step 1: Department Approver; Step 2: Procurement Manager (`PROCUREMENT_MANAGER`).
-- **INR 500,000 and above**: Step 1: Department Approver; Step 2: Finance Reviewer (`FINANCE_REVIEWER`); Step 3: Procurement Manager (`PROCUREMENT_MANAGER`).
+All sequential approval steps are assigned to designated `APPROVER` users via `approval_rules` (see [ADR-003](ADR-003-role-based-access-control-and-separation-of-duties.md)):
+- **Below INR 50,000**: Step 1: Designated Department `APPROVER`.
+- **INR 50,000 to INR 499,999.99**: Step 1: Department `APPROVER`; Step 2: Senior / Category `APPROVER`.
+- **INR 500,000 and above**: Step 1: Department `APPROVER`; Step 2: Finance-Designated `APPROVER`; Step 3: Executive `APPROVER`.
 
 ## Consequences
 - **Positive**: Strict financial controls, clear decision trail, tamper-proof version snapshotting.
