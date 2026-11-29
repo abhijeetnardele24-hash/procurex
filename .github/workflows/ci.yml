@@ -219,17 +219,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Start S3-Compatible Storage Container (Adobe S3Mock)
+      - name: Start S3-Compatible Storage Container (MinIO)
         run: |
           docker rm -f procurex-minio >/dev/null 2>&1 || true
-          docker run -d --name procurex-minio -p 9000:9090 \
-            -e initialBuckets=procurex-ci-docs \
-            -e debug=false \
-            adobe/s3mock:latest
+          docker run -d --name procurex-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=${{ env.CI_DB_PASSWORD }} \
+            quay.io/minio/minio:latest server /data
           MINIO_READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/procurex-ci-docs >/dev/null 2>&1; then
-              echo "S3 storage container ready!"
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+              echo "MinIO container ready!"
               MINIO_READY=1
               break
             fi

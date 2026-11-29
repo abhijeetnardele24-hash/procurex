@@ -131,7 +131,7 @@ describe('RfqDetailView Invite Supplier Workflow', () => {
     vi.mocked(rfqApi.inviteVendors).mockResolvedValue({
       ...baseRfq,
       invitations: [
-        ...baseRfq.invitations,
+        ...(baseRfq.invitations || []),
         {
           id: 'inv-2',
           vendorId: 'ven-new',

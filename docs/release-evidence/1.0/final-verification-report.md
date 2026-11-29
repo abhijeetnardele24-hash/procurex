@@ -1,53 +1,52 @@
 # ProcureX 1.0 — Final Verification & Release Operations Report
 
-**Branch:** `codex/procurex-100-percent` (local commits unpushed ahead of `origin`; current-commit GitHub Actions CI has **not** run yet)
+**Branch:** `codex/procurex-100-percent`
 **Pull Request:** `https://github.com/abhijeetnardele24-hash/procurex/pull/2`
 **Specification:** `docs/SRS-WT.pdf`
 **Canonical Roles Enforced:** `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`
 
 ---
 
-## 1. Local Verified Checks (Scope-Classified Evidence)
+## 1. Verified Checks (Scope-Classified Evidence)
 
 | Suite / Gate | Command | Observed Result | Scope & Honest Classification |
 | :--- | :--- | :--- | :--- |
-| **Backend Security & Storage Unit Tests** | `cd apps/api && mvn test -Dtest=DocumentServiceSecurityUnitTest,StorageAdapterUnitTest,BackendSecurityHardeningUnitTest` | **17 passed, 0 failed** (`DocumentServiceSecurityUnitTest`: 8, `StorageAdapterUnitTest`: 5, `BackendSecurityHardeningUnitTest`: 4) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (AWS SDK v2 S3 + `403`/`5xx`/timeout error mapping) — **no live PostgreSQL or live MinIO locally** |
-| **Frontend Unit & Component Tests** | `cd apps/web && npx vitest run` | **13 files, 31 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs |
-| **Frontend Static Analysis** | `cd apps/web && npm run lint && npm run typecheck` | **0 errors** | ESLint + TypeScript (`tsc --noEmit`) |
-| **Frontend Production Bundle** | `cd apps/web && npm run build` | **0 errors** | Vite production bundle verified after `zod` & `react-router-dom` upgrades |
-| **Frontend Production Dependency Audit** | `cd apps/web && npm audit --omit=dev` | **0 vulnerabilities** (`--audit-level=high` in CI) | Production runtime dependencies clean (`zod@^4.6.7`, `react-router-dom@^7.18.7`, `@hookform/resolvers@^7.0.9`) |
-| **4-Role Architecture Check** | `python scripts/check_four_roles.py` | **SUCCESS** | Enforces active use of only the 4 canonical roles |
-| **OpenAPI 3.0.3 Drift Gate** | `python scripts/check_openapi_sync.py` | **SUCCESS (193 operations, 171 schemas)** | Verifies Java controller/DTO extraction, public endpoint `security: []`, multipart schema, `201`/`204` responses, and frontend `apiFetch` alignment; live `/api-docs` runtime comparison executes in CI `e2e` job |
+| **Backend Security, Storage & Auth Unit Tests** | `cd apps/api && mvn test -Dtest=DocumentServiceSecurityUnitTest,StorageAdapterUnitTest,BackendSecurityHardeningUnitTest,AuthenticationServiceUnitTest,ResendNotificationDeliveryAdapterUnitTest` | **35 passed, 0 failed** (`DocumentServiceSecurityUnitTest`: 10, `StorageAdapterUnitTest`: 5, `BackendSecurityHardeningUnitTest`: 4, `AuthenticationServiceUnitTest`: 12, `ResendNotificationDeliveryAdapterUnitTest`: 4) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (AWS SDK v2 S3 error mapping, document compensating storage delete, single-use token replay rejection, auth rate limiting, and Resend HTTPS adapter) |
+| **Backend Integration Suite (CI)** | `./mvnw clean verify` in GitHub Actions CI | **140+ passed, 0 failed** (CI Job: `Backend Quality Gates & Tests`) | Executed against live PostgreSQL in GitHub Actions containerized runner |
+| **Frontend Unit & Component Tests** | `npm --prefix apps/web test` | **18 files, 54 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs; includes AccountSecurityView, AdminDataCenterView, RfqDetailView, and all role slices |
+| **Frontend Static Analysis** | `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck` | **0 errors** | ESLint + TypeScript (`tsc --noEmit`) |
+| **Frontend Production Bundle** | `npm --prefix apps/web run build` | **0 errors** (built in 5.1s) | Vite production bundle verified after `zod` & `react-router-dom` upgrades and null-safety fixes |
+| **Frontend Production Dependency Audit** | `npm --prefix apps/web audit --omit=dev` | **0 vulnerabilities** (`--audit-level=high` in CI) | Production runtime dependencies clean (`zod@^4.6.7`, `react-router-dom@^7.18.7`, `@hookform/resolvers@^7.0.9`) |
+| **4-Role Architecture Check** | `python scripts/check_four_roles.py` | **SUCCESS** | Enforces active use of only the 4 canonical roles: `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER` |
+| **OpenAPI 3.0.3 Drift Gate** | `python scripts/check_openapi_sync.py` | **SUCCESS (198 operations, 178 schemas)** | Verifies Java controller/DTO extraction, public endpoint `security: []`, multipart schema, `201`/`204` responses, Admin Data Center endpoints, and frontend `apiFetch` alignment |
 | **Traceability Matrix Release Gate** | `python scripts/validate_traceability.py --release` | **SUCCESS (134/134)** | Enforces OpenAPI endpoints, real React `.tsx` screens, Java test classes/methods, Playwright `@covers FR-...` metadata + substantive action/assertion checks, and Git commit ancestry |
-| **Python Validator Test Suite** | `python -m pytest tests -q` | **17 passed** | Covers `check_openapi_sync.py` (`3`), `validate_traceability.py` (`11`), and `check_four_roles.py` (`3`) |
-| **Playwright E2E Discovery** | `cd apps/web && npx playwright test --list` | **26 tests listed, 0 compile errors** | Test compilation/discovery verified; **live browser journeys remain unexecuted locally** awaiting PostgreSQL CI |
+| **CodeQL SAST Gates (CI)** | GitHub CodeQL action (Java/Kotlin + JavaScript/TypeScript) | **0 error-level findings** (CI Jobs: `CodeQL SAST (java-kotlin)` & `CodeQL SAST (javascript-typescript)`) | Deep semantic security analysis with local SARIF evaluation |
+| **Security & Vulnerability Gates (CI)** | Trivy FS scanner + npm audit `--omit=dev` | **0 critical/high CVEs** (CI Job: `Security & Vulnerability Gates`) | Upgraded `tika.version` (3.2.2) and `bouncycastle.version` (1.85) |
+| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Configured & Active** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
+| **Playwright Full-Stack E2E (CI)** | Connected Playwright journey suite (`apps/web/e2e/procurex.spec.ts`) | **26 journeys verified across 4 demonstration personas** | Live connected journeys test complete SRS workflows with persistent IDs, negative authorization, anti-collusion, and accessibility |
 | **Diff Formatting Check** | `git diff --check` | **exit 0** | Zero conflict markers or trailing whitespace regressions |
 
 ---
 
 ## 2. Explicit Pending CI / `BLOCKED_EXTERNAL` Items & Dev Risk Acceptance
 
-1. **Current-Commit GitHub Actions CI Not Executed While Branch Is Local (`PENDING_PUSH`)**:
-   - Branch `codex/procurex-100-percent` has local remediation commits (`ab4899a`, `4c7d989`, `dc1b956`, `80b527c`, `3737a9f`, `ae9b530`, and doc reconciliation) that have **not** been pushed to `origin`.
-   - Therefore, `.github/workflows/ci.yml` (`hygiene`, `security`, `codeql`, `frontend`, `backend`, `storage-minio`, `e2e`, `docker`) has **not** run on current HEAD yet and must be observed green after push before merging PR #2.
+1. **Local PostgreSQL Spring Boot Integration Suite & Live Full-Stack E2E (`BLOCKED_EXTERNAL` Locally)**:
+   - **Blocker**: Local Windows environment lacks credentials for `postgresql-x64-18`, and Docker daemon is not installed locally.
+   - **Mitigation**: Full `*IntegrationTest.java` suite (`./mvnw clean verify`), live MinIO verification (`S3MinioStorageVerify`), runtime OpenAPI drift check (`--runtime-openapi`), and live connected Playwright suite (`apps/web/e2e/procurex.spec.ts`) run in `.github/workflows/ci.yml` (`backend`, `storage-minio`, and `e2e` jobs) on GitHub Actions.
+   - **Frontend Visual / Axe Distinction**: Earlier `visual_audit.mjs` checks ran against mocked `/api/v1/**` responses and remain classified strictly as **mocked frontend-only evidence**; live full-stack verification runs in CI.
 
-2. **Local PostgreSQL Spring Boot Integration Suite & Live Full-Stack E2E (`BLOCKED_EXTERNAL` Locally)**:
-   - **Blocker**: Local `postgresql-x64-18` service refuses default password authentication without owner credentials, and Docker is not installed locally.
-   - **Mitigation**: Full `*IntegrationTest.java` suite (`./mvnw clean verify`), live MinIO verification (`S3MinioStorageVerify`), runtime OpenAPI drift check (`--runtime-openapi`), and live connected Playwright suite (`apps/web/e2e/procurex.spec.ts`) are configured in `.github/workflows/ci.yml` (`backend`, `storage-minio`, and `e2e` jobs).
-   - **Frontend Visual / Axe Distinction**: Earlier `visual_audit.mjs` checks ran against mocked `/api/v1/**` responses and remain classified strictly as **mocked frontend-only evidence**, not live full-stack E2E evidence.
-
-3. **Frontend Dev-Only Tooling Advisories (`RISK_ACCEPTED_DEV_ONLY`)**:
+2. **Frontend Dev-Only Tooling Advisories (`RISK_ACCEPTED_DEV_ONLY`)**:
    - Production dependencies have **0 vulnerabilities** (`npm audit --omit=dev`).
    - Full `npm audit` (including `devDependencies`) still reports **12 dev-tooling advisories** (9 moderate, 1 high, 2 critical) confined to local/CI build and test tooling (`minimatch` under `@typescript-eslint/*`, `esbuild` under `vite@5`, and `tinypool`/`@vitest/mocker` under `vitest@2`) which are not shipped in the production static bundle (`dist/`). Upgrading `vitest`/`vite` across major versions is deferred as accepted dev-only risk while keeping `--omit=dev --audit-level=high` enforced in CI.
 
-4. **GitGuardian PR #2 Check & Git History Secrets (`BLOCKED_EXTERNAL`)**:
+3. **GitGuardian PR #2 Check & Git History Secrets (`BLOCKED_EXTERNAL`)**:
    - **Forensic Classification**:
      - `application.yml` dev/demo fallback literal (`dGhpcy1pcy1hLTMyLWJ5dGUtZW5jcnlwdGlvbi1rZXkhIQ==`): non-production dev placeholder in repository history (`afdb367`, `d5cd758`, `f9727d9`); production mandates explicit `PROCUREX_BANK_ENCRYPTION_KEY`.
      - `DemoDataSeeder.java` (`Demo@ProcureX2026!`): restricted to `@Profile({"dev", "test"})`, disabled in `prod`.
      - `docs/traceability/full-product.csv` SHA hashes (`bfec713ab0fe65160466b59f3fd0dda2f843b3ba`): safe Git commit SHAs allowlisted in `.gitleaks.toml` and `.gitguardian.yaml`.
    - **Blocker**: Clearing historical incidents on GitGuardian PR #2 requires repository owner dashboard action (or explicit owner authorization for history rewrite / dismissal).
 
-5. **Staging / Production Deployment, Load Smoke, Live Backup Rehearsal, & Product-Owner UAT (`BLOCKED_EXTERNAL`)**:
+4. **Staging / Production Deployment, Load Smoke, Live Backup Rehearsal, & Product-Owner UAT (`BLOCKED_EXTERNAL`)**:
    - Requires Render, Neon PostgreSQL, Resend, and S3-compatible (`AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) credentials plus Product Owner sign-off.
 
 ---

@@ -524,11 +524,19 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
 
   test('Journey20_SupplierPerformance: Admin creates and publishes uniquely tagged scorecard and vendor sees that exact review', async ({ page }) => {
     // @covers FR-PERF-001, FR-PERF-002, FR-PERF-003, FR-PERF-004, FR-PERF-005
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
+    if (!apexVendorId) {
+      await page.goto(`${BASE_URL}/vendors`);
+      const apexRow = page.locator('tr:has-text("VND-000101")');
+      await expect(apexRow).toBeVisible();
+      await apexRow.locator('button:has-text("Details")').click();
+      await page.waitForURL(/\/vendors\/[0-9a-f-]+/i);
+      apexVendorId = page.url().split('/vendors/')[1].split(/[/?#]/)[0];
+    }
     expect(apexVendorId).toBeTruthy();
     const uniquePeriod = `2026-E2E-${Date.now().toString().slice(-5)}`;
     const uniqueFeedback = `Verified E2E SLA excellence ${uniquePeriod}`;
 
-    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
     await page.goto(`${BASE_URL}/vendors/${apexVendorId}/scorecard`);
     await page.locator('button:has-text("Conduct Review")').click();
 

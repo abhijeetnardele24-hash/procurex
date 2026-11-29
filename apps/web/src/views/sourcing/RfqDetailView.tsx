@@ -361,7 +361,7 @@ export const RfqDetailView: React.FC = () => {
                   }`}
                   onClick={() => setActiveTab('vendors')}
                 >
-                  Invited Vendors ({rfq.invitations.length})
+                  Invited Vendors ({(rfq.invitations || []).length})
                 </button>
               </li>
             )}
@@ -462,7 +462,7 @@ export const RfqDetailView: React.FC = () => {
               )}
             </div>
 
-            {rfq.invitations.length === 0 ? (
+            {(rfq.invitations || []).length === 0 ? (
               <div className="text-center py-4 text-muted">
                 No vendors invited yet. Invite at least one approved vendor before publishing.
               </div>
@@ -477,7 +477,7 @@ export const RfqDetailView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {rfq.invitations.map((inv) => (
+                    {(rfq.invitations || []).map((inv) => (
                       <tr key={inv.id}>
                         <td>
                           <div className="fw-semibold text-dark">{inv.vendorName}</div>
@@ -669,7 +669,7 @@ export const RfqDetailView: React.FC = () => {
               Loading approved suppliers...
             </div>
           ) : (() => {
-            const alreadyInvited = new Set(rfq.invitations.map((inv) => inv.vendorId));
+            const alreadyInvited = new Set((rfq.invitations || []).map((inv) => inv.vendorId));
             const eligible = availableVendors.filter((v) => !alreadyInvited.has(v.id));
 
             if (availableVendors.length === 0) {

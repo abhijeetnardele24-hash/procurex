@@ -63,7 +63,7 @@ export interface RfqDetail {
   createdAt: string;
   updatedAt: string;
   lines: RfqLine[];
-  invitations: RfqInvitation[];
+  invitations?: RfqInvitation[];
 }
 
 export interface RfqClarification {
