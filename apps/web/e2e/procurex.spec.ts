@@ -397,7 +397,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
 
     await loginAs(page, '#btn-demo-approver', '**/requisitions**');
     await page.goto(`${BASE_URL}/rfqs/${createdRfqId}/evaluation`);
-    const apexBidRow = page.locator('tr:has-text("Apex Supplies")');
+    const apexBidRow = page.locator('tr:has-text("Apex Supplies")').first();
     await expect(apexBidRow).toBeVisible();
     await apexBidRow.locator('button:has-text("Score Bid")').click();
 

@@ -222,15 +222,13 @@ jobs:
       - name: Start S3-Compatible Storage Container (MinIO)
         run: |
           docker rm -f procurex-minio >/dev/null 2>&1 || true
-          IMAGE="quay.io/minio/minio:RELEASE.2024-01-16T16-07-38Z"
-          docker pull "$IMAGE" || IMAGE="minio/minio:RELEASE.2024-01-16T16-07-38Z"
           docker run -d --name procurex-minio -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin \
             -e MINIO_ROOT_PASSWORD=${{ env.CI_DB_PASSWORD }} \
-            "$IMAGE" server /data
+            bitnami/minio:latest
           MINIO_READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1 || curl -sI http://127.0.0.1:9000/ >/dev/null 2>&1; then
               echo "MinIO container ready!"
               MINIO_READY=1
               break
