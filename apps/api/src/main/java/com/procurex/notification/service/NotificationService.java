@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -31,11 +32,12 @@ public class NotificationService {
     private final AuditService auditService;
     private final TransactionTemplate transactionTemplate;
 
+    @Autowired
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationOutboxRepository outboxRepository,
                                NotificationDeliveryPort deliveryPort,
                                AuditService auditService,
-                               @org.springframework.beans.factory.annotation.Autowired(required = false) PlatformTransactionManager transactionManager) {
+                               PlatformTransactionManager transactionManager) {
         this.notificationRepository = notificationRepository;
         this.outboxRepository = outboxRepository;
         this.deliveryPort = deliveryPort;
