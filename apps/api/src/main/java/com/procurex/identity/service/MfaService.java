@@ -1,10 +1,14 @@
 package com.procurex.identity.service;
 
+import com.procurex.common.error.ApiException;
+import com.procurex.identity.domain.User;
 import com.warrenstrange.googleauth.GoogleAuthenticator;
 import com.warrenstrange.googleauth.GoogleAuthenticatorKey;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,20 +16,78 @@ import java.util.List;
 public class MfaService {
 
     private final GoogleAuthenticator gAuth = new GoogleAuthenticator();
+    private final MfaEncryptionService mfaEncryptionService;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String RECOVERY_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public MfaService(MfaEncryptionService mfaEncryptionService) {
+        this.mfaEncryptionService = mfaEncryptionService != null ? mfaEncryptionService : new MfaEncryptionService("");
+    }
+
+    public MfaService() {
+        this(new MfaEncryptionService(""));
+    }
 
     public String generateSecretKey() {
         GoogleAuthenticatorKey key = gAuth.createCredentials();
         return key.getKey();
     }
 
+    public String encryptSecret(String plainSecret) {
+        return mfaEncryptionService.encrypt(plainSecret);
+    }
+
+    public String decryptSecret(String storedSecret) {
+        return mfaEncryptionService.decrypt(storedSecret);
+    }
+
     public boolean verifyCode(String secretKey, int code) {
-        return gAuth.authorize(secretKey, code);
+        if (secretKey == null || secretKey.isBlank()) {
+            return false;
+        }
+        String plainSecret = mfaEncryptionService.decrypt(secretKey);
+        return gAuth.authorize(plainSecret, code);
+    }
+
+    public boolean verifyTotpWithReplayProtection(User user, int code) {
+        if (user == null || user.getMfaSecret() == null || user.getMfaSecret().isBlank()) {
+            return false;
+        }
+        long currentStep = Instant.now().getEpochSecond() / 30;
+        if (user.getMfaLastTotpStep() != null && currentStep <= user.getMfaLastTotpStep()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE",
+                    "This one-time passcode has already been used. Please wait for the next passcode.");
+        }
+        String plainSecret = mfaEncryptionService.decrypt(user.getMfaSecret());
+        boolean valid = gAuth.authorize(plainSecret, code);
+        if (valid) {
+            user.setMfaLastTotpStep(currentStep);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean verifyPendingTotpWithReplayProtection(User user, int code) {
+        if (user == null || user.getMfaPendingSecret() == null || user.getMfaPendingSecret().isBlank()) {
+            return false;
+        }
+        long currentStep = Instant.now().getEpochSecond() / 30;
+        if (user.getMfaLastTotpStep() != null && currentStep <= user.getMfaLastTotpStep()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE",
+                    "This one-time passcode has already been used. Please wait for the next passcode.");
+        }
+        String plainSecret = mfaEncryptionService.decrypt(user.getMfaPendingSecret());
+        boolean valid = gAuth.authorize(plainSecret, code);
+        if (valid) {
+            user.setMfaLastTotpStep(currentStep);
+            return true;
+        }
+        return false;
     }
 
     public String getOtpAuthUrl(String appName, String email, String secretKey) {
-        return String.format("otpauth://totp/%s:%s?secret=%s&issuer=%s", appName, email, secretKey, appName);
+        String plainSecret = mfaEncryptionService.decrypt(secretKey);
+        return String.format("otpauth://totp/%s:%s?secret=%s&issuer=%s", appName, email, plainSecret, appName);
     }
 
     public List<String> generateRecoveryCodes(int count) {

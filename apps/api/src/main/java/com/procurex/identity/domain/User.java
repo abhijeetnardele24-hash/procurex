@@ -50,8 +50,14 @@ public class User {
     @Column(name = "mfa_enabled", nullable = false)
     private boolean mfaEnabled = false;
 
-    @Column(name = "mfa_secret", length = 255)
+    @Column(name = "mfa_secret", length = 512)
     private String mfaSecret;
+
+    @Column(name = "mfa_pending_secret", length = 512)
+    private String mfaPendingSecret;
+
+    @Column(name = "mfa_last_totp_step")
+    private Long mfaLastTotpStep;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "mfa_recovery_codes", columnDefinition = "jsonb")
@@ -128,6 +134,12 @@ public class User {
 
     public String getMfaSecret() { return mfaSecret; }
     public void setMfaSecret(String mfaSecret) { this.mfaSecret = mfaSecret; }
+
+    public String getMfaPendingSecret() { return mfaPendingSecret; }
+    public void setMfaPendingSecret(String mfaPendingSecret) { this.mfaPendingSecret = mfaPendingSecret; }
+
+    public Long getMfaLastTotpStep() { return mfaLastTotpStep; }
+    public void setMfaLastTotpStep(Long mfaLastTotpStep) { this.mfaLastTotpStep = mfaLastTotpStep; }
 
     public List<String> getMfaRecoveryCodes() { return mfaRecoveryCodes; }
     public void setMfaRecoveryCodes(List<String> mfaRecoveryCodes) {

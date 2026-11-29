@@ -74,18 +74,21 @@ public class AuthController {
         if (currentUser == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
         }
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
         String secret = mfaService.generateSecretKey();
-        String otpUrl = mfaService.getOtpAuthUrl("ProcureX", currentUser.getEmail(), secret);
+        String otpUrl = mfaService.getOtpAuthUrl("ProcureX", user.getEmail(), secret);
         List<String> rawRecoveryCodes = mfaService.generateRecoveryCodes(8);
 
-        // Temporarily store secret on user pending confirmation
-        currentUser.setMfaSecret(secret);
+        // Store encrypted pending secret so incomplete enrollment never corrupts existing state
+        user.setMfaPendingSecret(mfaService.encryptSecret(secret));
         // Store hashed recovery codes
         List<String> hashedCodes = rawRecoveryCodes.stream()
                 .map(passwordService::hashPassword)
                 .toList();
-        currentUser.setMfaRecoveryCodes(hashedCodes);
-        userRepository.save(currentUser);
+        user.setMfaRecoveryCodes(hashedCodes);
+        userRepository.save(user);
 
         return ResponseEntity.ok(new MfaEnrollResponse(secret, otpUrl, rawRecoveryCodes));
     }
@@ -101,24 +104,43 @@ public class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MISSING_CODE", "Verification code is required.");
         }
 
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if ((user.getMfaPendingSecret() == null || user.getMfaPendingSecret().isBlank()) &&
+                (user.getMfaSecret() == null || user.getMfaSecret().isBlank())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NO_PENDING_MFA", "No pending MFA enrollment found. Please start enrollment again.");
+        }
+
         try {
             int code = Integer.parseInt(codeStr.trim());
-            if (!mfaService.verifyCode(currentUser.getMfaSecret(), code)) {
+            boolean verified = false;
+            if (user.getMfaPendingSecret() != null && !user.getMfaPendingSecret().isBlank()) {
+                verified = mfaService.verifyPendingTotpWithReplayProtection(user, code);
+            } else if (user.getMfaSecret() != null && !user.getMfaSecret().isBlank()) {
+                verified = mfaService.verifyTotpWithReplayProtection(user, code);
+            }
+
+            if (!verified) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Invalid verification code.");
             }
         } catch (NumberFormatException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Code must be numeric.");
         }
 
-        currentUser.setMfaEnabled(true);
-        userRepository.save(currentUser);
+        if (user.getMfaPendingSecret() != null && !user.getMfaPendingSecret().isBlank()) {
+            user.setMfaSecret(user.getMfaPendingSecret());
+            user.setMfaPendingSecret(null);
+        }
+        user.setMfaEnabled(true);
+        userRepository.save(user);
 
-        auditService.recordEvent(currentUser.getOrganizationId(), "MFA_ENROLLED", currentUser.getId(),
-                currentUser.getEmail(), null, "USER", currentUser.getId().toString(), "ENROLL_MFA",
+        auditService.recordEvent(user.getOrganizationId(), "MFA_ENROLLED", user.getId(),
+                user.getEmail(), null, "USER", user.getId().toString(), "ENROLL_MFA",
                 "SUCCESS", "User enrolled in TOTP MFA", null);
 
         if (transactionalEmailService != null) {
-            transactionalEmailService.sendMfaStatusChangedNotification(currentUser.getOrganizationId(), currentUser.getEmail(), currentUser.getId(), "ENROLLED");
+            transactionalEmailService.sendMfaStatusChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId(), "ENROLLED");
         }
 
         return ResponseEntity.ok(Map.of("message", "MFA successfully enabled."));
@@ -137,6 +159,8 @@ public class AuthController {
         }
         user.setMfaEnabled(false);
         user.setMfaSecret(null);
+        user.setMfaPendingSecret(null);
+        user.setMfaLastTotpStep(null);
         user.setMfaRecoveryCodes(List.of());
         userRepository.save(user);
 

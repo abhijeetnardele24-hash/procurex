@@ -33,6 +33,7 @@ public class AuthenticationService {
     private final PasswordResetTokenRepository resetTokenRepository;
     private final AuthRateLimiter rateLimiter;
     private final TransactionalEmailService transactionalEmailService;
+    private boolean enforcePrivilegedMfa;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -43,7 +44,7 @@ public class AuthenticationService {
                                  AuditService auditService,
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter) {
-        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null);
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null, false);
     }
 
     public AuthenticationService(UserRepository userRepository,
@@ -54,6 +55,18 @@ public class AuthenticationService {
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter,
                                  TransactionalEmailService transactionalEmailService) {
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, false);
+    }
+
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter,
+                                 TransactionalEmailService transactionalEmailService,
+                                 @org.springframework.beans.factory.annotation.Value("${procurex.security.enforce-privileged-mfa:false}") boolean enforcePrivilegedMfa) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.sessionService = sessionService;
@@ -62,6 +75,11 @@ public class AuthenticationService {
         this.resetTokenRepository = resetTokenRepository;
         this.rateLimiter = rateLimiter;
         this.transactionalEmailService = transactionalEmailService;
+        this.enforcePrivilegedMfa = enforcePrivilegedMfa;
+    }
+
+    public void setEnforcePrivilegedMfa(boolean enforcePrivilegedMfa) {
+        this.enforcePrivilegedMfa = enforcePrivilegedMfa;
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -113,6 +131,18 @@ public class AuthenticationService {
             return new LoginResult(true, null, user.getId(), user.getEmail(), user.getRoles(), "MFA verification required.");
         }
 
+        // Check privileged role MFA policy
+        if (enforcePrivilegedMfa && !user.isMfaEnabled()) {
+            boolean isPrivileged = user.getRoles().contains(Role.ADMINISTRATOR) || user.getRoles().contains(Role.APPROVER);
+            if (isPrivileged) {
+                auditService.recordEvent(user.getOrganizationId(), "AUTH_MFA_MANDATED", user.getId(), user.getEmail(),
+                        user.getRoles().stream().findFirst().map(Role::name).orElse(null),
+                        "USER", user.getId().toString(), "LOGIN", "DENIED", "Privileged role requires MFA enrollment", null);
+                throw new ApiException(HttpStatus.FORBIDDEN, "MFA_ENROLLMENT_REQUIRED",
+                        "Multi-factor authentication is mandatory for privileged accounts (Administrator and Approver). Please enroll in MFA before signing in.");
+            }
+        }
+
         // Create Session
         UserSession session = sessionService.createSession(user.getId(), user.getOrganizationId(),
                 request.getRemoteAddr(), request.getHeader("User-Agent"), response);
@@ -132,11 +162,12 @@ public class AuthenticationService {
 
         boolean verified = false;
 
-        // Try numeric TOTP first
+        // Try numeric TOTP first with replay protection
         try {
             int totpCode = Integer.parseInt(codeOrRecoveryCode.trim());
-            if (user.getMfaSecret() != null && mfaService.verifyCode(user.getMfaSecret(), totpCode)) {
+            if (user.getMfaSecret() != null && mfaService.verifyTotpWithReplayProtection(user, totpCode)) {
                 verified = true;
+                userRepository.save(user);
             }
         } catch (NumberFormatException ignored) {}
 
