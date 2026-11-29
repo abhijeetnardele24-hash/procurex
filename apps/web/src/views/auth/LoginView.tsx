@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Layers, AlertCircle, Lock, Mail } from 'lucide-react';
+import { Layers, AlertCircle, Lock, Mail, Eye, EyeOff } from 'lucide-react';
+import { getSafeLoginErrorMessage } from './authValidation';
 
-const DEMO_ACCOUNTS = [
-  { id: 'btn-demo-admin', label: 'Procurement Administrator', email: 'admin@procurex.io', role: 'ADMINISTRATOR' },
-  { id: 'btn-demo-requester', label: 'Requester', email: 'requester@procurex.io', role: 'REQUESTER' },
-  { id: 'btn-demo-approver', label: 'Approver', email: 'approver@procurex.io', role: 'APPROVER' },
-  { id: 'btn-demo-vendor', label: 'Vendor User', email: 'vendor@apexsupplies.com', role: 'VENDOR_USER' },
-];
-const DEMO_PASSWORD = 'Demo@ProcureX2026!';
+// Only enabled when explicitly configured in development/E2E build environments.
+// Production builds leave VITE_ENABLE_DEMO_LOGIN unset so Vite dead-code eliminates demo fixtures.
+const DEMO_ACCOUNTS =
+  import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true'
+    ? [
+        { id: 'btn-demo-admin', label: 'Procurement Administrator', email: 'admin@procurex.io', role: 'ADMINISTRATOR' },
+        { id: 'btn-demo-requester', label: 'Requester', email: 'requester@procurex.io', role: 'REQUESTER' },
+        { id: 'btn-demo-approver', label: 'Approver', email: 'approver@procurex.io', role: 'APPROVER' },
+        { id: 'btn-demo-vendor', label: 'Vendor User', email: 'vendor@apexsupplies.com', role: 'VENDOR_USER' },
+      ]
+    : [];
+const DEV_EVALUATION_SECRET = import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true' ? 'Demo@ProcureX2026!' : '';
 
 export const LoginView: React.FC = () => {
   const { login } = useAuth();
@@ -17,32 +23,47 @@ export const LoginView: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const fillDemoAccount = (demoEmail: string) => {
+    if (import.meta.env.VITE_ENABLE_DEMO_LOGIN !== 'true') return;
     setEmail(demoEmail);
-    setPassword(DEMO_PASSWORD);
+    setPassword(DEV_EVALUATION_SECRET);
     setError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || loading) {
+      return;
+    }
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError('Please enter both your email address and password.');
+      return;
+    }
+
+    submittingRef.current = true;
     setError(null);
     setLoading(true);
 
     try {
-      const res = await login(email, password);
+      const res = await login(trimmedEmail, password);
       if (res.mfaRequired) {
-        navigate('/mfa-challenge', { state: { userId: res.userId, email } });
+        navigate('/mfa-challenge', { state: { userId: res.userId, email: trimmedEmail } });
       } else if (res.roles?.includes('VENDOR_USER') && !res.roles?.includes('ADMINISTRATOR')) {
         navigate('/vendors/my-scorecard');
       } else {
         navigate('/requisitions');
       }
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please verify credentials.');
+    } catch (err: unknown) {
+      setError(getSafeLoginErrorMessage(err));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -61,7 +82,7 @@ export const LoginView: React.FC = () => {
           maxWidth: '460px',
           width: '100%',
           borderRadius: '16px',
-          background: 'rgba(251, 250, 247, 0.88)',
+          background: 'rgba(251, 250, 247, 0.92)',
           backdropFilter: 'blur(20px)',
           WebkitBackdropFilter: 'blur(20px)',
           border: '1px solid rgba(255, 255, 255, 0.75)',
@@ -79,9 +100,9 @@ export const LoginView: React.FC = () => {
                 height: '54px',
               }}
             >
-              <Layers size={28} />
+              <Layers size={28} aria-hidden="true" />
             </div>
-            <h1 className="h4 fw-bold mb-1" style={{ color: 'var(--px-ink-primary, #20231F)', letterSpacing: '-0.02em' }}>
+            <h1 className="h4 fw-bold mb-1" style={{ color: 'var(--px-ink-primary, #1F211D)', letterSpacing: '-0.02em' }}>
               ProcureX Enterprise
             </h1>
             <p className="text-secondary small mb-0" style={{ fontSize: '0.84rem' }}>
@@ -91,50 +112,52 @@ export const LoginView: React.FC = () => {
 
           {error && (
             <div
-              className="alert d-flex align-items-center gap-2 py-2 px-3 small mb-4"
+              className="alert d-flex align-items-start gap-2 py-2 px-3 small mb-4"
               role="alert"
+              aria-live="assertive"
               style={{
-                background: 'var(--px-danger-bg, #F7E5E2)',
-                color: 'var(--px-danger, #A83B35)',
-                border: '1px solid rgba(168, 59, 53, 0.25)',
+                background: 'var(--px-danger-bg, #F8E7E5)',
+                color: 'var(--px-danger, #9E332D)',
+                border: '1px solid rgba(158, 51, 45, 0.25)',
                 borderRadius: '8px',
               }}
             >
-              <AlertCircle size={18} className="flex-shrink-0" />
+              <AlertCircle size={18} className="flex-shrink-0 mt-1" aria-hidden="true" />
               <div>{error}</div>
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="mb-3">
               <label
                 className="form-label small fw-semibold mb-1"
                 htmlFor="loginEmail"
-                style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '0.8125rem' }}
+                style={{ color: 'var(--px-ink-primary, #1F211D)', fontSize: '0.8125rem' }}
               >
                 Corporate Email Address
               </label>
               <div className="input-group">
                 <span
                   className="input-group-text border-end-0 text-muted"
-                  style={{ background: '#FFFFFF', borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))', borderTopLeftRadius: '8px', borderBottomLeftRadius: '8px' }}
+                  style={{ background: '#FFFFFF', borderColor: 'var(--px-border-strong, rgba(78, 72, 61, 0.28))' }}
                 >
-                  <Mail size={16} />
+                  <Mail size={16} aria-hidden="true" />
                 </span>
                 <input
                   id="loginEmail"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   className="form-control border-start-0"
                   placeholder="name@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  disabled={loading}
                   required
                   autoFocus
                   style={{
-                    height: '42px',
-                    borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))',
-                    borderTopRightRadius: '8px',
-                    borderBottomRightRadius: '8px',
+                    minHeight: '42px',
+                    borderColor: 'var(--px-border-strong, rgba(78, 72, 61, 0.28))',
                     fontSize: '0.875rem',
                   }}
                 />
@@ -142,18 +165,18 @@ export const LoginView: React.FC = () => {
             </div>
 
             <div className="mb-4">
-              <div className="d-flex justify-content-between align-items-center mb-1">
+              <div className="d-flex justify-content-between align-items-center mb-1 gap-2 flex-wrap">
                 <label
                   className="form-label small fw-semibold mb-0"
                   htmlFor="loginPassword"
-                  style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '0.8125rem' }}
+                  style={{ color: 'var(--px-ink-primary, #1F211D)', fontSize: '0.8125rem' }}
                 >
                   Password
                 </label>
                 <Link
                   to="/forgot-password"
                   className="small text-decoration-none"
-                  style={{ color: 'var(--px-lapis-primary, #3559A8)', fontSize: '0.8rem', fontWeight: 500 }}
+                  style={{ color: 'var(--px-lapis-primary, #1A5288)', fontSize: '0.8rem', fontWeight: 500 }}
                 >
                   Forgot password?
                 </Link>
@@ -161,40 +184,57 @@ export const LoginView: React.FC = () => {
               <div className="input-group">
                 <span
                   className="input-group-text border-end-0 text-muted"
-                  style={{ background: '#FFFFFF', borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))', borderTopLeftRadius: '8px', borderBottomLeftRadius: '8px' }}
+                  style={{ background: '#FFFFFF', borderColor: 'var(--px-border-strong, rgba(78, 72, 61, 0.28))' }}
                 >
-                  <Lock size={16} />
+                  <Lock size={16} aria-hidden="true" />
                 </span>
                 <input
                   id="loginPassword"
-                  type="password"
-                  className="form-control border-start-0"
-                  placeholder="••••••••••••"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  className="form-control border-start-0 border-end-0"
+                  placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  disabled={loading}
                   required
                   style={{
-                    height: '42px',
-                    borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))',
-                    borderTopRightRadius: '8px',
-                    borderBottomRightRadius: '8px',
+                    minHeight: '42px',
+                    borderColor: 'var(--px-border-strong, rgba(78, 72, 61, 0.28))',
                     fontSize: '0.875rem',
                   }}
                 />
+                <button
+                  type="button"
+                  className="btn border border-start-0 d-inline-flex align-items-center justify-content-center px-3 text-secondary"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  disabled={loading}
+                  style={{
+                    background: '#FFFFFF',
+                    borderColor: 'var(--px-border-strong, rgba(78, 72, 61, 0.28))',
+                    minWidth: '44px',
+                  }}
+                >
+                  {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                </button>
               </div>
             </div>
 
             <button
               type="submit"
-              className="btn btn-px btn-px-primary btn-px-lg w-100 fw-semibold shadow-sm"
+              className="btn btn-primary w-100 fw-semibold shadow-sm"
               disabled={loading}
+              aria-busy={loading}
               id="btn-login-submit"
-              style={{ height: '44px', borderRadius: '8px', fontSize: '0.92rem' }}
+              style={{ minHeight: '44px', borderRadius: '8px', fontSize: '0.92rem' }}
             >
               {loading ? (
                 <>
-                  <span className="spinner-border spinner-border-sm me-2" role="status" />
-                  Authenticating...
+                  <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
+                  Signing In...
                 </>
               ) : (
                 'Sign In to ProcureX'
@@ -202,74 +242,78 @@ export const LoginView: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Demo Credentials for Local / Evaluation environments */}
-          <div
-            className="mt-4 p-3 rounded-3"
-            style={{
-              fontSize: '0.8rem',
-              background: 'rgba(234, 227, 215, 0.35)',
-              border: '1px solid var(--px-border, rgba(51, 55, 49, 0.14))',
-              borderRadius: '10px',
-            }}
-          >
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="fw-semibold text-secondary" style={{ fontSize: '0.72rem', letterSpacing: '0.02em' }}>
-                Development Demo Personas
-              </span>
-              <span
-                className="badge px-2 py-1"
-                style={{
-                  background: 'var(--px-warning-bg, #F8ECD1)',
-                  color: '#5C3D06',
-                  border: '1px solid rgba(92, 61, 6, 0.3)',
-                  fontSize: '0.65rem',
-                }}
-              >
-                Non-Production
-              </span>
-            </div>
-            <p className="text-secondary mb-2" style={{ fontSize: '0.76rem' }}>
-              Select a persona to auto-fill development credentials:
-            </p>
-            <div className="d-flex flex-wrap gap-1 mb-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  id={acc.id}
-                  onClick={() => fillDemoAccount(acc.email)}
-                  className="btn btn-sm py-1 px-2 text-start d-inline-flex align-items-center gap-1"
+          {import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true' && (
+            <div
+              className="mt-4 p-3 rounded-3"
+              data-testid="demo-login-panel"
+              style={{
+                fontSize: '0.8rem',
+                background: 'rgba(234, 227, 215, 0.35)',
+                border: '1px solid var(--px-border, rgba(78, 72, 61, 0.14))',
+                borderRadius: '10px',
+              }}
+            >
+              <div className="d-flex align-items-center justify-content-between mb-2">
+                <span className="fw-semibold text-secondary" style={{ fontSize: '0.72rem', letterSpacing: '0.02em' }}>
+                  Development Demo Personas
+                </span>
+                <span
+                  className="badge px-2 py-1"
                   style={{
-                    fontSize: '0.74rem',
-                    borderRadius: '6px',
-                    background: '#FFFFFF',
-                    border: '1px solid var(--px-border, rgba(51, 55, 49, 0.16))',
-                    color: 'var(--px-ink-primary, #20231F)',
-                    fontWeight: 500,
+                    background: 'var(--px-warning-bg, #F8ECD1)',
+                    color: '#5C3D06',
+                    border: '1px solid rgba(92, 61, 6, 0.3)',
+                    fontSize: '0.65rem',
                   }}
-                  title={`Fill ${acc.label} (${acc.email})`}
                 >
-                  <span
+                  Non-Production
+                </span>
+              </div>
+              <p className="text-secondary mb-2" style={{ fontSize: '0.76rem' }}>
+                Select a persona to populate local development credentials:
+              </p>
+              <div className="d-flex flex-wrap gap-1 mb-2">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    id={acc.id}
+                    disabled={loading}
+                    onClick={() => fillDemoAccount(acc.email)}
+                    className="btn btn-sm py-1 px-2 text-start d-inline-flex align-items-center gap-1"
                     style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '50%',
-                      background: 'var(--px-pine-primary, #195C4A)',
-                      display: 'inline-block',
+                      fontSize: '0.74rem',
+                      borderRadius: '6px',
+                      background: '#FFFFFF',
+                      border: '1px solid var(--px-border, rgba(78, 72, 61, 0.16))',
+                      color: 'var(--px-ink-primary, #1F211D)',
+                      fontWeight: 500,
                     }}
-                  />
-                  {acc.label}
-                </button>
-              ))}
+                    title={`Fill ${acc.label} (${acc.email})`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '6px',
+                        height: '6px',
+                        borderRadius: '50%',
+                        background: 'var(--px-pine-primary, #273029)',
+                        display: 'inline-block',
+                      }}
+                    />
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+              <div className="text-secondary" style={{ fontSize: '0.72rem' }}>
+                Dev Password: <code style={{ color: 'var(--px-pine-primary, #273029)', fontWeight: 600 }}>{DEV_EVALUATION_SECRET}</code>
+              </div>
             </div>
-            <div className="text-secondary" style={{ fontSize: '0.72rem' }}>
-              Demo Password: <code style={{ color: 'var(--px-pine-primary, #195C4A)', fontWeight: 600 }}>{DEMO_PASSWORD}</code>
-            </div>
-          </div>
+          )}
 
           <div
             className="mt-4 pt-3 border-top text-center text-muted small"
-            style={{ fontSize: '0.75rem', borderColor: 'var(--px-border, rgba(51, 55, 49, 0.1))' }}
+            style={{ fontSize: '0.75rem', borderColor: 'var(--px-border, rgba(78, 72, 61, 0.14))' }}
           >
             Protected by enterprise MFA, Argon2id encryption & tenant isolation.
           </div>

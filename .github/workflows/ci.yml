@@ -285,6 +285,7 @@ jobs:
           DATABASE_USERNAME: postgres
           DATABASE_PASSWORD: ${{ env.CI_DB_PASSWORD }}
           SPRING_PROFILES_ACTIVE: dev
+          VITE_ENABLE_DEMO_LOGIN: "true"
         run: |
           cd ../api
           nohup ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev > api.log 2>&1 &
