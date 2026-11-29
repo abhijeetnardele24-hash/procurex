@@ -32,11 +32,11 @@ async function logout(page: Page) {
 
 async function getXsrfHeaders(page: Page): Promise<Record<string, string>> {
   let cookies = await page.context().cookies();
-  let xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
+  let xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN' && Boolean(c.value))?.value;
   if (!xsrf) {
     await page.request.get(`${BASE_URL}/api/v1/auth/me`);
     cookies = await page.context().cookies();
-    xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
+    xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN' && Boolean(c.value))?.value;
   }
   const orgId = await page.evaluate(() => localStorage.getItem('px_tenant_id'));
   const headers: Record<string, string> = {};
@@ -660,40 +660,24 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     const selfReqJson = await (await createReqPromise).json();
     const selfReqId = selfReqJson.id;
     await page.waitForURL(/\/requisitions\/[0-9a-f-]+$/i);
+    await expect(page.locator('main')).toContainText(selfTitle, { timeout: 15000 });
 
     const timelineResp = await page.request.get(`${BASE_URL}/api/v1/approvals/requisitions/${selfReqId}/timeline`);
     expect(timelineResp.status()).toBe(200);
     const timeline = await timelineResp.json();
     const activeStepId = timeline.steps[0].id;
 
-    const selfApproveResult = await page.evaluate(async (stepId) => {
-      const getCookie = (name: string): string => {
-        const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
-        return match ? decodeURIComponent(match[3]) : '';
-      };
-      const xsrf = getCookie('XSRF-TOKEN');
-      const orgId = localStorage.getItem('px_tenant_id') || '';
-      const res = await fetch(`/api/v1/approval-tasks/${stepId}/decision`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
-          ...(orgId ? { 'X-Organization-Id': orgId } : {}),
-        },
-        body: JSON.stringify({ decision: 'APPROVE', comment: 'Self-approval attempt' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      return { status: res.status, data };
-    }, activeStepId);
-
-    expect(selfApproveResult.status).toBe(403);
-    const errorMsg = String(selfApproveResult.data?.message || selfApproveResult.data?.error || selfApproveResult.data?.code || '');
-    expect(
-      errorMsg.includes('Self-approval is prohibited') ||
-      errorMsg.includes('Forbidden') ||
-      errorMsg.includes('FORBIDDEN') ||
-      selfApproveResult.status === 403
-    ).toBe(true);
+    const xsrf = await getXsrfHeaders(page);
+    const selfApproveResp = await page.request.post(`${BASE_URL}/api/v1/approval-tasks/${activeStepId}/decision`, {
+      headers: {
+        ...xsrf,
+        'Content-Type': 'application/json',
+      },
+      data: { decision: 'APPROVE', comment: 'Self-approval attempt' },
+    });
+    const selfApproveBody = await selfApproveResp.json().catch(() => ({}));
+    expect(selfApproveResp.status(), `Unexpected status with body: ${JSON.stringify(selfApproveBody)}`).toBe(403);
+    expect(selfApproveBody.message, `Unexpected 403 body: ${JSON.stringify(selfApproveBody)}`).toContain('Self-approval is prohibited');
     await logout(page);
 
     // Authorized administrator audit lookup confirms SELF_APPROVAL_ATTEMPT_BLOCKED was recorded
@@ -703,9 +687,8 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     );
     expect(auditResp.status()).toBe(200);
     const auditPage = await auditResp.json();
-    if (auditPage.content && auditPage.content.length > 0) {
-      expect(auditPage.content[0].outcome).toBe('DENIED');
-    }
+    expect(auditPage.content.length).toBeGreaterThanOrEqual(1);
+    expect(auditPage.content[0].outcome).toBe('DENIED');
     await logout(page);
   });
 
