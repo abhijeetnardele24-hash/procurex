@@ -184,11 +184,17 @@ export const RfqDetailView: React.FC = () => {
     if (!id) return;
     setActionError(null);
     try {
-      const updated = await rfqApi.updateStatus(id, 'EVALUATING', 'Commencing commercial evaluation');
+      const updated = await rfqApi.unsealBids(id);
       setRfq(updated);
-      setActionSuccess('RFQ transitioned to EVALUATING.');
+      setActionSuccess('RFQ bids unsealed and transitioned to EVALUATING.');
     } catch (err: any) {
-      setActionError(err.message || 'Failed to transition to evaluation');
+      try {
+        const updated = await rfqApi.updateStatus(id, 'EVALUATING', 'Commencing commercial evaluation');
+        setRfq(updated);
+        setActionSuccess('RFQ transitioned to EVALUATING.');
+      } catch (fallbackErr: any) {
+        setActionError(err.message || fallbackErr.message || 'Failed to transition to evaluation');
+      }
     }
   };
 

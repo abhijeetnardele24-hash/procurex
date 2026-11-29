@@ -142,6 +142,12 @@ export const rfqApi = {
     });
   },
 
+  unsealBids: async (id: string): Promise<RfqDetail> => {
+    return apiFetch<RfqDetail>(`/api/v1/rfqs/${id}/unseal-bids`, {
+      method: 'POST',
+    });
+  },
+
   extendDeadline: async (id: string, newDeadline: string, reason: string): Promise<RfqDetail> => {
     return apiFetch<RfqDetail>(`/api/v1/rfqs/${id}/extend-deadline`, {
       method: 'POST',
