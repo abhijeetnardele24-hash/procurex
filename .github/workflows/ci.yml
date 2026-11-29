@@ -39,7 +39,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install Python test dependencies
-        run: pip install pytest
+        run: pip install pytest pyyaml
 
       - name: Run Python validator tests
         run: pytest tests
@@ -256,6 +256,9 @@ jobs:
             echo "Services failed to become ready within timeout"
             exit 1
           fi
+          pip install pyyaml
+          curl -fsS http://localhost:8080/api-docs -o /tmp/runtime-openapi.json
+          (cd ../.. && python scripts/check_openapi_sync.py --runtime-openapi /tmp/runtime-openapi.json)
           npm run test:e2e
 
       - name: Print service logs on failure
