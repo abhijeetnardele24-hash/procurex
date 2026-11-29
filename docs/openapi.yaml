@@ -16,6 +16,92 @@ security:
 - cookieAuth: []
   csrfHeader: []
 paths:
+  /api/v1/admin/data/records:
+    get:
+      tags:
+      - admin
+      operationId: admin_getRecords_get_3083
+      summary: AdminDataController.getRecords (Authenticated)
+      parameters:
+      - name: entity
+        in: query
+        required: false
+        schema:
+          type: string
+          default: USERS
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 20
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDataPageResponse'
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: Insufficient role or tenant authorization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/admin/data/summary:
+    get:
+      tags:
+      - admin
+      operationId: admin_getSummary_get_7454
+      summary: AdminDataController.getSummary (Authenticated)
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataCenterSummaryResponse'
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: Insufficient role or tenant authorization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/approval-rules:
     get:
       tags:
@@ -7946,6 +8032,61 @@ components:
       - SHORT_SHIPMENT
       - INCORRECT_SPECIFICATION
       - OTHER
+    EntitySummary:
+      type: object
+      properties:
+        entity:
+          type: string
+        label:
+          type: string
+        totalCount:
+          type: integer
+          format: int64
+    DataCenterSummaryResponse:
+      type: object
+      properties:
+        entities:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntitySummary'
+    AdminDataRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    AdminDataPageResponse:
+      type: object
+      properties:
+        entity:
+          type: string
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminDataRecord'
     ApprovalRuleCreateRequest:
       type: object
       properties:

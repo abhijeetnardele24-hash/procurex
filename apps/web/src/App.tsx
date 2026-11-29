@@ -46,6 +46,7 @@ const AnalyticsDashboardView = React.lazy(() => import('./views/reporting/Analyt
 const NotAuthorizedView = React.lazy(() => import('./views/error/NotAuthorizedView').then((m) => ({ default: m.NotAuthorizedView })));
 const NotFoundView = React.lazy(() => import('./views/error/NotFoundView').then((m) => ({ default: m.NotFoundView })));
 const AccountSecurityView = React.lazy(() => import('./views/auth/AccountSecurityView').then((m) => ({ default: m.AccountSecurityView })));
+const AdminDataCenterView = React.lazy(() => import('./views/admin/AdminDataCenterView').then((m) => ({ default: m.AdminDataCenterView })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -346,6 +347,14 @@ export const App: React.FC = () => {
                   element={
                     <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
                       <AccountSecurityView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="admin/data"
+                  element={
+                    <ProtectedRoute allowedRoles={['ADMINISTRATOR']}>
+                      <AdminDataCenterView />
                     </ProtectedRoute>
                   }
                 />

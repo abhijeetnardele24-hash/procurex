@@ -12,6 +12,7 @@ import {
   Compass,
   ShoppingCart,
   TrendingUp,
+  Database,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -164,6 +165,12 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
                 <NavLink to="/audit" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                   <ShieldCheck size={18} />
                   <span>Audit Trail</span>
+                </NavLink>
+              </li>
+              <li className="nav-item">
+                <NavLink to="/admin/data" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <Database size={18} />
+                  <span>Data Center</span>
                 </NavLink>
               </li>
             </ul>
