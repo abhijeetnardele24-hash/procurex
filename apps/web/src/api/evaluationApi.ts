@@ -122,6 +122,10 @@ export const evaluationApi = {
   },
 
   getAward: async (rfqId: string): Promise<AwardResponse | null> => {
-    return apiFetch<AwardResponse | null>(`/api/v1/rfqs/${rfqId}/award`);
+    const res = await apiFetch<AwardResponse | null>(`/api/v1/rfqs/${rfqId}/award`);
+    if (res && (res as any).id) {
+      return res;
+    }
+    return null;
   },
 };
