@@ -3,9 +3,11 @@ import { User, Organization } from '../types';
 
 export interface LoginResponse {
   mfaRequired: boolean;
-  userId: string;
-  email: string;
-  roles: string[];
+  mfaEnrollmentRequired?: boolean;
+  challengeToken?: string;
+  userId?: string;
+  email?: string;
+  roles?: string[];
   message: string;
   sessionToken?: string;
   organizationId?: string;
@@ -19,10 +21,10 @@ export const authApi = {
       body: JSON.stringify({ email, password }),
     }),
 
-  verifyMfa: (userId: string, code: string) =>
+  verifyMfa: (challengeToken: string, code: string) =>
     apiFetch<LoginResponse>('/api/v1/auth/mfa/challenge', {
       method: 'POST',
-      body: JSON.stringify({ userId, code }),
+      body: JSON.stringify({ challengeToken, code }),
     }),
 
   forgotPassword: (email: string) =>

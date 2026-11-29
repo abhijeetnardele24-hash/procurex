@@ -11,8 +11,8 @@ interface AuthContextType {
   loading: boolean;
   serviceUnavailable?: boolean;
   sessionExpired?: boolean;
-  login: (email: string, pass: string) => Promise<{ mfaRequired: boolean; userId: string; roles: string[] }>;
-  verifyMfa: (userId: string, code: string) => Promise<void>;
+  login: (email: string, pass: string) => Promise<{ mfaRequired: boolean; mfaEnrollmentRequired?: boolean; challengeToken?: string; userId?: string; roles: string[] }>;
+  verifyMfa: (challengeToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   retryAuth?: () => Promise<void>;
   clearSessionExpired?: () => void;
@@ -83,16 +83,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSessionExpired(false);
     const res = await authApi.login(email, pass);
     if (res.mfaRequired) {
-      return { mfaRequired: true, userId: res.userId, roles: [] };
+      return { mfaRequired: true, mfaEnrollmentRequired: res.mfaEnrollmentRequired, challengeToken: res.challengeToken, userId: res.userId, roles: [] };
     }
     await initAuth();
     return { mfaRequired: false, userId: res.userId, roles: res.roles || [] };
   };
 
-  const verifyMfa = async (userId: string, code: string) => {
+  const verifyMfa = async (challengeToken: string, code: string) => {
     setServiceUnavailable(false);
     setSessionExpired(false);
-    await authApi.verifyMfa(userId, code);
+    await authApi.verifyMfa(challengeToken, code);
     await initAuth();
   };
 

@@ -15,4 +15,5 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     List<Document> findByOrganizationIdAndStatus(UUID organizationId, String status);
     List<Document> findByStatusInAndCreatedAtBefore(List<String> statuses, Instant cutoff);
     List<Document> findByStatus(String status);
+    boolean existsByStoragePath(String storagePath);
 }

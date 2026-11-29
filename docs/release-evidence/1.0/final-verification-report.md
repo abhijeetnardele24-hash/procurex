@@ -1,10 +1,11 @@
 # ProcureX 1.0 — Final Verification & Release Operations Report
 
-**Branch:** `codex/procurex-100-percent`
-**Pull Request:** `https://github.com/abhijeetnardele24-hash/procurex/pull/2`
+**Branch:** `codex/procurex-final-security-hardening`
+**Base / Target Branch:** `main` (PR #2 merged at `be38f7e`, PR #3 merged at `165d943`)
+**Working Pull Request:** Pending final security hardening branch PR targeting `main`
 **Specification:** `docs/SRS-WT.pdf`
 **Canonical Roles Enforced:** `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`
-**Latest fully green application CI commit:** `6213bc47e04a174225df94a879d3e257d652e08f` ([run 46255786217](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46255786217))
+**Latest verified green main CI commit:** `165d943bb08fdd863fee296ddfe3ab06ab1d6dc7` ([CI run 46292837302](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46292837302))
 
 ---
 
@@ -12,7 +13,7 @@
 
 | Suite / Gate | Command | Observed Result | Scope & Honest Classification |
 | :--- | :--- | :--- | :--- |
-| **Backend Security, Storage, Auth & Hosting Unit Tests** | `cd apps/api && mvn test -Dtest=DocumentServiceSecurityUnitTest,StorageAdapterUnitTest,BackendSecurityHardeningUnitTest,AuthSecurityHardeningUnitTest,ResendNotificationDeliveryAdapterUnitTest,HostingConfigurationUnitTest` | **32 passed, 0 failed** (`DocumentServiceSecurityUnitTest`: 10, `StorageAdapterUnitTest`: 5, `BackendSecurityHardeningUnitTest`: 4, `AuthSecurityHardeningUnitTest`: 5, `ResendNotificationDeliveryAdapterUnitTest`: 4, `HostingConfigurationUnitTest`: 4) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (AWS SDK v2 S3 error mapping, document compensating storage delete, single-use token replay rejection, auth rate limiting, Resend HTTPS adapter, and Render/Neon configuration) |
+| **Backend Security, Storage, Auth & Hosting Unit Tests** | `cd apps/api && mvn test -Dtest=HostingConfigurationUnitTest,MfaSecurityHardeningUnitTest,AuthSecurityHardeningUnitTest,DocumentOrphanCleanupUnitTest,TransactionalEmailUnitTest` | **35 passed, 0 failed** (`HostingConfigurationUnitTest`: 7, `DocumentOrphanCleanupUnitTest`: 4, `AuthSecurityHardeningUnitTest`: 6, `MfaSecurityHardeningUnitTest`: 10, `TransactionalEmailUnitTest`: 8) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (strict 32-byte Base64 MFA keys, preauth challenge verification, atomic TOTP replay rejection, privileged enrollment without lockout, account-level rate limiting independent of IP, multi-worker outbox leases, storage orphan and missing physical detection, and Render/Neon configuration) |
 | **Backend Integration Suite (CI)** | `./mvnw clean verify` in GitHub Actions CI | **140+ passed, 0 failed** (CI Job: `Backend Quality Gates & Tests`) | Executed against live PostgreSQL in GitHub Actions containerized runner |
 | **Frontend Unit & Component Tests** | `npm --prefix apps/web test` | **18 files, 54 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs; includes AccountSecurityView, AdminDataCenterView, RfqDetailView, and all role slices |
 | **Frontend Static Analysis** | `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck` | **0 errors** | ESLint + TypeScript (`tsc --noEmit`) |
@@ -74,15 +75,15 @@ Status: `BLOCKED_EXTERNAL` (no deployed staging database URL available locally).
 
 ### 3.3 Backup & Restore Rehearsal Log
 
-Status: `BLOCKED_EXTERNAL` (no remote Neon PostgreSQL credentials locally). Procedure defined in [backup-restore-limitations.md](../../runbooks/backup-restore-limitations.md). Before production cutover:
+Status: `PROCEDURE_DOCUMENTED_REHEARSAL_PENDING_EXTERNAL_TOOLS (UNVERIFIED)`. Detailed runbook specification defined in [backup-restore-limitations.md](../../runbooks/backup-restore-limitations.md). Before production cutover:
 1. Run `pg_dump -h <neon-host> -U <user> -d procurex -F c -f backup.dump`.
 2. Restore into isolated `procurex_restore_test` via `pg_restore`.
-3. Boot `procurex-api` against `procurex_restore_test` and confirm `flyway_schema_history` reaches `V18` and HTTP `/actuator/health/readiness` returns `200`.
+3. Boot `procurex-api` against `procurex_restore_test` and confirm `flyway_schema_history` reaches `V21` and HTTP `/actuator/health/readiness` returns `200`.
 
 ### 3.4 Support Ownership & Escalation
 
 - **Primary Application & Security Owner**: Repository maintainers (`.github/CODEOWNERS`)
-- **Rollback Procedure**: Revert to last verified green container/blueprint deploy per [rollback.md](../../runbooks/rollback.md); Flyway migrations `V1..V18` are forward-only (`V18` changes default `documents.status` to `'PENDING_SCAN'`).
+- **Rollback Procedure**: Revert to last verified green container/blueprint deploy per [rollback.md](../../runbooks/rollback.md); Flyway migrations `V1..V21` are forward-only (`V20` adds pre-auth challenge and pending recovery codes, `V21` adds notification worker leases and idempotency).
 
 ### 3.5 Product-Owner UAT Sign-Off Checklist (Template)
 

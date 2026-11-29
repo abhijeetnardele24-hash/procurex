@@ -54,6 +54,8 @@ public class SecurityConfig {
                 .ignoringRequestMatchers(
                     "/api/v1/auth/login",
                     "/api/v1/auth/mfa/challenge",
+                    "/api/v1/auth/mfa/enroll-challenge",
+                    "/api/v1/auth/mfa/confirm-challenge",
                     "/api/v1/auth/forgot-password",
                     "/api/v1/auth/reset-password",
                     "/api/v1/auth/invitations/accept",
@@ -70,6 +72,8 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/v1/auth/login",
                     "/api/v1/auth/mfa/challenge",
+                    "/api/v1/auth/mfa/enroll-challenge",
+                    "/api/v1/auth/mfa/confirm-challenge",
                     "/api/v1/auth/forgot-password",
                     "/api/v1/auth/reset-password",
                     "/api/v1/auth/invitations/accept",

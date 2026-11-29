@@ -19,9 +19,19 @@ import java.util.UUID;
 public class VendorController {
 
     private final VendorService vendorService;
+    private final boolean exposeInvitationTokens;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public VendorController(
+            VendorService vendorService,
+            @org.springframework.beans.factory.annotation.Value("${procurex.security.expose-invitation-tokens:false}") boolean exposeInvitationTokens
+    ) {
+        this.vendorService = vendorService;
+        this.exposeInvitationTokens = exposeInvitationTokens;
+    }
 
     public VendorController(VendorService vendorService) {
-        this.vendorService = vendorService;
+        this(vendorService, false);
     }
 
     // Public Invitation Verification & Self-Service Registration
@@ -44,10 +54,13 @@ public class VendorController {
         @Valid @RequestBody InviteVendorRequest req
     ) {
         VendorInviteResult result = vendorService.inviteVendor(user.getOrganizationId(), req, user.getId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
-            "invitation", result.invitation(),
-            "invitationToken", result.rawToken()
-        ));
+        Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("invitation", result.invitation());
+        resp.put("status", "QUEUED");
+        if (exposeInvitationTokens) {
+            resp.put("invitationToken", result.rawToken());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
     // List Vendors (Internal staff)

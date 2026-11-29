@@ -6,7 +6,9 @@ import com.procurex.identity.controller.AuthController;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
 import com.procurex.identity.dto.AuthDtos.CurrentPasswordRequest;
+import com.procurex.identity.dto.AuthDtos.MfaDisableRequest;
 import com.procurex.identity.dto.AuthDtos.MfaRecoveryCodesResponse;
+import com.procurex.identity.repository.MfaPreauthChallengeRepository;
 import com.procurex.identity.repository.PasswordResetTokenRepository;
 import com.procurex.identity.repository.UserRepository;
 import com.procurex.identity.service.AuthRateLimiter;
@@ -14,6 +16,7 @@ import com.procurex.identity.service.AuthenticationService;
 import com.procurex.identity.service.MfaService;
 import com.procurex.identity.service.PasswordService;
 import com.procurex.identity.service.SessionService;
+import com.procurex.notification.service.TransactionalEmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -41,6 +44,8 @@ class AuthSecurityHardeningUnitTest {
     private AuditService auditService;
     private PasswordResetTokenRepository resetTokenRepository;
     private AuthRateLimiter rateLimiter;
+    private TransactionalEmailService transactionalEmailService;
+    private MfaPreauthChallengeRepository challengeRepository;
     private AuthenticationService authService;
     private AuthController authController;
 
@@ -55,12 +60,16 @@ class AuthSecurityHardeningUnitTest {
         auditService = Mockito.mock(AuditService.class);
         resetTokenRepository = Mockito.mock(PasswordResetTokenRepository.class);
         rateLimiter = new AuthRateLimiter();
+        transactionalEmailService = Mockito.mock(TransactionalEmailService.class);
+        challengeRepository = Mockito.mock(MfaPreauthChallengeRepository.class);
 
         authService = new AuthenticationService(
                 userRepository, passwordService, sessionService, mfaService,
-                auditService, resetTokenRepository, rateLimiter);
+                auditService, resetTokenRepository, rateLimiter,
+                transactionalEmailService, challengeRepository, false);
         authController = new AuthController(
-                authService, mfaService, passwordService, userRepository, auditService);
+                authService, mfaService, passwordService, userRepository,
+                auditService, transactionalEmailService);
 
         UUID orgId = UUID.randomUUID();
         user = new User(orgId, "sec@procurex.io", "old-hash", "Sam", "Security");
@@ -134,25 +143,67 @@ class AuthSecurityHardeningUnitTest {
     }
 
     @Test
-    void disableAndRegenerateMfaRequireCurrentPassword() {
+    void disableAndRegenerateMfaRequireCurrentPasswordAndCode() {
         user.setMfaEnabled(true);
         user.setMfaSecret("SECRET123");
+        user.setMfaRecoveryCodes(List.of("hashed:RECOV123"));
         when(passwordService.matches("bad", "old-hash")).thenReturn(false);
         when(passwordService.matches("good", "old-hash")).thenReturn(true);
+        when(passwordService.matches("RECOV123", "hashed:RECOV123")).thenReturn(true);
         when(passwordService.hashPassword(any())).thenAnswer(inv -> "hashed:" + inv.getArgument(0));
 
-        assertThatThrownBy(() -> authController.disableMfa(user, new CurrentPasswordRequest("bad")))
+        // Incorrect password fails
+        assertThatThrownBy(() -> authController.disableMfa(user, new MfaDisableRequest("bad", "RECOV123")))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo("INVALID_CURRENT_PASSWORD"));
 
+        // Correct password with invalid TOTP/recovery code fails
+        assertThatThrownBy(() -> authController.disableMfa(user, new MfaDisableRequest("good", "WRONGCODE")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo("INVALID_MFA_CODE"));
+
+        // Regenerate recovery codes requires password
         MfaRecoveryCodesResponse regen = authController.regenerateRecoveryCodes(user, new CurrentPasswordRequest("good")).getBody();
         assertThat(regen).isNotNull();
         assertThat(regen.recoveryCodes()).hasSize(8);
         assertThat(user.getMfaRecoveryCodes()).hasSize(8);
 
-        authController.disableMfa(user, new CurrentPasswordRequest("good"));
+        // Re-mock recovery code match with newly generated codes
+        String validCode = regen.recoveryCodes().get(0);
+        String hashedValid = user.getMfaRecoveryCodes().get(0);
+        when(passwordService.matches(validCode, hashedValid)).thenReturn(true);
+
+        // Correct password and valid recovery code succeeds
+        authController.disableMfa(user, new MfaDisableRequest("good", validCode));
         assertThat(user.isMfaEnabled()).isFalse();
         assertThat(user.getMfaSecret()).isNull();
         assertThat(user.getMfaRecoveryCodes()).isEmpty();
+    }
+
+    @Test
+    void accountRateLimitCannotBeBypassedByIpSpoofing() {
+        AuthRateLimiter limiter = new AuthRateLimiter(50, 10);
+        String targetAccount = "victim@procurex.io";
+
+        // Attacker rotates X-Forwarded-For and remote IP for each request targeting the same account
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            req.setRemoteAddr("10.0.0." + i);
+            req.addHeader("X-Forwarded-For", "203.0.113." + i);
+            limiter.checkAndRecordLoginAttempt(req, targetAccount);
+        }
+
+        // 11th attempt with yet another new IP is still blocked under account-level limit
+        MockHttpServletRequest req11 = new MockHttpServletRequest();
+        req11.setRemoteAddr("10.0.0.99");
+        req11.addHeader("X-Forwarded-For", "198.51.100.99");
+
+        assertThatThrownBy(() -> limiter.checkAndRecordLoginAttempt(req11, targetAccount))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException apiEx = (ApiException) ex;
+                    assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                    assertThat(apiEx.getErrorCode()).isEqualTo("RATE_LIMITED");
+                });
     }
 }

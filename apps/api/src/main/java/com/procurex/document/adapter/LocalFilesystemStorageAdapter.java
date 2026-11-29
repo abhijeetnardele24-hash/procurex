@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,6 +71,23 @@ public class LocalFilesystemStorageAdapter implements StoragePort {
     @Override
     public Optional<String> getSignedUrl(String key, Duration expiry) {
         return Optional.empty();
+    }
+
+    @Override
+    public List<String> listKeys(String prefix) {
+        String safePrefix = (prefix != null && !prefix.isBlank()) ? StoragePort.normalizeSafeKey(prefix) : "";
+        Path targetDir = rootDir.resolve(safePrefix).normalize();
+        if (!targetDir.startsWith(rootDir) || !Files.exists(targetDir)) {
+            return List.of();
+        }
+        try (var stream = Files.walk(targetDir)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .map(p -> rootDir.relativize(p).toString().replace('\\', '/'))
+                    .toList();
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to list local storage keys: " + e.getMessage());
+        }
     }
 
     private Path resolveSafePath(String rawKey) {

@@ -69,7 +69,7 @@ public class TransactionalEmailService {
                 + "Your company" + companyStr + " has been invited to onboard as an eligible supplier on the ProcureX platform.\n\n"
                 + "Please complete your registration and company profile using the secure onboarding link below:\n"
                 + registerUrl + "\n\n"
-                + "This onboarding invitation link is valid for 14 days.\n\n"
+                + "This onboarding invitation link is valid for 7 days.\n\n"
                 + "Regards,\nProcureX Procurement Operations";
 
         log.info("Queueing vendor invitation transactional email for recipient={}", maskEmail(recipientEmail));

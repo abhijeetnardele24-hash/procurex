@@ -114,6 +114,49 @@ public class DocumentOrphanCleanupService {
             );
         }
 
+        // 3. Reconcile missing physical storage for clean/stored documents
+        List<Document> activeDocs = documentRepository.findByStatus("CLEAN");
+        for (Document doc : activeDocs) {
+            try {
+                if (!storagePort.exists(doc.getStoragePath())) {
+                    doc.setStatus("MISSING_PHYSICAL");
+                    documentRepository.save(doc);
+                    missingPhysical++;
+                    auditService.logEvent(
+                            doc.getOrganizationId(),
+                            "SYSTEM",
+                            "DOCUMENT_PHYSICAL_PAYLOAD_MISSING",
+                            "DOCUMENT",
+                            doc.getId().toString(),
+                            "ERROR",
+                            Map.of("storagePath", doc.getStoragePath(), "message", "Physical binary object was not found in storage; marked MISSING_PHYSICAL")
+                    );
+                }
+            } catch (Exception ex) {
+                log.warn("Failed checking physical storage for docId={}: {}", doc.getId(), ex.getMessage());
+            }
+        }
+
+        // 4. Detect orphaned storage objects (physical files with no DB metadata)
+        try {
+            List<String> keys = storagePort.listKeys("documents/");
+            for (String key : keys) {
+                if (!documentRepository.existsByStoragePath(key)) {
+                    auditService.logEvent(
+                            null,
+                            "SYSTEM",
+                            "STORAGE_ORPHAN_OBJECT_DETECTED",
+                            "STORAGE",
+                            key,
+                            "WARNING",
+                            Map.of("storagePath", key, "message", "Storage object exists with no corresponding database document")
+                    );
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Failed listing storage objects for orphan reconciliation: {}", ex.getMessage());
+        }
+
         return new CleanupSummary(purgedInfected, quarantinedPending, missingPhysical);
     }
 }

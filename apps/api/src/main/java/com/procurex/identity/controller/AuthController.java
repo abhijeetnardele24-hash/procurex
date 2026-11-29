@@ -59,15 +59,29 @@ public class AuthController {
                                                HttpServletRequest httpRequest,
                                                HttpServletResponse httpResponse) {
         AuthenticationService.LoginResult result = authService.login(request.email(), request.password(), httpRequest, httpResponse);
-        return ResponseEntity.ok(new LoginResponse(result.mfaRequired(), result.userId(), result.email(), result.roles(), result.message()));
+        return ResponseEntity.ok(new LoginResponse(result.mfaRequired(), result.mfaEnrollmentRequired(), result.challengeToken(), result.userId(), result.email(), result.roles(), result.message()));
     }
 
     @PostMapping("/mfa/challenge")
     public ResponseEntity<LoginResponse> mfaChallenge(@Valid @RequestBody MfaChallengeRequest request,
                                                       HttpServletRequest httpRequest,
                                                       HttpServletResponse httpResponse) {
-        AuthenticationService.LoginResult result = authService.verifyMfa(request.userId(), request.code(), httpRequest, httpResponse);
-        return ResponseEntity.ok(new LoginResponse(result.mfaRequired(), result.userId(), result.email(), result.roles(), result.message()));
+        AuthenticationService.LoginResult result = authService.verifyMfa(request.challengeToken(), request.code(), httpRequest, httpResponse);
+        return ResponseEntity.ok(new LoginResponse(result.mfaRequired(), result.mfaEnrollmentRequired(), result.challengeToken(), result.userId(), result.email(), result.roles(), result.message()));
+    }
+
+    @PostMapping("/mfa/enroll-challenge")
+    public ResponseEntity<MfaEnrollResponse> enrollMfaChallenge(@Valid @RequestBody MfaEnrollChallengeRequest request) {
+        MfaEnrollResponse response = authService.enrollWithChallenge(request.challengeToken());
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/mfa/confirm-challenge")
+    public ResponseEntity<LoginResponse> confirmMfaChallenge(@Valid @RequestBody MfaConfirmChallengeRequest request,
+                                                             HttpServletRequest httpRequest,
+                                                             HttpServletResponse httpResponse) {
+        AuthenticationService.LoginResult result = authService.confirmEnrollmentWithChallenge(request.challengeToken(), request.code(), httpRequest, httpResponse);
+        return ResponseEntity.ok(new LoginResponse(result.mfaRequired(), result.mfaEnrollmentRequired(), result.challengeToken(), result.userId(), result.email(), result.roles(), result.message()));
     }
 
     @PostMapping("/mfa/enroll")
@@ -84,11 +98,11 @@ public class AuthController {
 
         // Store encrypted pending secret so incomplete enrollment never corrupts existing state
         user.setMfaPendingSecret(mfaService.encryptSecret(secret));
-        // Store hashed recovery codes
+        // Store hashed recovery codes in pending structure so active recovery codes are never overwritten
         List<String> hashedCodes = rawRecoveryCodes.stream()
                 .map(passwordService::hashPassword)
                 .toList();
-        user.setMfaRecoveryCodes(hashedCodes);
+        user.setMfaPendingRecoveryCodes(hashedCodes);
         userRepository.save(user);
 
         return ResponseEntity.ok(new MfaEnrollResponse(secret, otpUrl, rawRecoveryCodes));
@@ -113,25 +127,34 @@ public class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "NO_PENDING_MFA", "No pending MFA enrollment found. Please start enrollment again.");
         }
 
+        int code;
         try {
-            int code = Integer.parseInt(codeStr.trim());
-            boolean verified = false;
-            if (user.getMfaPendingSecret() != null && !user.getMfaPendingSecret().isBlank()) {
-                verified = mfaService.verifyPendingTotpWithReplayProtection(user, code);
-            } else if (user.getMfaSecret() != null && !user.getMfaSecret().isBlank()) {
-                verified = mfaService.verifyTotpWithReplayProtection(user, code);
-            }
-
-            if (!verified) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Invalid verification code.");
-            }
+            code = Integer.parseInt(codeStr.trim());
         } catch (NumberFormatException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Code must be numeric.");
+        }
+
+        String secretToCheck = (user.getMfaPendingSecret() != null && !user.getMfaPendingSecret().isBlank())
+                ? user.getMfaPendingSecret()
+                : user.getMfaSecret();
+
+        Long matchedStep = mfaService.getMatchedTotpStep(secretToCheck, code);
+        if (matchedStep == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Invalid verification code.");
+        }
+
+        int claimed = userRepository.claimTotpStep(user.getId(), matchedStep);
+        if (claimed != 1) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE", "This one-time passcode has already been used. Please wait for the next passcode.");
         }
 
         if (user.getMfaPendingSecret() != null && !user.getMfaPendingSecret().isBlank()) {
             user.setMfaSecret(user.getMfaPendingSecret());
             user.setMfaPendingSecret(null);
+        }
+        if (user.getMfaPendingRecoveryCodes() != null && !user.getMfaPendingRecoveryCodes().isEmpty()) {
+            user.setMfaRecoveryCodes(user.getMfaPendingRecoveryCodes());
+            user.setMfaPendingRecoveryCodes(null);
         }
         user.setMfaEnabled(true);
         userRepository.save(user);
@@ -149,30 +172,14 @@ public class AuthController {
 
     @PostMapping("/mfa/disable")
     public ResponseEntity<Map<String, String>> disableMfa(@AuthenticationPrincipal User currentUser,
-                                                          @Valid @RequestBody CurrentPasswordRequest request) {
+                                                          @Valid @RequestBody MfaDisableRequest request) {
         if (currentUser == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
         }
-        User user = userRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
-        if (!passwordService.matches(request.currentPassword(), user.getPasswordHash())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
-        }
-        user.setMfaEnabled(false);
-        user.setMfaSecret(null);
-        user.setMfaPendingSecret(null);
-        user.setMfaLastTotpStep(null);
-        user.setMfaRecoveryCodes(List.of());
-        userRepository.save(user);
-
-        auditService.recordEvent(user.getOrganizationId(), "MFA_DISABLED", user.getId(),
-                user.getEmail(), null, "USER", user.getId().toString(), "DISABLE_MFA",
-                "SUCCESS", "User disabled TOTP MFA", null);
-
+        authService.disableMfa(currentUser.getId(), request.currentPassword(), request.code());
         if (transactionalEmailService != null) {
-            transactionalEmailService.sendMfaStatusChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId(), "DISABLED");
+            transactionalEmailService.sendMfaStatusChangedNotification(currentUser.getOrganizationId(), currentUser.getEmail(), currentUser.getId(), "DISABLED");
         }
-
         return ResponseEntity.ok(Map.of("message", "Two-factor authentication has been disabled."));
     }
 

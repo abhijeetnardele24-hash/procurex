@@ -63,6 +63,10 @@ public class User {
     @Column(name = "mfa_recovery_codes", columnDefinition = "jsonb")
     private List<String> mfaRecoveryCodes = new ArrayList<>();
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "mfa_pending_recovery_codes", columnDefinition = "jsonb")
+    private List<String> mfaPendingRecoveryCodes = new ArrayList<>();
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "role", nullable = false, length = 50)
@@ -144,6 +148,11 @@ public class User {
     public List<String> getMfaRecoveryCodes() { return mfaRecoveryCodes; }
     public void setMfaRecoveryCodes(List<String> mfaRecoveryCodes) {
         this.mfaRecoveryCodes = mfaRecoveryCodes != null ? new ArrayList<>(mfaRecoveryCodes) : new ArrayList<>();
+    }
+
+    public List<String> getMfaPendingRecoveryCodes() { return mfaPendingRecoveryCodes; }
+    public void setMfaPendingRecoveryCodes(List<String> mfaPendingRecoveryCodes) {
+        this.mfaPendingRecoveryCodes = mfaPendingRecoveryCodes != null ? new ArrayList<>(mfaPendingRecoveryCodes) : new ArrayList<>();
     }
 
     public Set<Role> getRoles() { return roles; }

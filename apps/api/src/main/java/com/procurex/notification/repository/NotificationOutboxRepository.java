@@ -13,8 +13,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface NotificationOutboxRepository extends JpaRepository<NotificationOutbox, UUID> {
 
-    @Query("SELECT o FROM NotificationOutbox o WHERE o.status IN ('PENDING', 'RETRYING') AND o.nextRetryAt <= :now ORDER BY o.createdAt ASC")
+    @Query("SELECT o FROM NotificationOutbox o WHERE (o.status IN ('PENDING', 'RETRYING') AND o.nextRetryAt <= :now) OR (o.status = 'PROCESSING' AND o.leaseExpiresAt IS NOT NULL AND o.leaseExpiresAt <= :now) ORDER BY o.createdAt ASC")
     List<NotificationOutbox> findPendingOutboxItems(@Param("now") Instant now, Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE NotificationOutbox o SET o.status = 'PROCESSING', o.leaseWorkerId = :workerId, o.lastAttemptAt = :now, o.leaseExpiresAt = :leaseExpiresAt WHERE o.id = :id AND (o.status IN ('PENDING', 'RETRYING') OR (o.status = 'PROCESSING' AND o.leaseExpiresAt IS NOT NULL AND o.leaseExpiresAt <= :now))")
+    int claimLeaseAtomically(@Param("id") UUID id, @Param("workerId") String workerId, @Param("now") Instant now, @Param("leaseExpiresAt") Instant leaseExpiresAt);
 
     List<NotificationOutbox> findByOrgIdOrderByCreatedAtDesc(UUID orgId, Pageable pageable);
 }

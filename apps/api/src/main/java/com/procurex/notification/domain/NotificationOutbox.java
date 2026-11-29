@@ -57,6 +57,15 @@ public class NotificationOutbox {
     @Column(name = "sent_at")
     private Instant sentAt;
 
+    @Column(name = "lease_worker_id", length = 64)
+    private String leaseWorkerId;
+
+    @Column(name = "lease_expires_at")
+    private Instant leaseExpiresAt;
+
+    @Column(name = "idempotency_key", length = 128)
+    private String idempotencyKey;
+
     @Column(name = "metadata_json")
     private String metadataJson;
 
@@ -80,25 +89,36 @@ public class NotificationOutbox {
         this.attempts = 0;
         this.maxAttempts = 5;
         this.nextRetryAt = Instant.now();
+        this.idempotencyKey = "outbox-" + this.id;
         this.createdAt = Instant.now();
+    }
+
+    public void claimLease(String workerId, java.time.Duration leaseDuration) {
+        this.status = "PROCESSING";
+        this.leaseWorkerId = workerId;
+        this.lastAttemptAt = Instant.now();
+        this.leaseExpiresAt = Instant.now().plus(leaseDuration != null ? leaseDuration : java.time.Duration.ofMinutes(2));
     }
 
     public void recordSuccess() {
         this.status = "SENT";
         this.sentAt = Instant.now();
         this.lastAttemptAt = Instant.now();
+        this.leaseWorkerId = null;
+        this.leaseExpiresAt = null;
         this.attempts++;
         this.lastError = null;
     }
 
     public void claimForProcessing() {
-        this.status = "PROCESSING";
-        this.lastAttemptAt = Instant.now();
+        claimLease("default-worker", java.time.Duration.ofMinutes(2));
     }
 
     public void recordFailure(String errorMessage) {
         this.attempts++;
         this.lastAttemptAt = Instant.now();
+        this.leaseWorkerId = null;
+        this.leaseExpiresAt = null;
         this.lastError = errorMessage;
         if (this.attempts >= this.maxAttempts) {
             this.status = "FAILED_PERMANENT";
@@ -125,6 +145,9 @@ public class NotificationOutbox {
     public Instant getNextRetryAt() { return nextRetryAt; }
     public String getLastError() { return lastError; }
     public Instant getSentAt() { return sentAt; }
+    public String getLeaseWorkerId() { return leaseWorkerId; }
+    public Instant getLeaseExpiresAt() { return leaseExpiresAt; }
+    public String getIdempotencyKey() { return idempotencyKey != null ? idempotencyKey : "outbox-" + id; }
     public String getMetadataJson() { return metadataJson; }
     public Instant getCreatedAt() { return createdAt; }
 }

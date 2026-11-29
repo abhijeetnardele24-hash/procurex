@@ -11,8 +11,8 @@ export const MfaChallengeView: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const state = (location.state as { userId?: string; email?: string } | null) || null;
-  const userId = state?.userId;
+  const state = (location.state as { challengeToken?: string; userId?: string; email?: string } | null) || null;
+  const challengeToken = state?.challengeToken || state?.userId;
   const email = state?.email;
 
   const [mode, setMode] = useState<ChallengeMode>('totp');
@@ -35,7 +35,7 @@ export const MfaChallengeView: React.FC = () => {
     e.preventDefault();
     if (submittingRef.current || loading) return;
 
-    if (!userId) {
+    if (!challengeToken) {
       navigate('/login');
       return;
     }
@@ -51,7 +51,7 @@ export const MfaChallengeView: React.FC = () => {
     setLoading(true);
 
     try {
-      await verifyMfa(userId, sanitized);
+      await verifyMfa(challengeToken, sanitized);
       navigate('/requisitions');
     } catch (err: unknown) {
       setError(getSafeMfaErrorMessage(err));
@@ -94,7 +94,7 @@ export const MfaChallengeView: React.FC = () => {
             </p>
           </div>
 
-          {!userId ? (
+          {!challengeToken ? (
             <div className="text-center">
               <div className="alert alert-danger d-flex align-items-start gap-2 py-2 px-3 small text-start mb-4" role="alert">
                 <AlertCircle size={18} className="flex-shrink-0 mt-1" aria-hidden="true" />

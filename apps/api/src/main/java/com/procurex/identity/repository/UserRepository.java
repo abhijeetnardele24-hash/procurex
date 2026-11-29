@@ -19,4 +19,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     List<User> findByOrganizationIdOrderByFirstNameAscLastNameAsc(UUID organizationId);
     Page<User> findByOrganizationId(UUID organizationId, Pageable pageable);
     long countByOrganizationIdAndRolesContainingAndStatus(UUID organizationId, com.procurex.identity.domain.Role role, String status);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE u.id = :id")
+    Optional<User> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("UPDATE User u SET u.mfaLastTotpStep = :matchedStep WHERE u.id = :userId AND (u.mfaLastTotpStep IS NULL OR u.mfaLastTotpStep < :matchedStep)")
+    int claimTotpStep(@org.springframework.data.repository.query.Param("userId") UUID userId, @org.springframework.data.repository.query.Param("matchedStep") Long matchedStep);
 }

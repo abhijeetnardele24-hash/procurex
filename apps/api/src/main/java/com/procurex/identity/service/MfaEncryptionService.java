@@ -29,17 +29,25 @@ public class MfaEncryptionService {
     private static final int GCM_IV_LENGTH_BYTES = 12;
     private static final int GCM_TAG_LENGTH_BITS = 128;
 
-    // Fallback key used only in development/test when PROCUREX_MFA_ENCRYPTION_KEY is unset
-    private static final String DEV_FALLBACK_KEY_BASE64 = "bWZhLXNlY3JldC1lbmNyeXB0aW9uLWtleS0yMDI2IQ==";
+    // Fallback key used strictly in development/test when PROCUREX_MFA_ENCRYPTION_KEY is unset
+    public static final String DEV_FALLBACK_KEY_BASE64 = "bWZhLXNlY3JldC1lbmNyeXB0aW9uLWtleS0yMDI2ISE=";
 
     private final SecretKey secretKey;
     private final SecureRandom secureRandom = new SecureRandom();
+    private final boolean isProd;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public MfaEncryptionService(
-            @Value("${procurex.security.mfa-encryption-key:}") String configuredKey
+            @Value("${procurex.security.mfa-encryption-key:}") String configuredKey,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) org.springframework.core.env.Environment environment
     ) {
-        byte[] keyBytes = resolveKeyBytes(configuredKey);
+        this.isProd = environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod"));
+        byte[] keyBytes = validateAndResolveKey(configuredKey, this.isProd);
         this.secretKey = new SecretKeySpec(keyBytes, "AES");
+    }
+
+    public MfaEncryptionService(String configuredKey) {
+        this(configuredKey, null);
     }
 
     /**
@@ -88,6 +96,9 @@ public class MfaEncryptionService {
 
         // Detect legacy plaintext (e.g. unencrypted Base32 string)
         if (!storedSecret.startsWith(ENVELOPE_PREFIX_V1)) {
+            if (isProd) {
+                throw new IllegalStateException("Plaintext MFA secrets are strictly prohibited in production.");
+            }
             return storedSecret;
         }
 
@@ -122,30 +133,29 @@ public class MfaEncryptionService {
         return storedSecret != null && storedSecret.startsWith(ENVELOPE_PREFIX_V1);
     }
 
-    private static byte[] resolveKeyBytes(String raw) {
+    public static byte[] validateAndResolveKey(String raw, boolean isProd) {
         if (raw == null || raw.isBlank()) {
+            if (isProd) {
+                throw new IllegalStateException("Production startup failed: PROCUREX_MFA_ENCRYPTION_KEY must be configured with a 32-byte Base64 key.");
+            }
             return Base64.getDecoder().decode(DEV_FALLBACK_KEY_BASE64);
         }
         String trimmed = raw.trim();
+        if (isProd && DEV_FALLBACK_KEY_BASE64.equals(trimmed)) {
+            throw new IllegalStateException("Production startup failed: PROCUREX_MFA_ENCRYPTION_KEY cannot use the development test key in production.");
+        }
+
+        byte[] decoded;
         try {
-            byte[] decoded = Base64.getDecoder().decode(trimmed);
-            if (decoded.length == 32 || decoded.length == 16) {
-                return decoded;
-            }
-        } catch (IllegalArgumentException ignored) {
-            // Not base64, fall back to UTF-8 padding/hashing below
+            decoded = Base64.getDecoder().decode(trimmed);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("PROCUREX_MFA_ENCRYPTION_KEY is malformed: must be valid Base64 encoding.");
         }
 
-        byte[] rawBytes = trimmed.getBytes(StandardCharsets.UTF_8);
-        if (rawBytes.length >= 32) {
-            byte[] key32 = new byte[32];
-            System.arraycopy(rawBytes, 0, key32, 0, 32);
-            return key32;
+        if (decoded.length != 32) {
+            throw new IllegalArgumentException("PROCUREX_MFA_ENCRYPTION_KEY must decode to exactly 32 bytes (256 bits). Found length: " + decoded.length);
         }
 
-        // Pad to 32 bytes for AES-256
-        byte[] padded = new byte[32];
-        System.arraycopy(rawBytes, 0, padded, 0, rawBytes.length);
-        return padded;
+        return decoded;
     }
 }

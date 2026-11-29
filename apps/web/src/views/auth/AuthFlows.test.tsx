@@ -127,7 +127,7 @@ describe('Slice 1 — Production Authentication UI Flows', () => {
 
     mockLogin.mockResolvedValue({
       mfaRequired: true,
-      userId: 'user-mfa-1',
+      challengeToken: 'chal-token-1',
       roles: [],
     });
 
@@ -253,7 +253,7 @@ describe('Slice 1 — Production Authentication UI Flows', () => {
 
     const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/mfa-challenge', state: { userId: 'u-1', email: 'mfa@procurex.io' } }]}>
+      <MemoryRouter initialEntries={[{ pathname: '/mfa-challenge', state: { challengeToken: 'chal-1', email: 'mfa@procurex.io' } }]}>
         <MfaChallengeView />
       </MemoryRouter>,
     );
