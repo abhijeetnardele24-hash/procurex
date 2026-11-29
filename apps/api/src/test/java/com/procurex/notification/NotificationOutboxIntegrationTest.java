@@ -92,6 +92,8 @@ public class NotificationOutboxIntegrationTest {
     @BeforeEach
     void setUp() {
         deliveryAdapter.clear();
+        outboxRepository.deleteAll();
+        notificationRepository.deleteAll();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         org = organizationRepository.save(new Organization("TENANT_NOTIF_" + suffix, "Notif Org " + suffix, "USD"));
         dept = departmentRepository.save(new Department(org.getId(), "IT_" + suffix, "Information Tech"));
