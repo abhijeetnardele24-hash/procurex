@@ -74,7 +74,7 @@ jobs:
           npm audit --omit=dev --audit-level=high
 
       - name: Trivy Filesystem & Dependency Vulnerability Scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -106,7 +106,13 @@ jobs:
         with:
           languages: ${{ matrix.language }}
 
-      - name: Autobuild
+      - name: Build Java API for CodeQL
+        if: matrix.language == 'java-kotlin'
+        working-directory: apps/api
+        run: ./mvnw compile -B -DskipTests
+
+      - name: Autobuild (JavaScript/TypeScript)
+        if: matrix.language != 'java-kotlin'
         uses: github/codeql-action/autobuild@v3
 
       - name: Perform CodeQL Analysis
@@ -157,7 +163,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -197,7 +203,7 @@ jobs:
           docker run -d --name procurex-minio -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin \
             -e MINIO_ROOT_PASSWORD=${{ env.CI_DB_PASSWORD }} \
-            minio/minio:RELEASE.2025-02-07T23-21-09Z server /data
+            quay.io/minio/minio:latest server /data
           MINIO_READY=0
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
@@ -247,7 +253,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -333,7 +339,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -355,7 +361,7 @@ jobs:
           tags: procurex:test
 
       - name: Scan container image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'procurex:test'
           severity: 'CRITICAL'
