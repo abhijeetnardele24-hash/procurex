@@ -69,6 +69,14 @@ class StorageAdapterUnitTest {
                 case "PUT" -> {
                     byte[] body = exchange.getRequestBody().readAllBytes();
                     store.put(path, body);
+                    String etag;
+                    try {
+                        byte[] md5 = java.security.MessageDigest.getInstance("MD5").digest(body);
+                        etag = java.util.HexFormat.of().formatHex(md5);
+                    } catch (java.security.NoSuchAlgorithmException e) {
+                        throw new RuntimeException(e);
+                    }
+                    exchange.getResponseHeaders().add("ETag", "\"" + etag + "\"");
                     exchange.sendResponseHeaders(200, -1);
                 }
                 case "GET" -> {
@@ -76,6 +84,7 @@ class StorageAdapterUnitTest {
                     if (body == null) {
                         exchange.sendResponseHeaders(404, -1);
                     } else {
+                        exchange.getResponseHeaders().add("Content-Length", String.valueOf(body.length));
                         exchange.sendResponseHeaders(200, body.length);
                         try (OutputStream os = exchange.getResponseBody()) {
                             os.write(body);
@@ -149,5 +158,61 @@ class StorageAdapterUnitTest {
         devEnv.setActiveProfiles("dev");
         StorageStartupValidator devOk = new StorageStartupValidator(devEnv, local, "local", false);
         devOk.validateStorageConfiguration();
+    }
+
+    @Test
+    void s3AdapterNeverMisreports403_5xxOrTimeoutsAs404Missing() throws Exception {
+        HttpServer errServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        errServer.createContext("/forbidden", exchange -> {
+            exchange.sendResponseHeaders(403, -1);
+            exchange.close();
+        });
+        errServer.createContext("/boom", exchange -> {
+            exchange.sendResponseHeaders(500, -1);
+            exchange.close();
+        });
+        errServer.createContext("/slow", exchange -> {
+            try {
+                Thread.sleep(900);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        errServer.start();
+
+        S3CompatibleStorageAdapter forbiddenAdapter = new S3CompatibleStorageAdapter(
+                "forbidden", "us-east-1", "http://127.0.0.1:" + errServer.getAddress().getPort(), "AKIA", "SECRET");
+        S3CompatibleStorageAdapter serverErrAdapter = new S3CompatibleStorageAdapter(
+                "boom", "us-east-1", "http://127.0.0.1:" + errServer.getAddress().getPort(), "AKIA", "SECRET");
+        S3CompatibleStorageAdapter timeoutAdapter = new S3CompatibleStorageAdapter(
+                "slow", "us-east-1", "http://127.0.0.1:" + errServer.getAddress().getPort(), "AKIA", "SECRET", Duration.ofMillis(250));
+
+        try {
+            // 403 Forbidden on HEAD must throw BAD_GATEWAY, NOT return false
+            assertThatThrownBy(() -> forbiddenAdapter.exists("org1/doc.pdf"))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY));
+
+            assertThatThrownBy(() -> forbiddenAdapter.download("org1/doc.pdf"))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY));
+
+            // 500 Internal Server Error on HEAD/GET must throw BAD_GATEWAY, NOT false/404
+            assertThatThrownBy(() -> serverErrAdapter.exists("org1/doc.pdf"))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY));
+
+            // Timeout on HEAD must throw GATEWAY_TIMEOUT/BAD_GATEWAY, NOT return false
+            assertThatThrownBy(() -> timeoutAdapter.exists("org1/doc.pdf"))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus().is5xxServerError()).isTrue());
+        } finally {
+            forbiddenAdapter.close();
+            serverErrAdapter.close();
+            timeoutAdapter.close();
+            errServer.stop(0);
+        }
     }
 }
