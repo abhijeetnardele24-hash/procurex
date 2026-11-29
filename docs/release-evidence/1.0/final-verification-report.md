@@ -19,7 +19,7 @@
 | **4-Role Architecture Check** | `python scripts/check_four_roles.py` | **SUCCESS** | Enforces active use of only the 4 canonical roles |
 | **OpenAPI 3.0.3 Drift Gate** | `python scripts/check_openapi_sync.py` | **SUCCESS (193 operations, 171 schemas)** | Verifies Java controller/DTO extraction, public endpoint `security: []`, multipart schema, `201`/`204` responses, and frontend `apiFetch` alignment; live `/api-docs` runtime comparison executes in CI `e2e` job |
 | **Traceability Matrix Release Gate** | `python scripts/validate_traceability.py --release` | **SUCCESS (134/134)** | Enforces OpenAPI endpoints, real React `.tsx` screens, Java test classes/methods, Playwright `@covers FR-...` metadata + substantive action/assertion checks, and Git commit ancestry |
-| **Python Validator Test Suite** | `python -m pytest tests -q` | **14 passed** | Covers `check_openapi_sync.py` (`3`), `validate_traceability.py` (`11`), negative drift/metadata tests |
+| **Python Validator Test Suite** | `python -m pytest tests -q` | **17 passed** | Covers `check_openapi_sync.py` (`3`), `validate_traceability.py` (`11`), and `check_four_roles.py` (`3`) |
 | **Playwright E2E Discovery** | `cd apps/web && npx playwright test --list` | **26 tests listed, 0 compile errors** | Test compilation/discovery verified; **live browser journeys remain unexecuted locally** awaiting PostgreSQL CI |
 | **Diff Formatting Check** | `git diff --check` | **exit 0** | Zero conflict markers or trailing whitespace regressions |
 
