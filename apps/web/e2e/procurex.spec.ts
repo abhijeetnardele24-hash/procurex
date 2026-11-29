@@ -17,9 +17,12 @@ let createdPoNumber = '';
 async function loginAs(page: Page, personaButtonId: string, expectedUrlPattern: string) {
   await page.goto(`${BASE_URL}/login`);
   await page.waitForLoadState('domcontentloaded');
-  await page.click(personaButtonId);
+  const personaBtn = page.locator(personaButtonId);
+  await expect(personaBtn).toBeVisible({ timeout: 15000 });
+  await personaBtn.click();
+  await expect(page.locator('#loginEmail')).not.toHaveValue('', { timeout: 10000 });
   await page.click('#btn-login-submit');
-  await page.waitForURL(expectedUrlPattern);
+  await page.waitForURL(expectedUrlPattern, { timeout: 15000 });
 }
 
 async function logout(page: Page) {
@@ -415,7 +418,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
 
     // Reload matrix and confirm weighted composite score persisted (92*0.4 + 88*0.3 + 90*0.2 + 95*0.1 = 90.7)
     await page.reload();
-    await expect(page.locator('tr:has-text("Apex Supplies")')).toContainText('90.7', { timeout: 15000 });
+    await expect(page.locator('tr:has-text("Apex Supplies")').first()).toContainText('90.7', { timeout: 15000 });
 
     await logout(page);
   });
