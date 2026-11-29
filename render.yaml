@@ -40,6 +40,10 @@ services:
         sync: false
       - key: PROCUREX_BANK_ENCRYPTION_KEY
         generateValue: true
+      - key: PROCUREX_MFA_ENCRYPTION_KEY
+        generateValue: true
+      - key: APP_BASE_URL
+        value: https://procurex-app-6x4a.onrender.com
       - key: EMAIL_ADAPTER
         value: resend
       - key: RESEND_API_KEY

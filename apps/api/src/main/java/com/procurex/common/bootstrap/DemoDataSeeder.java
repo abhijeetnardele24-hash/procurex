@@ -57,11 +57,12 @@ import java.util.UUID;
  * Development-only credentials: Password "Demo@ProcureX2026!".
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
 public class DemoDataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
 
+    private final org.springframework.core.env.Environment environment;
     private final OrganizationRepository organizationRepository;
     private final DepartmentRepository departmentRepository;
     private final LocationRepository locationRepository;
@@ -80,6 +81,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final RequisitionRepository requisitionRepository;
 
     public DemoDataSeeder(
+            org.springframework.core.env.Environment environment,
             OrganizationRepository organizationRepository,
             DepartmentRepository departmentRepository,
             LocationRepository locationRepository,
@@ -97,6 +99,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             VendorUserRepository vendorUserRepository,
             RequisitionRepository requisitionRepository
     ) {
+        this.environment = environment;
         this.organizationRepository = organizationRepository;
         this.departmentRepository = departmentRepository;
         this.locationRepository = locationRepository;
@@ -118,6 +121,11 @@ public class DemoDataSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod"))) {
+            log.error("CRITICAL SECURITY VIOLATION: DemoDataSeeder attempted to run in production profile!");
+            throw new IllegalStateException("DemoDataSeeder is strictly forbidden from executing in prod profile.");
+        }
+
         if (userRepository.findByNormalizedEmail("admin@procurex.io").isPresent()) {
             cleanupAndNormalizeLegacyDemoUsers();
             log.info("Demo data already present. Cleaned up and normalized to 4 canonical demo personas.");
@@ -393,7 +401,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
 
         cleanupAndNormalizeLegacyDemoUsers();
-        log.info("Demo data seeding completed successfully! Exactly 4 canonical accounts seeded with password 'Demo@ProcureX2026!'.");
+        log.info("Demo data seeding completed successfully! Exactly 4 canonical demo accounts seeded.");
     }
 
     private void cleanupAndNormalizeLegacyDemoUsers() {
