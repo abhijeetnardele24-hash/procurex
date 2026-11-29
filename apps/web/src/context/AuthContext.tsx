@@ -37,9 +37,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(profile);
       localStorage.setItem('px_tenant_id', profile.organizationId);
 
-      const organization = await organizationApi.getOrganization();
-      setOrganizations([organization]);
-      setCurrentOrg(organization);
+      try {
+        const organization = await organizationApi.getOrganization();
+        setOrganizations([organization]);
+        setCurrentOrg(organization);
+      } catch {
+        setOrganizations([]);
+        setCurrentOrg(null);
+      }
       setServiceUnavailable(false);
       setSessionExpired(false);
     } catch (err: unknown) {

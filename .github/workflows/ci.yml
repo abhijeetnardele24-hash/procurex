@@ -118,6 +118,27 @@ jobs:
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
+        with:
+          output: ../codeql-sarif
+          upload: never
+
+      - name: Verify zero error-level CodeQL SAST findings
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          errors = []
+          for path in glob.glob('../codeql-sarif/*.sarif'):
+              with open(path, encoding='utf-8') as f:
+                  data = json.load(f)
+              for run in data.get('runs', []):
+                  for res in run.get('results', []):
+                      if res.get('level', 'warning') == 'error':
+                          errors.append((path, res.get('ruleId'), res.get('message', {}).get('text')))
+          print(f"CodeQL error-level findings: {len(errors)}")
+          for e in errors[:20]:
+              print(" -", e)
+          sys.exit(1 if errors else 0)
+          PY
 
   frontend:
     name: Frontend Quality Gates
@@ -198,17 +219,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Start S3-Compatible Storage Container (LocalStack S3)
+      - name: Start S3-Compatible Storage Container (Adobe S3Mock)
         run: |
           docker rm -f procurex-minio >/dev/null 2>&1 || true
-          docker run -d --name procurex-minio -p 9000:4566 \
-            -e SERVICES=s3 \
-            -e AWS_ACCESS_KEY_ID=minioadmin \
-            -e AWS_SECRET_ACCESS_KEY=${{ env.CI_DB_PASSWORD }} \
-            localstack/localstack:latest
+          docker run -d --name procurex-minio -p 9000:9090 \
+            -e initialBuckets=procurex-ci-docs \
+            -e debug=false \
+            adobe/s3mock:latest
           MINIO_READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/_localstack/health >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:9000/procurex-ci-docs >/dev/null 2>&1; then
               echo "S3 storage container ready!"
               MINIO_READY=1
               break

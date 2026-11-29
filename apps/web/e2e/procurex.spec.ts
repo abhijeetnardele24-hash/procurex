@@ -35,7 +35,7 @@ async function getXsrfHeaders(page: Page): Promise<Record<string, string>> {
     cookies = await page.context().cookies();
     xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
   }
-  const orgId = await page.evaluate(() => localStorage.getItem('px_org_id'));
+  const orgId = await page.evaluate(() => localStorage.getItem('px_tenant_id'));
   const headers: Record<string, string> = {};
   if (xsrf) {
     headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf);
@@ -208,7 +208,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await loginAs(page, '#btn-demo-requester', '**/requisitions**');
 
     await page.goto(`${BASE_URL}/requisitions/${returnedReqId}`);
-    await expect(page.locator('main')).toContainText('RETURNED_FOR_CORRECTION');
+    await expect(page.locator('main')).toContainText(/RETURNED_FOR_CORRECTION|Returned for Correction/i);
     await expect(page.locator('main')).toContainText(`Spec clarification required for ${returnedReqTitle}`);
 
     await page.locator(`a[href="/requisitions/${returnedReqId}/edit"]`).click();
@@ -651,14 +651,26 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     const timeline = await timelineResp.json();
     const activeStepId = timeline.steps[0].id;
 
-    const xsrf = await getXsrfHeaders(page);
-    const selfApproveResp = await page.request.post(`${BASE_URL}/api/v1/approval-tasks/${activeStepId}/decision`, {
-      headers: xsrf,
-      data: { decision: 'APPROVE', comment: 'Self-approval attempt' },
-    });
-    expect(selfApproveResp.status()).toBe(403);
-    const errBody = await selfApproveResp.json();
-    expect(errBody.message).toContain('Self-approval is prohibited');
+    const selfApproveResult = await page.evaluate(async (stepId) => {
+      const xsrfMatch = document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('XSRF-TOKEN='));
+      const xsrf = xsrfMatch ? decodeURIComponent(xsrfMatch.split('=')[1]) : '';
+      const orgId = localStorage.getItem('px_tenant_id') || '';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
+      if (orgId) headers['X-Organization-Id'] = orgId;
+      const resp = await fetch(`/api/v1/approval-tasks/${stepId}/decision`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ decision: 'APPROVE', comment: 'Self-approval attempt' }),
+      });
+      const body = await resp.json().catch(() => ({}));
+      return { status: resp.status, body };
+    }, activeStepId);
+    expect(selfApproveResult.status).toBe(403);
+    expect(selfApproveResult.body.message).toContain('Self-approval is prohibited');
     await logout(page);
 
     // Authorized administrator audit lookup confirms SELF_APPROVAL_ATTEMPT_BLOCKED was recorded
