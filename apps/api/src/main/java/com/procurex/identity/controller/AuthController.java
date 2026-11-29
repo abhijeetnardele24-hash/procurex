@@ -8,6 +8,7 @@ import com.procurex.identity.repository.UserRepository;
 import com.procurex.identity.service.AuthenticationService;
 import com.procurex.identity.service.MfaService;
 import com.procurex.identity.service.PasswordService;
+import com.procurex.notification.service.TransactionalEmailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -28,17 +29,28 @@ public class AuthController {
     private final PasswordService passwordService;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final TransactionalEmailService transactionalEmailService;
 
     public AuthController(AuthenticationService authService,
                           MfaService mfaService,
                           PasswordService passwordService,
                           UserRepository userRepository,
                           AuditService auditService) {
+        this(authService, mfaService, passwordService, userRepository, auditService, null);
+    }
+
+    public AuthController(AuthenticationService authService,
+                          MfaService mfaService,
+                          PasswordService passwordService,
+                          UserRepository userRepository,
+                          AuditService auditService,
+                          TransactionalEmailService transactionalEmailService) {
         this.authService = authService;
         this.mfaService = mfaService;
         this.passwordService = passwordService;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.transactionalEmailService = transactionalEmailService;
     }
 
     @PostMapping("/login")
@@ -105,6 +117,10 @@ public class AuthController {
                 currentUser.getEmail(), null, "USER", currentUser.getId().toString(), "ENROLL_MFA",
                 "SUCCESS", "User enrolled in TOTP MFA", null);
 
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendMfaStatusChangedNotification(currentUser.getOrganizationId(), currentUser.getEmail(), currentUser.getId(), "ENROLLED");
+        }
+
         return ResponseEntity.ok(Map.of("message", "MFA successfully enabled."));
     }
 
@@ -127,6 +143,10 @@ public class AuthController {
         auditService.recordEvent(user.getOrganizationId(), "MFA_DISABLED", user.getId(),
                 user.getEmail(), null, "USER", user.getId().toString(), "DISABLE_MFA",
                 "SUCCESS", "User disabled TOTP MFA", null);
+
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendMfaStatusChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId(), "DISABLED");
+        }
 
         return ResponseEntity.ok(Map.of("message", "Two-factor authentication has been disabled."));
     }
@@ -155,6 +175,10 @@ public class AuthController {
         auditService.recordEvent(user.getOrganizationId(), "MFA_RECOVERY_CODES_REGENERATED", user.getId(),
                 user.getEmail(), null, "USER", user.getId().toString(), "REGENERATE_MFA_RECOVERY_CODES",
                 "SUCCESS", "User regenerated MFA backup recovery codes", null);
+
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendMfaStatusChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId(), "RECOVERY_CODES_REGENERATED");
+        }
 
         return ResponseEntity.ok(new MfaRecoveryCodesResponse(rawRecoveryCodes));
     }
@@ -190,8 +214,9 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.requestPasswordReset(request.email());
+    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                                              HttpServletRequest httpRequest) {
+        authService.requestPasswordReset(request.email(), httpRequest);
         return ResponseEntity.ok(Map.of("message", "If an account matches that email, a password reset link has been dispatched."));
     }
 

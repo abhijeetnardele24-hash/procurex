@@ -91,6 +91,11 @@ public class NotificationOutbox {
         this.lastError = null;
     }
 
+    public void claimForProcessing() {
+        this.status = "PROCESSING";
+        this.lastAttemptAt = Instant.now();
+    }
+
     public void recordFailure(String errorMessage) {
         this.attempts++;
         this.lastAttemptAt = Instant.now();

@@ -14,6 +14,7 @@ import com.procurex.organization.domain.UserInvitation;
 import com.procurex.organization.dto.OrgDtos.*;
 import com.procurex.organization.repository.DepartmentRepository;
 import com.procurex.organization.repository.UserInvitationRepository;
+import com.procurex.notification.service.TransactionalEmailService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class UserManagementService {
     private final PasswordHistoryRepository passwordHistoryRepository;
     private final SessionService sessionService;
     private final AuditService auditService;
+    private final TransactionalEmailService transactionalEmailService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public UserManagementService(
@@ -48,6 +50,19 @@ public class UserManagementService {
         SessionService sessionService,
         AuditService auditService
     ) {
+        this(userRepository, invitationRepository, departmentRepository, passwordService, passwordHistoryRepository, sessionService, auditService, null);
+    }
+
+    public UserManagementService(
+        UserRepository userRepository,
+        UserInvitationRepository invitationRepository,
+        DepartmentRepository departmentRepository,
+        PasswordService passwordService,
+        PasswordHistoryRepository passwordHistoryRepository,
+        SessionService sessionService,
+        AuditService auditService,
+        TransactionalEmailService transactionalEmailService
+    ) {
         this.userRepository = userRepository;
         this.invitationRepository = invitationRepository;
         this.departmentRepository = departmentRepository;
@@ -55,6 +70,7 @@ public class UserManagementService {
         this.passwordHistoryRepository = passwordHistoryRepository;
         this.sessionService = sessionService;
         this.auditService = auditService;
+        this.transactionalEmailService = transactionalEmailService;
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +145,11 @@ public class UserManagementService {
             "SUCCESS",
             Map.of("email", email, "roles", req.roles().toString(), "expiresAt", expiresAt.toString())
         );
+
+        if (transactionalEmailService != null) {
+            String inviter = actorUserId != null ? "Administrator" : "ProcureX Workspace";
+            transactionalEmailService.sendUserInvitationEmail(organizationId, email, req.firstName(), rawToken, inviter);
+        }
 
         UserInvitationDto dto = toInvitationDto(saved);
         return new InviteResult(dto, rawToken);

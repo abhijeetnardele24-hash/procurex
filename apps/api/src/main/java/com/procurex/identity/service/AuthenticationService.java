@@ -8,6 +8,7 @@ import com.procurex.identity.domain.User;
 import com.procurex.identity.domain.UserSession;
 import com.procurex.identity.repository.PasswordResetTokenRepository;
 import com.procurex.identity.repository.UserRepository;
+import com.procurex.notification.service.TransactionalEmailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,7 @@ public class AuthenticationService {
     private final AuditService auditService;
     private final PasswordResetTokenRepository resetTokenRepository;
     private final AuthRateLimiter rateLimiter;
+    private final TransactionalEmailService transactionalEmailService;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -41,6 +43,17 @@ public class AuthenticationService {
                                  AuditService auditService,
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter) {
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null);
+    }
+
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter,
+                                 TransactionalEmailService transactionalEmailService) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.sessionService = sessionService;
@@ -48,6 +61,7 @@ public class AuthenticationService {
         this.auditService = auditService;
         this.resetTokenRepository = resetTokenRepository;
         this.rateLimiter = rateLimiter;
+        this.transactionalEmailService = transactionalEmailService;
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -168,7 +182,15 @@ public class AuthenticationService {
 
     @Transactional
     public void requestPasswordReset(String email) {
+        requestPasswordReset(email, null);
+    }
+
+    @Transactional
+    public void requestPasswordReset(String email, HttpServletRequest request) {
         String normalized = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        if (request != null) {
+            rateLimiter.checkAndRecordPasswordResetAttempt(request, normalized);
+        }
         Optional<User> optUser = userRepository.findByNormalizedEmail(normalized);
 
         // Always succeed non-enumerating
@@ -185,6 +207,10 @@ public class AuthenticationService {
 
             auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_REQUESTED", user.getId(), user.getEmail(),
                     null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset requested", null);
+
+            if (transactionalEmailService != null) {
+                transactionalEmailService.sendPasswordResetEmail(user.getOrganizationId(), user.getEmail(), user.getId(), rawToken);
+            }
         }
     }
 
@@ -218,6 +244,10 @@ public class AuthenticationService {
 
         auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_COMPLETED", user.getId(), user.getEmail(),
                 null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset completed and all sessions revoked", null);
+
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendPasswordChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId());
+        }
     }
 
     @Transactional
@@ -246,6 +276,10 @@ public class AuthenticationService {
         auditService.recordEvent(user.getOrganizationId(), "PASSWORD_CHANGED", user.getId(), user.getEmail(),
                 null, "USER", user.getId().toString(), "CHANGE_PASSWORD", "SUCCESS",
                 "User changed account password", null);
+
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendPasswordChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId());
+        }
     }
 
     @Transactional

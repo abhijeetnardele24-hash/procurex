@@ -128,6 +128,16 @@ public class NotificationService {
         int limit = Math.min(Math.max(1, batchSize), 100);
         List<NotificationOutbox> pending = outboxRepository.findPendingOutboxItems(Instant.now(), PageRequest.of(0, limit));
 
+        if (pending.isEmpty()) {
+            return new OutboxProcessResult(0, 0, 0);
+        }
+
+        // Concurrency-safe claim before transport delivery
+        for (NotificationOutbox item : pending) {
+            item.claimForProcessing();
+        }
+        outboxRepository.saveAllAndFlush(pending);
+
         int successCount = 0;
         int failureCount = 0;
 
@@ -180,9 +190,9 @@ public class NotificationService {
 
     private String sanitizeBodyText(String text) {
         if (text == null) return "";
-        // Strip sensitive authorization tokens or passwords if mistakenly passed
+        // Strip sensitive credentials or authorization headers if mistakenly passed
         return text.replaceAll("(?i)password=[^&\\s]+", "password=[REDACTED]")
-                   .replaceAll("(?i)token=[^&\\s]+", "token=[REDACTED]");
+                   .replaceAll("(?i)bearer\\s+[A-Za-z0-9._~+/-]+", "Bearer [REDACTED]");
     }
 
     private NotificationResponse mapNotification(Notification n) {

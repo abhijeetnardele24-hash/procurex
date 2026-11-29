@@ -58,6 +58,29 @@ public class AuthRateLimiter {
         }
     }
 
+    public void checkAndRecordPasswordResetAttempt(HttpServletRequest request, String normalizedEmail) {
+        String ip = extractClientIp(request);
+        Instant now = Instant.now();
+        // Stricter rate limit for password reset attempts: max 10/min per IP, 5/min per account
+        int resetIpLimit = Math.min(maxAttemptsPerIp, 10);
+        int resetAcctLimit = Math.min(maxAttemptsPerAccount, 5);
+        enforce("reset:ip:" + ip, resetIpLimit, now);
+        if (normalizedEmail != null && !normalizedEmail.isBlank()) {
+            enforce("reset:acct:" + ip + ":" + normalizedEmail.trim().toLowerCase(Locale.ROOT),
+                    resetAcctLimit, now);
+        }
+    }
+
+    public void checkAndRecordInvitationAttempt(HttpServletRequest request, String email) {
+        String ip = extractClientIp(request);
+        Instant now = Instant.now();
+        int inviteLimit = Math.min(maxAttemptsPerIp, 20);
+        enforce("invite:ip:" + ip, inviteLimit, now);
+        if (email != null && !email.isBlank()) {
+            enforce("invite:acct:" + ip + ":" + email.trim().toLowerCase(Locale.ROOT), 5, now);
+        }
+    }
+
     public void reset() {
         attemptsByKey.clear();
     }

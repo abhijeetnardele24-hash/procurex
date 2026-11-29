@@ -10,6 +10,7 @@ import com.procurex.identity.repository.UserRepository;
 import com.procurex.identity.service.PasswordService;
 import com.procurex.organization.domain.Organization;
 import com.procurex.organization.service.NumberingSequenceService;
+import com.procurex.notification.service.TransactionalEmailService;
 import com.procurex.vendor.domain.*;
 import com.procurex.vendor.dto.VendorDtos.*;
 import com.procurex.vendor.repository.*;
@@ -42,6 +43,7 @@ public class VendorService {
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
     private final com.procurex.organization.repository.OrganizationRepository organizationRepository;
+    private final TransactionalEmailService transactionalEmailService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public VendorService(
@@ -58,6 +60,24 @@ public class VendorService {
         AuditService auditService,
         com.procurex.organization.repository.OrganizationRepository organizationRepository
     ) {
+        this(vendorRepository, invitationRepository, vendorUserRepository, documentRepository, bankDetailsRepository, userRepository, passwordService, passwordHistoryRepository, bankEncryptionService, numberingSequenceService, auditService, organizationRepository, null);
+    }
+
+    public VendorService(
+        VendorRepository vendorRepository,
+        VendorInvitationRepository invitationRepository,
+        VendorUserRepository vendorUserRepository,
+        VendorDocumentRepository documentRepository,
+        VendorBankDetailsRepository bankDetailsRepository,
+        UserRepository userRepository,
+        PasswordService passwordService,
+        PasswordHistoryRepository passwordHistoryRepository,
+        BankEncryptionService bankEncryptionService,
+        NumberingSequenceService numberingSequenceService,
+        AuditService auditService,
+        com.procurex.organization.repository.OrganizationRepository organizationRepository,
+        TransactionalEmailService transactionalEmailService
+    ) {
         this.vendorRepository = vendorRepository;
         this.invitationRepository = invitationRepository;
         this.vendorUserRepository = vendorUserRepository;
@@ -70,6 +90,7 @@ public class VendorService {
         this.numberingSequenceService = numberingSequenceService;
         this.auditService = auditService;
         this.organizationRepository = organizationRepository;
+        this.transactionalEmailService = transactionalEmailService;
     }
 
     public record VendorInviteResult(VendorInvitationDto invitation, String rawToken) {}
@@ -105,6 +126,11 @@ public class VendorService {
             "SUCCESS",
             Map.of("email", email, "companyName", req.companyName().trim(), "expiresAt", expiresAt.toString())
         );
+
+        if (transactionalEmailService != null) {
+            String inviter = actorUserId != null ? "Administrator" : "ProcureX Operations";
+            transactionalEmailService.sendVendorInvitationEmail(organizationId, email, req.companyName().trim(), rawToken, inviter);
+        }
 
         VendorInvitationDto dto = new VendorInvitationDto(
             saved.getId(),
