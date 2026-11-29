@@ -220,4 +220,37 @@ class DocumentServiceSecurityUnitTest {
         DownloadTokenResponse token = documentService.createDownloadToken(doc.getId(), actor);
         assertThat(token.token()).isNotBlank();
     }
+
+    @Test
+    void uploadCompensatingDeleteRemovesStoredObjectWhenDatabaseSaveFails() {
+        when(documentRepository.save(any(Document.class))).thenThrow(new IllegalStateException("DB write failed"));
+
+        assertThatThrownBy(() -> documentService.uploadDocument("REQUISITION", entityId, samplePdf("fail.pdf"), actor))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DB write failed");
+
+        assertThat(tempDir.toFile().listFiles()).satisfies(files -> {
+            long storedObjects = 0;
+            try (var walk = java.nio.file.Files.walk(tempDir)) {
+                storedObjects = walk.filter(java.nio.file.Files::isRegularFile).count();
+            }
+            assertThat(storedObjects).isZero();
+        });
+    }
+
+    @Test
+    void downloadTokenIsSingleUseAndRejectsReplay() {
+        Document doc = new Document(orgId, "REQUISITION", entityId, "doc.pdf", "doc.pdf",
+                "application/pdf", 50L, "sum", "p", actor.getId());
+        doc.setStatus("ACTIVE");
+        String tokId = "tok-single-" + UUID.randomUUID();
+        DownloadToken usedToken = new DownloadToken(tokId, doc.getId(), orgId, actor.getId(),
+                Instant.now().plus(5, ChronoUnit.MINUTES));
+        usedToken.setUsed(true);
+        when(tokenRepository.findById(tokId)).thenReturn(Optional.of(usedToken));
+
+        assertThatThrownBy(() -> documentService.getDownloadResource(doc.getId(), tokId, null, null))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+    }
 }

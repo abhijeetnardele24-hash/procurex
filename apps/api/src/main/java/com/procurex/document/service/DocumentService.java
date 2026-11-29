@@ -99,46 +99,53 @@ public class DocumentService {
         storagePort.upload(relativeStoragePath, new ByteArrayInputStream(fileBytes), fileBytes.length,
                 detectedContentType, Map.of("organizationId", orgId.toString(), "entityType", entityType.toUpperCase()));
 
-        // 4. Save metadata separately in database (FR-DOC-002)
-        Document document = new Document(
-                orgId,
-                entityType.toUpperCase(),
-                entityId,
-                sanitizedFilename,
-                originalFilename,
-                detectedContentType,
-                file.getSize(),
-                checksum,
-                relativeStoragePath,
-                actor.getId()
-        );
+        Document saved;
+        MalwareScanningPort.ScanResult uploadScan;
+        try {
+            // 4. Save metadata separately in database (FR-DOC-002)
+            Document document = new Document(
+                    orgId,
+                    entityType.toUpperCase(),
+                    entityId,
+                    sanitizedFilename,
+                    originalFilename,
+                    detectedContentType,
+                    file.getSize(),
+                    checksum,
+                    relativeStoragePath,
+                    actor.getId()
+            );
 
-        // 5. Create version 1 record (FR-DOC-006)
-        DocumentVersion version1 = new DocumentVersion(
-                1,
-                sanitizedFilename,
-                detectedContentType,
-                file.getSize(),
-                checksum,
-                relativeStoragePath,
-                actor.getId(),
-                "Initial upload"
-        );
-        version1.setDocument(document);
-        document.addVersion(version1);
+            // 5. Create version 1 record (FR-DOC-006)
+            DocumentVersion version1 = new DocumentVersion(
+                    1,
+                    sanitizedFilename,
+                    detectedContentType,
+                    file.getSize(),
+                    checksum,
+                    relativeStoragePath,
+                    actor.getId(),
+                    "Initial upload"
+            );
+            version1.setDocument(document);
+            document.addVersion(version1);
 
-        MalwareScanningPort.ScanResult uploadScan = malwareScanner.scan(fileBytes, sanitizedFilename);
-        if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
-            document.setStatus("INFECTED");
-        } else if (uploadScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
-            // Fail-closed: scanner error → quarantine, never leave accessible (FR-DOC-004)
-            document.setStatus("QUARANTINED");
-        } else {
-            // CLEAN → promote to ACTIVE
-            document.setStatus("ACTIVE");
+            uploadScan = malwareScanner.scan(fileBytes, sanitizedFilename);
+            if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+                document.setStatus("INFECTED");
+            } else if (uploadScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+                // Fail-closed: scanner error → quarantine, never leave accessible (FR-DOC-004)
+                document.setStatus("QUARANTINED");
+            } else {
+                // CLEAN → promote to ACTIVE
+                document.setStatus("ACTIVE");
+            }
+
+            saved = documentRepository.save(document);
+        } catch (RuntimeException ex) {
+            safeDeleteStorageObject(relativeStoragePath);
+            throw ex;
         }
-
-        Document saved = documentRepository.save(document);
 
         auditService.logEvent(
                 orgId,
@@ -221,29 +228,35 @@ public class DocumentService {
         storagePort.upload(relativeStoragePath, new ByteArrayInputStream(fileBytes), fileBytes.length,
                 detectedContentType, Map.of("organizationId", orgId.toString(), "version", Integer.toString(newVersionNumber)));
 
-        // Create new historical version (FR-DOC-006)
-        DocumentVersion newVersion = new DocumentVersion(
-                newVersionNumber,
-                sanitizedFilename,
-                detectedContentType,
-                file.getSize(),
-                checksum,
-                relativeStoragePath,
-                actor.getId(),
-                changeSummary != null ? changeSummary : "Replaced document"
-        );
-        document.addVersion(newVersion);
+        Document saved;
+        try {
+            // Create new historical version (FR-DOC-006)
+            DocumentVersion newVersion = new DocumentVersion(
+                    newVersionNumber,
+                    sanitizedFilename,
+                    detectedContentType,
+                    file.getSize(),
+                    checksum,
+                    relativeStoragePath,
+                    actor.getId(),
+                    changeSummary != null ? changeSummary : "Replaced document"
+            );
+            document.addVersion(newVersion);
 
-        document.setCurrentVersion(newVersionNumber);
-        document.setFileName(sanitizedFilename);
-        document.setOriginalFileName(originalFilename);
-        document.setContentType(detectedContentType);
-        document.setFileSizeBytes(file.getSize());
-        document.setChecksumSha256(checksum);
-        document.setStoragePath(relativeStoragePath);
-        document.setUpdatedAt(Instant.now());
+            document.setCurrentVersion(newVersionNumber);
+            document.setFileName(sanitizedFilename);
+            document.setOriginalFileName(originalFilename);
+            document.setContentType(detectedContentType);
+            document.setFileSizeBytes(file.getSize());
+            document.setChecksumSha256(checksum);
+            document.setStoragePath(relativeStoragePath);
+            document.setUpdatedAt(Instant.now());
 
-        Document saved = documentRepository.save(document);
+            saved = documentRepository.save(document);
+        } catch (RuntimeException ex) {
+            safeDeleteStorageObject(relativeStoragePath);
+            throw ex;
+        }
 
         auditService.logEvent(
                 orgId,
@@ -429,6 +442,14 @@ public class DocumentService {
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException("SHA-256 algorithm not available", e);
+        }
+    }
+
+    private void safeDeleteStorageObject(String storagePath) {
+        try {
+            storagePort.delete(storagePath);
+        } catch (RuntimeException ignored) {
+            // Best-effort compensating delete; primary DB failure must still propagate.
         }
     }
 
