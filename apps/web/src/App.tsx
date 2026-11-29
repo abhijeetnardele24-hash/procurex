@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppShell } from './components/layout/AppShell';
+import { ServiceUnavailableState } from './components/common/ServiceUnavailableState';
 
 // Auth Views (Code Splitting via React.lazy)
 const LoginView = React.lazy(() => import('./views/auth/LoginView').then((m) => ({ default: m.LoginView })));
@@ -60,7 +61,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, serviceUnavailable, sessionExpired, retryAuth } = useAuth();
 
   if (loading) {
     return (
@@ -73,8 +74,12 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles 
     );
   }
 
+  if (serviceUnavailable && !user) {
+    return <ServiceUnavailableState retrying={loading} onRetry={retryAuth ?? (async () => {})} />;
+  }
+
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={sessionExpired ? '/login?expired=1' : '/login'} replace />;
   }
 
   if (allowedRoles && allowedRoles.length > 0) {

@@ -1,16 +1,21 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { User, Organization } from '../types';
 import { authApi } from '../api/authApi';
 import { organizationApi } from '../api/organizationApi';
+import { isServiceUnavailableError } from '../api/client';
 
 interface AuthContextType {
   user: User | null;
   organizations: Organization[];
   currentOrg: Organization | null;
   loading: boolean;
+  serviceUnavailable?: boolean;
+  sessionExpired?: boolean;
   login: (email: string, pass: string) => Promise<{ mfaRequired: boolean; userId: string; roles: string[] }>;
   verifyMfa: (userId: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
+  retryAuth?: () => Promise<void>;
+  clearSessionExpired?: () => void;
   selectOrganization: (org: Organization) => void;
   hasRole: (role: string) => boolean;
 }
@@ -22,8 +27,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentOrg, setCurrentOrg] = useState<Organization | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [serviceUnavailable, setServiceUnavailable] = useState<boolean>(false);
+  const [sessionExpired, setSessionExpired] = useState<boolean>(false);
 
-  const initAuth = async () => {
+  const initAuth = useCallback(async () => {
+    setLoading(true);
     try {
       const profile = await authApi.getMe();
       setUser(profile);
@@ -32,20 +40,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const organization = await organizationApi.getOrganization();
       setOrganizations([organization]);
       setCurrentOrg(organization);
-    } catch {
+      setServiceUnavailable(false);
+      setSessionExpired(false);
+    } catch (err: unknown) {
       setUser(null);
       setOrganizations([]);
       setCurrentOrg(null);
+      if (isServiceUnavailableError(err)) {
+        setServiceUnavailable(true);
+      } else {
+        setServiceUnavailable(false);
+        localStorage.removeItem('px_tenant_id');
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     initAuth();
+  }, [initAuth]);
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null);
+      setOrganizations([]);
+      setCurrentOrg(null);
+      setSessionExpired(true);
+      localStorage.removeItem('px_tenant_id');
+    };
+    window.addEventListener('px:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('px:session-expired', handleSessionExpired);
   }, []);
 
   const login = async (email: string, pass: string) => {
+    setServiceUnavailable(false);
+    setSessionExpired(false);
     const res = await authApi.login(email, pass);
     if (res.mfaRequired) {
       return { mfaRequired: true, userId: res.userId, roles: [] };
@@ -55,6 +85,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const verifyMfa = async (userId: string, code: string) => {
+    setServiceUnavailable(false);
+    setSessionExpired(false);
     await authApi.verifyMfa(userId, code);
     await initAuth();
   };
@@ -66,9 +98,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setOrganizations([]);
       setCurrentOrg(null);
+      setSessionExpired(false);
       localStorage.removeItem('px_tenant_id');
     }
   };
+
+  const clearSessionExpired = () => setSessionExpired(false);
 
   const selectOrganization = (org: Organization) => {
     setCurrentOrg(org);
@@ -87,9 +122,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         organizations,
         currentOrg,
         loading,
+        serviceUnavailable,
+        sessionExpired,
         login,
         verifyMfa,
         logout,
+        retryAuth: initAuth,
+        clearSessionExpired,
         selectOrganization,
         hasRole,
       }}

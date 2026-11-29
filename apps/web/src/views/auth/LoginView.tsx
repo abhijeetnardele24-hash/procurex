@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Layers, AlertCircle, Lock, Mail, Eye, EyeOff } from 'lucide-react';
 import { getSafeLoginErrorMessage } from './authValidation';
@@ -18,8 +18,10 @@ const DEMO_ACCOUNTS =
 const DEV_EVALUATION_SECRET = import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true' ? 'Demo@ProcureX2026!' : '';
 
 export const LoginView: React.FC = () => {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isSessionExpiredNotice = sessionExpired || searchParams.get('expired') === '1';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -109,6 +111,22 @@ export const LoginView: React.FC = () => {
               Procurement Control Desk & Compliance Portal
             </p>
           </div>
+
+          {isSessionExpiredNotice && !error && (
+            <div
+              className="alert d-flex align-items-start gap-2 py-2 px-3 small mb-4"
+              role="status"
+              style={{
+                background: 'var(--px-warning-bg, #F8ECD1)',
+                color: 'var(--px-warning, #5C3D06)',
+                border: '1px solid rgba(92, 61, 6, 0.25)',
+                borderRadius: '8px',
+              }}
+            >
+              <AlertCircle size={18} className="flex-shrink-0 mt-1" aria-hidden="true" />
+              <div>Your session has expired. Please sign in again to continue.</div>
+            </div>
+          )}
 
           {error && (
             <div
