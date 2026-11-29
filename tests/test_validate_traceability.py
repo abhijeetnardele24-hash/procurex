@@ -30,14 +30,26 @@ public class SampleIntegrationTest {
 """)
 
         with open(os.path.join(e2e_dir, "test.spec.ts"), "w", encoding="utf-8") as f:
-            f.write("""
+            cov_tags = ", ".join(f"FR-TEST-{i:03d}" for i in range(1, 135))
+            f.write(f"""
 // Journey98_CommentOnly should NOT satisfy Browser_Journey
-test('Journey01_Authentication: test flow', async () => {
-    expect(true).toBe(true);
-});
-test('JourneyEmpty_NoAssert: empty test', async () => {
+test('Journey01_Authentication: test flow', async ({{ page }}) => {{
+    // @covers {cov_tags}
+    await page.goto('/login');
+    await expect(page.locator('main')).toContainText('Sign in');
+}});
+test('JourneyEmpty_NoAssert: empty test', async ({{ page }}) => {{
+    // @covers FR-TEST-001
     await page.goto('/');
-});
+}});
+test('JourneyHeadingOnly: trivial heading test', async ({{ page }}) => {{
+    // @covers FR-TEST-001
+    await expect(page.locator('h1')).toContainText('Dashboard');
+}});
+test('JourneyMissingCovers: real test without FR metadata', async ({{ page }}) => {{
+    await page.goto('/login');
+    await expect(page.locator('main')).toContainText('Sign in');
+}});
 """)
 
         with open(os.path.join(ui_src_dir, "LoginView.tsx"), "w", encoding="utf-8") as f:
@@ -146,6 +158,19 @@ def test_missing_playwright_journey_or_comment_only_or_no_expect(temp_environmen
     assert not success
     assert any("Browser journey 'Journey98_CommentOnly' not found as a test(...) block" in e for e in errors)
     assert any("Browser journey 'JourneyEmpty_NoAssert' has no expect(...) assertions" in e for e in errors)
+
+
+def test_heading_only_and_missing_covers_metadata_fail(temp_environment):
+    env = temp_environment
+    csv_file = os.path.join(env["tmpdir"], "test.csv")
+    rows = [create_valid_row(f"FR-TEST-{i:03d}", env["head_sha"]) for i in range(1, 135)]
+    rows[0]["Browser_Journey"] = "JourneyHeadingOnly"
+    rows[1]["Browser_Journey"] = "JourneyMissingCovers"
+    make_csv(csv_file, rows)
+    success, errors = _run_val(env, csv_file)
+    assert not success
+    assert any("lacks substantive actions/assertions" in e for e in errors)
+    assert any("does not declare '@covers FR-TEST-002'" in e for e in errors)
 
 
 def test_missing_openapi_endpoint_fails(temp_environment):

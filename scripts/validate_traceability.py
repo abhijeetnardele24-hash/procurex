@@ -95,12 +95,18 @@ def load_ui_component_index(ui_src_dir):
 
 
 def load_e2e_test_blocks(e2e_dir):
-    """Indexes actual Playwright test('<JourneyName>...') blocks and whether each asserts with expect()."""
+    """Indexes Playwright test('<JourneyName>...') blocks with declared @covers FR-IDs and substantive assertions."""
     journeys = {}
     if not os.path.exists(e2e_dir):
         return journeys
 
     test_header_re = re.compile(r"""test\(\s*['"]([^'"]+)['"]\s*,""")
+    action_re = re.compile(
+        r"(?:\.goto\(|\.click\(|\.fill\(|\.selectOption\(|page\.request\.|waitForResponse\(|waitForEvent\()"
+    )
+    expect_call_re = re.compile(r"expect\s*\(([^)]+)\)")
+    trivial_target_re = re.compile(r"^\s*(?:true|false|\d+|['\"][^'\"]*['\"]|page\.locator\(\s*['\"]h1['\"]\s*\))\s*$")
+
     for root, _, files in os.walk(e2e_dir):
         for f in files:
             if f.endswith(".spec.ts") or f.endswith(".spec.js"):
@@ -115,8 +121,19 @@ def load_e2e_test_blocks(e2e_dir):
                     journey_id = title.split(":", 1)[0].strip()
                     end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
                     body = text[m.start():end_pos]
-                    has_expect = "expect(" in body
-                    journeys[journey_id] = {"title": title, "has_expect": has_expect}
+                    covers = set()
+                    for cov_line in re.findall(r"@covers\s+([^\n\r*]+)", body):
+                        covers.update(re.findall(r"FR-[A-Z0-9-]+", cov_line))
+                    expect_targets = expect_call_re.findall(body)
+                    has_expect = len(expect_targets) > 0
+                    has_substantive_expect = any(not trivial_target_re.match(t) for t in expect_targets)
+                    has_action = bool(action_re.search(body))
+                    journeys[journey_id] = {
+                        "title": title,
+                        "has_expect": has_expect,
+                        "is_substantive": has_action and has_substantive_expect,
+                        "covers": covers,
+                    }
     return journeys
 
 
@@ -276,7 +293,7 @@ def validate(
         elif status == "VERIFIED":
             errors.append(f"Line {idx} ({req_id}): VERIFIED requirement has no valid Automated_Test.")
 
-        # 7. Check Browser_Journey exists as an actual test(...) block with assertions
+        # 7. Check Browser_Journey exists as an actual test(...) block with substantive assertions and @covers metadata
         browser_journey = row.get("Browser_Journey", "").strip()
         if browser_journey and browser_journey.lower() not in DISALLOWED_PLACEHOLDERS:
             info = e2e_journeys.get(browser_journey)
@@ -287,6 +304,14 @@ def validate(
             elif not info["has_expect"]:
                 errors.append(
                     f"Line {idx} ({req_id}): Browser journey '{browser_journey}' has no expect(...) assertions."
+                )
+            elif not info.get("is_substantive"):
+                errors.append(
+                    f"Line {idx} ({req_id}): Browser journey '{browser_journey}' lacks substantive actions/assertions (heading-only or trivial check)."
+                )
+            elif req_id not in info.get("covers", set()):
+                errors.append(
+                    f"Line {idx} ({req_id}): Browser journey '{browser_journey}' does not declare '@covers {req_id}'."
                 )
 
         # 8. Check Commit_SHA
