@@ -38,7 +38,9 @@ public class SpaForwardController {
         "/audit",
         "/audit/**",
         "/reports",
-        "/reports/**"
+        "/reports/**",
+        "/security",
+        "/security/**"
     })
     public String forwardSpaRoutes() {
         return "forward:/index.html";

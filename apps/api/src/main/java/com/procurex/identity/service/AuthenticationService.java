@@ -30,6 +30,7 @@ public class AuthenticationService {
     private final MfaService mfaService;
     private final AuditService auditService;
     private final PasswordResetTokenRepository resetTokenRepository;
+    private final AuthRateLimiter rateLimiter;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -38,18 +39,21 @@ public class AuthenticationService {
                                  SessionService sessionService,
                                  MfaService mfaService,
                                  AuditService auditService,
-                                 PasswordResetTokenRepository resetTokenRepository) {
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.sessionService = sessionService;
         this.mfaService = mfaService;
         this.auditService = auditService;
         this.resetTokenRepository = resetTokenRepository;
+        this.rateLimiter = rateLimiter;
     }
 
     @Transactional(noRollbackFor = ApiException.class)
     public LoginResult login(String email, String rawPassword, HttpServletRequest request, HttpServletResponse response) {
         String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        rateLimiter.checkAndRecordLoginAttempt(request, normalizedEmail);
         Optional<User> optUser = userRepository.findByNormalizedEmail(normalizedEmail);
 
         if (optUser.isEmpty()) {
@@ -108,6 +112,7 @@ public class AuthenticationService {
 
     @Transactional
     public LoginResult verifyMfa(UUID userId, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
+        rateLimiter.checkAndRecordMfaAttempt(request, userId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid session or user."));
 
@@ -213,6 +218,34 @@ public class AuthenticationService {
 
         auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_COMPLETED", user.getId(), user.getEmail(),
                 null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset completed and all sessions revoked", null);
+    }
+
+    @Transactional
+    public void changePassword(User currentUser, String currentPassword, String newPassword) {
+        if (currentUser == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (!passwordService.matches(currentPassword, user.getPasswordHash())) {
+            auditService.recordEvent(user.getOrganizationId(), "PASSWORD_CHANGE_FAILED", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "CHANGE_PASSWORD", "FAILURE",
+                    "Current password verification failed", null);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+
+        passwordService.validatePasswordPolicy(user.getId(), newPassword);
+        String newHash = passwordService.hashPassword(newPassword);
+        user.setPasswordHash(newHash);
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
+        passwordService.recordPasswordInHistory(user.getId(), newHash);
+        auditService.recordEvent(user.getOrganizationId(), "PASSWORD_CHANGED", user.getId(), user.getEmail(),
+                null, "USER", user.getId().toString(), "CHANGE_PASSWORD", "SUCCESS",
+                "User changed account password", null);
     }
 
     @Transactional

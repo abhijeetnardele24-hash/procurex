@@ -688,6 +688,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/change-password:
+    post:
+      tags:
+      - identity
+      operationId: identity_changePassword_post_3506
+      summary: AuthController.changePassword (Authenticated)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: Insufficient role or tenant authorization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/auth/forgot-password:
     post:
       tags:
@@ -895,6 +933,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/mfa/disable:
+    post:
+      tags:
+      - identity
+      operationId: identity_disableMfa_post_4397
+      summary: AuthController.disableMfa (Authenticated)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CurrentPasswordRequest'
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: Insufficient role or tenant authorization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/auth/mfa/enroll:
     post:
       tags:
@@ -908,6 +984,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MfaEnrollResponse'
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: Insufficient role or tenant authorization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/mfa/recovery-codes/regenerate:
+    post:
+      tags:
+      - identity
+      operationId: identity_regenerateRecoveryCodes_post_423
+      summary: AuthController.regenerateRecoveryCodes (Authenticated)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CurrentPasswordRequest'
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaRecoveryCodesResponse'
         '400':
           description: Validation or business rule failure
           content:
@@ -8660,6 +8773,30 @@ components:
       required:
       - token
       - newPassword
+    ChangePasswordRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+      required:
+      - currentPassword
+      - newPassword
+    CurrentPasswordRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+      required:
+      - currentPassword
+    MfaRecoveryCodesResponse:
+      type: object
+      properties:
+        recoveryCodes:
+          type: array
+          items:
+            type: string
     UserProfileDto:
       type: object
       properties:

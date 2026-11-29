@@ -45,6 +45,19 @@ public class AuthDtos {
         @NotBlank String newPassword
     ) {}
 
+    public record ChangePasswordRequest(
+        @NotBlank String currentPassword,
+        @NotBlank String newPassword
+    ) {}
+
+    public record CurrentPasswordRequest(
+        @NotBlank String currentPassword
+    ) {}
+
+    public record MfaRecoveryCodesResponse(
+        List<String> recoveryCodes
+    ) {}
+
     public record UserProfileDto(
         UUID id,
         UUID organizationId,

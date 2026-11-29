@@ -45,6 +45,7 @@ const AuditTrailView = React.lazy(() => import('./views/audit/AuditTrailView').t
 const AnalyticsDashboardView = React.lazy(() => import('./views/reporting/AnalyticsDashboardView').then((m) => ({ default: m.AnalyticsDashboardView })));
 const NotAuthorizedView = React.lazy(() => import('./views/error/NotAuthorizedView').then((m) => ({ default: m.NotAuthorizedView })));
 const NotFoundView = React.lazy(() => import('./views/error/NotFoundView').then((m) => ({ default: m.NotFoundView })));
+const AccountSecurityView = React.lazy(() => import('./views/auth/AccountSecurityView').then((m) => ({ default: m.AccountSecurityView })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -337,6 +338,14 @@ export const App: React.FC = () => {
                   element={
                     <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
                       <AnalyticsDashboardView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="security"
+                  element={
+                    <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER', 'VENDOR_USER']}>
+                      <AccountSecurityView />
                     </ProtectedRoute>
                   }
                 />

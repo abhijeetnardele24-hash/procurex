@@ -108,6 +108,64 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "MFA successfully enabled."));
     }
 
+    @PostMapping("/mfa/disable")
+    public ResponseEntity<Map<String, String>> disableMfa(@AuthenticationPrincipal User currentUser,
+                                                          @Valid @RequestBody CurrentPasswordRequest request) {
+        if (currentUser == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        if (!passwordService.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+        user.setMfaEnabled(false);
+        user.setMfaSecret(null);
+        user.setMfaRecoveryCodes(List.of());
+        userRepository.save(user);
+
+        auditService.recordEvent(user.getOrganizationId(), "MFA_DISABLED", user.getId(),
+                user.getEmail(), null, "USER", user.getId().toString(), "DISABLE_MFA",
+                "SUCCESS", "User disabled TOTP MFA", null);
+
+        return ResponseEntity.ok(Map.of("message", "Two-factor authentication has been disabled."));
+    }
+
+    @PostMapping("/mfa/recovery-codes/regenerate")
+    public ResponseEntity<MfaRecoveryCodesResponse> regenerateRecoveryCodes(@AuthenticationPrincipal User currentUser,
+                                                                            @Valid @RequestBody CurrentPasswordRequest request) {
+        if (currentUser == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+        if (!user.isMfaEnabled()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MFA_NOT_ENABLED", "Enable TOTP MFA before regenerating recovery codes.");
+        }
+        if (!passwordService.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+        List<String> rawRecoveryCodes = mfaService.generateRecoveryCodes(8);
+        List<String> hashedCodes = rawRecoveryCodes.stream()
+                .map(passwordService::hashPassword)
+                .toList();
+        user.setMfaRecoveryCodes(hashedCodes);
+        userRepository.save(user);
+
+        auditService.recordEvent(user.getOrganizationId(), "MFA_RECOVERY_CODES_REGENERATED", user.getId(),
+                user.getEmail(), null, "USER", user.getId().toString(), "REGENERATE_MFA_RECOVERY_CODES",
+                "SUCCESS", "User regenerated MFA backup recovery codes", null);
+
+        return ResponseEntity.ok(new MfaRecoveryCodesResponse(rawRecoveryCodes));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<Map<String, String>> changePassword(@AuthenticationPrincipal User currentUser,
+                                                              @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(currentUser, request.currentPassword(), request.newPassword());
+        return ResponseEntity.ok(Map.of("message", "Password updated successfully."));
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout(HttpServletRequest request, HttpServletResponse response) {
         authService.logout(request, response);
