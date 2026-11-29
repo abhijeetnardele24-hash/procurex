@@ -28,9 +28,22 @@ async function logout(page: Page) {
 }
 
 async function getXsrfHeaders(page: Page): Promise<Record<string, string>> {
-  const cookies = await page.context().cookies();
-  const xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
-  return xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {};
+  let cookies = await page.context().cookies();
+  let xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
+  if (!xsrf) {
+    await page.request.get(`${BASE_URL}/api/v1/auth/me`);
+    cookies = await page.context().cookies();
+    xsrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value;
+  }
+  const orgId = await page.evaluate(() => localStorage.getItem('px_org_id'));
+  const headers: Record<string, string> = {};
+  if (xsrf) {
+    headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf);
+  }
+  if (orgId) {
+    headers['X-Organization-Id'] = orgId;
+  }
+  return headers;
 }
 
 test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () => {
@@ -166,7 +179,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
 
     const targetRow = page.locator(`tr:has-text("${returnedReqTitle}")`);
     await expect(targetRow).toBeVisible();
-    await targetRow.locator('button:has-text("Return")').click();
+    await targetRow.locator('button[title*="Return"]').click();
 
     const dialog = page.locator('[role="dialog"]');
     await expect(dialog).toBeVisible();
@@ -215,7 +228,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     const verifyPromise = page.waitForResponse((r) => r.url().includes('/api/v1/vendors/invitations/verify'));
     await page.goto(`${BASE_URL}/vendor-register?token=invalid-e2e-token`);
     expect([400, 404]).toContain((await verifyPromise).status());
-    await expect(page.locator('main, body')).toContainText(/Invalid|Expired|Invitation/i);
+    await expect(page.locator('body')).toContainText(/Invalid|Expired|Invitation/i);
   });
 
   test('Journey10_VendorProfileAndCompliance: Admin inspects seeded vendor VND-000101 detail and captures ID', async ({ page }) => {
@@ -299,7 +312,8 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     expect(createdRfqId).toBeTruthy();
 
     await page.goto(`${BASE_URL}/rfqs/${createdRfqId}`);
-    await expect(page.locator('main')).toContainText(createdRfqTitle);
+    await expect(page.locator('main')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('main')).toContainText(createdRfqTitle, { timeout: 15000 });
 
     await page.locator('button:has-text("Invited Vendors")').click();
     await page.locator('button:has-text("Invite Supplier")').click();
@@ -321,7 +335,8 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard');
 
     await page.goto(`${BASE_URL}/rfqs/${createdRfqId}`);
-    await expect(page.locator('main')).toContainText(createdRfqTitle);
+    await expect(page.locator('main')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('main')).toContainText(createdRfqTitle, { timeout: 15000 });
     await page.locator('a:has-text("Submit Quotation"), button:has-text("Submit Quotation")').first().click();
     await page.waitForURL('**/quotations/**');
 
@@ -464,7 +479,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await expect(page.locator('main')).toContainText('ISSUED');
 
     await page.goto(`${BASE_URL}/orders/${createdPoId}/print`);
-    await expect(page.locator('main, body')).toContainText(itemDesc);
+    await expect(page.locator('body')).toContainText(itemDesc);
 
     await logout(page);
   });

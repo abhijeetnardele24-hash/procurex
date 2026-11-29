@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   security-events: write
 
 env:
@@ -197,17 +198,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Start MinIO Container
+      - name: Start S3-Compatible Storage Container (LocalStack S3)
         run: |
           docker rm -f procurex-minio >/dev/null 2>&1 || true
-          docker run -d --name procurex-minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=minioadmin \
-            -e MINIO_ROOT_PASSWORD=${{ env.CI_DB_PASSWORD }} \
-            minio/minio:latest server /data
+          docker run -d --name procurex-minio -p 9000:4566 \
+            -e SERVICES=s3 \
+            -e AWS_ACCESS_KEY_ID=minioadmin \
+            -e AWS_SECRET_ACCESS_KEY=${{ env.CI_DB_PASSWORD }} \
+            localstack/localstack:latest
           MINIO_READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
-              echo "MinIO ready!"
+            if curl -fsS http://127.0.0.1:9000/_localstack/health >/dev/null 2>&1; then
+              echo "S3 storage container ready!"
               MINIO_READY=1
               break
             fi
