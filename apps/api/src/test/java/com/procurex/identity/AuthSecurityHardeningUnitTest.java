@@ -90,6 +90,20 @@ class AuthSecurityHardeningUnitTest {
     }
 
     @Test
+    void rateLimiterSupportsCustomConfiguredThresholds() {
+        AuthRateLimiter customLimiter = new AuthRateLimiter(5, 3);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setRemoteAddr("198.51.100.10");
+
+        for (int i = 0; i < 3; i++) {
+            customLimiter.checkAndRecordLoginAttempt(req, "custom@procurex.io");
+        }
+        assertThatThrownBy(() -> customLimiter.checkAndRecordLoginAttempt(req, "custom@procurex.io"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+    }
+
+    @Test
     void changePasswordRejectsIncorrectCurrentPasswordAndAudits() {
         when(passwordService.matches("WrongPass!", "old-hash")).thenReturn(false);
 

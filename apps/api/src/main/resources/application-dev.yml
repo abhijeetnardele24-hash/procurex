@@ -1,0 +1,5 @@
+procurex:
+  security:
+    rate-limit:
+      max-attempts-per-ip: 200
+      max-attempts-per-account: 100
