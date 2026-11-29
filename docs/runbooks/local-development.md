@@ -27,7 +27,44 @@ Flyway will automatically execute migrations located in `apps/api/src/main/resou
 
 ---
 
-## 3. Starting the Backend API
+## 3. Viewing Application Data Locally
+
+The supported in-application viewer is the read-only **Administrator Data Center** at
+`http://localhost:5173/admin/data`. Sign in with the development administrator account,
+then use **Administration -> Data Center** to inspect tenant-scoped users, vendors,
+requisitions, RFQs, purchase orders, documents, and audit events. Sensitive fields are
+redacted by the API and non-administrator roles cannot access this route.
+
+For direct database inspection, use DBeaver Community or pgAdmin with these local-only
+connection values:
+
+| Setting | Value |
+| :--- | :--- |
+| Host | `localhost` |
+| Port | `5432` |
+| Database | `procurex` |
+| Username | `postgres` |
+| Password | the value supplied through `DATABASE_PASSWORD` |
+
+Do not save production or Neon credentials in a checked-in DBeaver/pgAdmin workspace.
+Use a separate read-only PostgreSQL account for any shared or hosted environment.
+
+Useful read-only verification queries:
+
+```sql
+SELECT installed_rank, version, description, success
+FROM flyway_schema_history
+ORDER BY installed_rank;
+
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+ORDER BY table_name;
+```
+
+---
+
+## 4. Starting the Backend API
 
 ```bash
 cd apps/api
@@ -42,7 +79,7 @@ The API starts on `http://localhost:8080`.
 
 ---
 
-## 4. Starting the Web Client (React + Vite)
+## 5. Starting the Web Client (React + Vite)
 
 ```bash
 cd apps/web
@@ -58,7 +95,7 @@ Vite is pre-configured to proxy `/api` calls to `http://localhost:8080`.
 
 ---
 
-## 5. Seed Demo Accounts (Development Profile)
+## 6. Seed Demo Accounts (Development Profile)
 
 When running with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`), exactly **four canonical seed accounts** are automatically available for evaluation:
 

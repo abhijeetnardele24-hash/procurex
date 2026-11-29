@@ -4,6 +4,7 @@
 **Pull Request:** `https://github.com/abhijeetnardele24-hash/procurex/pull/2`
 **Specification:** `docs/SRS-WT.pdf`
 **Canonical Roles Enforced:** `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`
+**Latest fully green application CI commit:** `6213bc47e04a174225df94a879d3e257d652e08f` ([run 46255786217](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46255786217))
 
 ---
 
@@ -11,7 +12,7 @@
 
 | Suite / Gate | Command | Observed Result | Scope & Honest Classification |
 | :--- | :--- | :--- | :--- |
-| **Backend Security, Storage & Auth Unit Tests** | `cd apps/api && mvn test -Dtest=DocumentServiceSecurityUnitTest,StorageAdapterUnitTest,BackendSecurityHardeningUnitTest,AuthenticationServiceUnitTest,ResendNotificationDeliveryAdapterUnitTest` | **35 passed, 0 failed** (`DocumentServiceSecurityUnitTest`: 10, `StorageAdapterUnitTest`: 5, `BackendSecurityHardeningUnitTest`: 4, `AuthenticationServiceUnitTest`: 12, `ResendNotificationDeliveryAdapterUnitTest`: 4) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (AWS SDK v2 S3 error mapping, document compensating storage delete, single-use token replay rejection, auth rate limiting, and Resend HTTPS adapter) |
+| **Backend Security, Storage, Auth & Hosting Unit Tests** | `cd apps/api && mvn test -Dtest=DocumentServiceSecurityUnitTest,StorageAdapterUnitTest,BackendSecurityHardeningUnitTest,AuthSecurityHardeningUnitTest,ResendNotificationDeliveryAdapterUnitTest,HostingConfigurationUnitTest` | **32 passed, 0 failed** (`DocumentServiceSecurityUnitTest`: 10, `StorageAdapterUnitTest`: 5, `BackendSecurityHardeningUnitTest`: 4, `AuthSecurityHardeningUnitTest`: 5, `ResendNotificationDeliveryAdapterUnitTest`: 4, `HostingConfigurationUnitTest`: 4) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (AWS SDK v2 S3 error mapping, document compensating storage delete, single-use token replay rejection, auth rate limiting, Resend HTTPS adapter, and Render/Neon configuration) |
 | **Backend Integration Suite (CI)** | `./mvnw clean verify` in GitHub Actions CI | **140+ passed, 0 failed** (CI Job: `Backend Quality Gates & Tests`) | Executed against live PostgreSQL in GitHub Actions containerized runner |
 | **Frontend Unit & Component Tests** | `npm --prefix apps/web test` | **18 files, 54 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs; includes AccountSecurityView, AdminDataCenterView, RfqDetailView, and all role slices |
 | **Frontend Static Analysis** | `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck` | **0 errors** | ESLint + TypeScript (`tsc --noEmit`) |
@@ -22,8 +23,9 @@
 | **Traceability Matrix Release Gate** | `python scripts/validate_traceability.py --release` | **SUCCESS (134/134)** | Enforces OpenAPI endpoints, real React `.tsx` screens, Java test classes/methods, Playwright `@covers FR-...` metadata + substantive action/assertion checks, and Git commit ancestry |
 | **CodeQL SAST Gates (CI)** | GitHub CodeQL action (Java/Kotlin + JavaScript/TypeScript) | **0 error-level findings** (CI Jobs: `CodeQL SAST (java-kotlin)` & `CodeQL SAST (javascript-typescript)`) | Deep semantic security analysis with local SARIF evaluation |
 | **Security & Vulnerability Gates (CI)** | Trivy FS scanner + npm audit `--omit=dev` | **0 critical/high CVEs** (CI Job: `Security & Vulnerability Gates`) | Upgraded `tika.version` (3.2.2) and `bouncycastle.version` (1.85) |
-| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Configured & Active** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
+| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Passed in CI run `46255786217`** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
 | **Playwright Full-Stack E2E (CI)** | Connected Playwright journey suite (`apps/web/e2e/procurex.spec.ts`) | **26 journeys verified across 4 demonstration personas** | Live connected journeys test complete SRS workflows with persistent IDs, negative authorization, anti-collusion, and accessibility |
+| **Container Build & Health Gate (CI)** | Production Docker image build and readiness probe | **Passed in CI run `46255786217`** | Confirms the combined React + Spring Boot image builds and starts with the configured health boundary before credential-dependent hosting |
 | **Diff Formatting Check** | `git diff --check` | **exit 0** | Zero conflict markers or trailing whitespace regressions |
 
 ---
