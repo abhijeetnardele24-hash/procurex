@@ -295,13 +295,7 @@ public class DocumentService {
 
         authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.CREATE_DOWNLOAD_TOKEN, actor);
 
-        if ("DELETED".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
-        }
-        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())
-                || "PENDING_SCAN".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Document is not yet available for download (pending scan, quarantined, or infected)");
-        }
+        assertDocumentDownloadable(document);
 
         String token = UUID.randomUUID().toString();
         Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES); // 5-minute validity (FR-DOC-003)
@@ -352,13 +346,7 @@ public class DocumentService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication or valid download token required");
         }
 
-        if ("DELETED".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
-        }
-        if ("INFECTED".equals(document.getStatus()) || "QUARANTINED".equals(document.getStatus())
-                || "PENDING_SCAN".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Document is not yet available for download (pending scan, quarantined, or infected)");
-        }
+        assertDocumentDownloadable(document);
 
         String storageRelPath = document.getStoragePath();
         String downloadFileName = document.getOriginalFileName();
@@ -422,6 +410,17 @@ public class DocumentService {
     }
 
     // --- Helpers ---
+
+    private void assertDocumentDownloadable(Document document) {
+        String status = document.getStatus();
+        if ("DELETED".equals(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
+        }
+        if (!"ACTIVE".equals(status)) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                    "Document is not yet available for download (pending scan, quarantined, or infected)");
+        }
+    }
 
     private String calculateSha256(byte[] data) {
         try {

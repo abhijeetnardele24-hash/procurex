@@ -6,6 +6,7 @@ import com.procurex.common.error.ApiException;
 import com.procurex.document.adapter.LocalFilesystemStorageAdapter;
 import com.procurex.document.adapter.TestMalwareScanningAdapter;
 import com.procurex.document.domain.Document;
+import com.procurex.document.domain.DownloadToken;
 import com.procurex.document.dto.DocumentDtos.DocumentResponse;
 import com.procurex.document.dto.DocumentDtos.DownloadTokenResponse;
 import com.procurex.document.port.StoragePort;
@@ -18,6 +19,8 @@ import com.procurex.document.service.DocumentValidationService;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -169,18 +172,41 @@ class DocumentServiceSecurityUnitTest {
     }
 
     @Test
-    void downloadBlockedForPendingScanQuarantinedInfectedAndDeleted() {
-        for (String blockedStatus : new String[]{"PENDING_SCAN", "QUARANTINED", "INFECTED", "DELETED"}) {
+    void downloadBlockedForAllNonActiveStatusesIncludingTokenAuthAndDeletedPreserved() {
+        for (String forbiddenStatus : new String[]{"PENDING_SCAN", "QUARANTINED", "INFECTED", "SCAN_FAILED", "UNKNOWN", null}) {
             Document doc = new Document(orgId, "REQUISITION", entityId, "doc.pdf", "doc.pdf",
                     "application/pdf", 50L, "sum", "p", actor.getId());
-            doc.setStatus(blockedStatus);
+            doc.setStatus(forbiddenStatus);
             when(documentRepository.findByIdAndOrganizationId(doc.getId(), orgId)).thenReturn(Optional.of(doc));
 
+            // 1. Token creation blocked with 403
             assertThatThrownBy(() -> documentService.createDownloadToken(doc.getId(), actor))
-                    .isInstanceOf(ApiException.class);
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+
+            // 2. Direct download blocked with 403
             assertThatThrownBy(() -> documentService.getDownloadResource(doc.getId(), null, actor, null))
-                    .isInstanceOf(ApiException.class);
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+
+            // 3. Previously-issued valid token download MUST also block non-ACTIVE statuses with 403
+            String tokId = "tok-" + UUID.randomUUID();
+            DownloadToken preIssued = new DownloadToken(tokId, doc.getId(), orgId, actor.getId(),
+                    Instant.now().plus(5, ChronoUnit.MINUTES));
+            when(tokenRepository.findById(tokId)).thenReturn(Optional.of(preIssued));
+            assertThatThrownBy(() -> documentService.getDownloadResource(doc.getId(), tokId, null, null))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
         }
+
+        // Preserve DELETED -> 400 Bad Request compatibility
+        Document deletedDoc = new Document(orgId, "REQUISITION", entityId, "del.pdf", "del.pdf",
+                "application/pdf", 50L, "sum", "p", actor.getId());
+        deletedDoc.setStatus("DELETED");
+        when(documentRepository.findByIdAndOrganizationId(deletedDoc.getId(), orgId)).thenReturn(Optional.of(deletedDoc));
+        assertThatThrownBy(() -> documentService.createDownloadToken(deletedDoc.getId(), actor))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test

@@ -462,13 +462,35 @@ public class DocumentSecurityIntegrationTest {
         doc.setStatus("PENDING_SCAN");
         documentRepository.save(doc);
 
-        // Download token MUST be blocked for PENDING_SCAN
-        mockMvc.perform(post("/api/v1/documents/" + docId + "/download-token")
+        // Download token MUST be blocked for PENDING_SCAN and any arbitrary non-ACTIVE status (SCAN_FAILED / UNKNOWN)
+        for (String nonActive : new String[]{"PENDING_SCAN", "SCAN_FAILED", "UNKNOWN"}) {
+            doc.setStatus(nonActive);
+            documentRepository.save(doc);
+
+            mockMvc.perform(post("/api/v1/documents/" + docId + "/download-token")
+                            .with(csrf())
+                            .cookie(new Cookie("px_session", sessionToken))
+                            .header("X-Organization-Id", testOrg.getId().toString()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.message").value("Document is not yet available for download (pending scan, quarantined, or infected)"));
+        }
+
+        // Token issued while ACTIVE must still be denied if document transitions to SCAN_FAILED before download
+        doc.setStatus("ACTIVE");
+        documentRepository.save(doc);
+        String tokenRes = mockMvc.perform(post("/api/v1/documents/" + docId + "/download-token")
                         .with(csrf())
                         .cookie(new Cookie("px_session", sessionToken))
                         .header("X-Organization-Id", testOrg.getId().toString()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Document is not yet available for download (pending scan, quarantined, or infected)"));
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String tok = objectMapper.readTree(tokenRes).get("token").asText();
+
+        doc.setStatus("SCAN_FAILED");
+        documentRepository.save(doc);
+        mockMvc.perform(get("/api/v1/documents/" + docId + "/download")
+                        .param("token", tok))
+                .andExpect(status().isForbidden());
     }
 
     @Test
