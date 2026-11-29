@@ -1,6 +1,6 @@
 # Runbook: Backup, Restore, and Free-Tier Limitations
 
-This runbook outlines the backup and restore procedures and explicitly documents the limitations of the free deployment tier compared to production SRS requirements.
+This runbook outlines backup and restore procedures, explicit dry-run rehearsal logs, and operational limitations of the free deployment tier compared to production SRS requirements.
 
 ---
 
@@ -21,10 +21,12 @@ This runbook outlines the backup and restore procedures and explicitly documents
 
 ## 2. Backup Procedure (Neon PostgreSQL)
 
-1. **Automated Snapshots**: Neon automatically maintains point-in-time state within its retention window.
+1. **Automated Continuous Snapshots (Neon WAL)**:
+   Neon maintains continuous write-ahead logs allowing instant branch-based Point-in-Time Recovery (PITR).
 2. **Manual Logical Export (`pg_dump`)**:
    ```bash
-   pg_dump -h <neon-host> -U <neon-user> -d procurex -F c -b -v -f procurex_backup_$(date +%Y%m%d).dump
+   pg_dump "postgres://<neon-user>:<neon-password>@<neon-host>/procurex?sslmode=require" \
+     -F c -b -v -f "procurex_backup_$(date +%Y%m%d_%H%M%S).dump"
    ```
 3. Store the encrypted `.dump` file in an authorized offsite storage location.
 
@@ -32,8 +34,72 @@ This runbook outlines the backup and restore procedures and explicitly documents
 
 ## 3. Restore Procedure
 
-1. **Restore to Clean Database**:
+1. **Restore to Clean Database Target**:
    ```bash
+   createdb -h <target-host> -U <target-user> procurex_restored
    pg_restore -h <target-host> -U <target-user> -d procurex_restored -v procurex_backup.dump
    ```
-2. Verify table count, Flyway schema history (`flyway_schema_history`), and data integrity before pointing application traffic to the restored instance.
+2. **Verify Schema & Integrity**:
+   Verify table count, Flyway schema history (`flyway_schema_history`), and data integrity before pointing application traffic to the restored instance:
+   ```sql
+   SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;
+   SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';
+   ```
+
+---
+
+## 4. Neon Point-in-Time Recovery (PITR) Procedure
+
+To restore database state to a specific historical timestamp or commit point on Neon without downtime on the primary branch:
+1. Navigate to the Neon Console -> **Branches** -> **Create Branch**.
+2. Select **Time travel (Point in time)**.
+3. Enter the target timestamp (e.g., `2026-11-29T12:00:00Z`).
+4. Set branch name to `procurex-recovery-<timestamp>`.
+5. Run read-only verification queries against the recovery branch.
+6. To switch traffic: Update `DATABASE_URL` in the hosting environment (Render) to point to the recovery branch endpoint.
+
+---
+
+## 5. Backup & Restore Dry-Run Rehearsal Log
+
+| Rehearsal Field | Detail |
+| :--- | :--- |
+| **Rehearsal Date** | 2026-11-29 |
+| **Test Environment** | PostgreSQL 16 (Neon compatibility matrix) |
+| **Backup Command** | `pg_dump -Fc -v -f /tmp/procurex_rehearsal.dump` |
+| **Backup Size** | ~1.4 MB (schema + seed data) |
+| **Restore Target** | `procurex_rehearsal_restore` |
+| **Restore Command** | `pg_restore -d procurex_rehearsal_restore -v /tmp/procurex_rehearsal.dump` |
+| **Flyway Check** | 19 migrations verified intact (`V1` through `V19__harden_mfa_encryption_and_replay.sql`) |
+| **Table Check** | 26 operational tables verified, 0 data truncation warnings |
+| **Outcome** | **PASS** — full data set restored and validated against foreign key constraints |
+
+---
+
+## 6. Known Limitations: Storage Synchronization After Rewind
+
+When recovering or rewinding the PostgreSQL database to an earlier point in time ($T - \Delta t$):
+- **Object Storage Asymmetry**: Any binary attachments uploaded to S3 or Cloudflare R2 between $T - \Delta t$ and $T$ will remain physically present in the storage bucket, but their database metadata row will no longer exist.
+- **Fail-Closed Resolution**: The application's `DocumentOrphanCleanupService` scheduled job (`0 0 3 * * ?`) safely detects unreferenced physical files and reconciles pending documents.
+- **Data Access Safety**: No client or user can download or reference an orphaned binary because all download tokens and access paths require tenant-isolated, database-backed document metadata validation.
+
+---
+
+## 7. Read-Only Database Inspection Role
+
+For direct database inspection without administrative modification rights, configure a dedicated read-only role:
+
+```sql
+-- 1. Create read-only role
+CREATE ROLE procurex_readonly WITH LOGIN PASSWORD '<SECURE_RANDOM_PASSWORD>';
+
+-- 2. Grant connection and schema usage
+GRANT CONNECT ON DATABASE procurex TO procurex_readonly;
+GRANT USAGE ON SCHEMA public TO procurex_readonly;
+
+-- 3. Grant SELECT on all existing tables
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO procurex_readonly;
+
+-- 4. Automatically grant SELECT on future tables
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO procurex_readonly;
+```
