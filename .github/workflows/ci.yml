@@ -71,7 +71,7 @@ jobs:
         working-directory: apps/web
         run: |
           npm ci
-          npm audit --omit=dev --audit-level=critical
+          npm audit --omit=dev --audit-level=high
 
       - name: Trivy Filesystem & Dependency Vulnerability Scan
         uses: aquasecurity/trivy-action@0.28.0
