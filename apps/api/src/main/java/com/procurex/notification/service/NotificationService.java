@@ -18,7 +18,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class NotificationService {
@@ -27,15 +29,25 @@ public class NotificationService {
     private final NotificationOutboxRepository outboxRepository;
     private final NotificationDeliveryPort deliveryPort;
     private final AuditService auditService;
+    private final TransactionTemplate transactionTemplate;
+
+    public NotificationService(NotificationRepository notificationRepository,
+                               NotificationOutboxRepository outboxRepository,
+                               NotificationDeliveryPort deliveryPort,
+                               AuditService auditService,
+                               @org.springframework.beans.factory.annotation.Autowired(required = false) PlatformTransactionManager transactionManager) {
+        this.notificationRepository = notificationRepository;
+        this.outboxRepository = outboxRepository;
+        this.deliveryPort = deliveryPort;
+        this.auditService = auditService;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
 
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationOutboxRepository outboxRepository,
                                NotificationDeliveryPort deliveryPort,
                                AuditService auditService) {
-        this.notificationRepository = notificationRepository;
-        this.outboxRepository = outboxRepository;
-        this.deliveryPort = deliveryPort;
-        this.auditService = auditService;
+        this(notificationRepository, outboxRepository, deliveryPort, auditService, null);
     }
 
     private UUID getTenantId() {
@@ -151,8 +163,14 @@ public class NotificationService {
         return new OutboxProcessResult(claimedItems.size(), successCount, failureCount);
     }
 
-    @Transactional
     public List<NotificationOutbox> claimBatch(String workerId, int batchSize) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> doClaimBatch(workerId, batchSize));
+        }
+        return doClaimBatch(workerId, batchSize);
+    }
+
+    private List<NotificationOutbox> doClaimBatch(String workerId, int batchSize) {
         int limit = Math.min(Math.max(1, batchSize), 100);
         Instant now = Instant.now();
         Instant leaseExpiresAt = now.plus(java.time.Duration.ofMinutes(2));
@@ -168,8 +186,15 @@ public class NotificationService {
         return claimed;
     }
 
-    @Transactional
     public void recordItemSuccess(UUID itemId) {
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> doRecordItemSuccess(itemId));
+            return;
+        }
+        doRecordItemSuccess(itemId);
+    }
+
+    private void doRecordItemSuccess(UUID itemId) {
         outboxRepository.findById(itemId).ifPresent(item -> {
             item.recordSuccess();
             outboxRepository.save(item);
@@ -190,8 +215,15 @@ public class NotificationService {
         });
     }
 
-    @Transactional
     public void recordItemFailure(UUID itemId, String errorMessage) {
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> doRecordItemFailure(itemId, errorMessage));
+            return;
+        }
+        doRecordItemFailure(itemId, errorMessage);
+    }
+
+    private void doRecordItemFailure(UUID itemId, String errorMessage) {
         outboxRepository.findById(itemId).ifPresent(item -> {
             item.recordFailure(errorMessage);
             outboxRepository.save(item);

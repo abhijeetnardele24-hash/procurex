@@ -17,6 +17,7 @@ public interface NotificationOutboxRepository extends JpaRepository<Notification
     List<NotificationOutbox> findPendingOutboxItems(@Param("now") Instant now, Pageable pageable);
 
     @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
     @Query("UPDATE NotificationOutbox o SET o.status = 'PROCESSING', o.leaseWorkerId = :workerId, o.lastAttemptAt = :now, o.leaseExpiresAt = :leaseExpiresAt WHERE o.id = :id AND (o.status IN ('PENDING', 'RETRYING') OR (o.status = 'PROCESSING' AND o.leaseExpiresAt IS NOT NULL AND o.leaseExpiresAt <= :now))")
     int claimLeaseAtomically(@Param("id") UUID id, @Param("workerId") String workerId, @Param("now") Instant now, @Param("leaseExpiresAt") Instant leaseExpiresAt);
 

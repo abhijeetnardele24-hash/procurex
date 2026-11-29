@@ -25,6 +25,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
 
     @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
     @org.springframework.data.jpa.repository.Query("UPDATE User u SET u.mfaLastTotpStep = :matchedStep WHERE u.id = :userId AND (u.mfaLastTotpStep IS NULL OR u.mfaLastTotpStep < :matchedStep)")
     int claimTotpStep(@org.springframework.data.repository.query.Param("userId") UUID userId, @org.springframework.data.repository.query.Param("matchedStep") Long matchedStep);
 }
