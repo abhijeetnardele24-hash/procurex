@@ -39,6 +39,7 @@ public class AuthController {
         this(authService, mfaService, passwordService, userRepository, auditService, null);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AuthController(AuthenticationService authService,
                           MfaService mfaService,
                           PasswordService passwordService,

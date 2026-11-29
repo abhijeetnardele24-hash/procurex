@@ -63,6 +63,7 @@ public class VendorService {
         this(vendorRepository, invitationRepository, vendorUserRepository, documentRepository, bankDetailsRepository, userRepository, passwordService, passwordHistoryRepository, bankEncryptionService, numberingSequenceService, auditService, organizationRepository, null);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     public VendorService(
         VendorRepository vendorRepository,
         VendorInvitationRepository invitationRepository,

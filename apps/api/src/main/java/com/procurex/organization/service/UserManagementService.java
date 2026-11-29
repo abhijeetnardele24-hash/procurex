@@ -53,6 +53,7 @@ public class UserManagementService {
         this(userRepository, invitationRepository, departmentRepository, passwordService, passwordHistoryRepository, sessionService, auditService, null);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     public UserManagementService(
         UserRepository userRepository,
         UserInvitationRepository invitationRepository,

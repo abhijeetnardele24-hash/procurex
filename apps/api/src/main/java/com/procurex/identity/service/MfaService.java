@@ -20,6 +20,7 @@ public class MfaService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String RECOVERY_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+    @org.springframework.beans.factory.annotation.Autowired
     public MfaService(MfaEncryptionService mfaEncryptionService) {
         this.mfaEncryptionService = mfaEncryptionService != null ? mfaEncryptionService : new MfaEncryptionService("");
     }

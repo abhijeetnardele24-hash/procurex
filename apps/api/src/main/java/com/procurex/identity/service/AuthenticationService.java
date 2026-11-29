@@ -58,6 +58,7 @@ public class AuthenticationService {
         this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, false);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AuthenticationService(UserRepository userRepository,
                                  PasswordService passwordService,
                                  SessionService sessionService,
