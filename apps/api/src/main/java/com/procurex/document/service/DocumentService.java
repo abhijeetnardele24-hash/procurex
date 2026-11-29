@@ -7,18 +7,15 @@ import com.procurex.document.domain.Document;
 import com.procurex.document.domain.DocumentVersion;
 import com.procurex.document.domain.DownloadToken;
 import com.procurex.document.dto.DocumentDtos.*;
+import com.procurex.document.port.MalwareScanningPort;
+import com.procurex.document.port.StoragePort;
 import com.procurex.document.repository.DocumentRepository;
 import com.procurex.document.repository.DocumentVersionRepository;
 import com.procurex.document.repository.DownloadTokenRepository;
 import com.procurex.identity.domain.User;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -27,8 +24,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,21 +38,27 @@ public class DocumentService {
     private final DocumentVersionRepository versionRepository;
     private final DownloadTokenRepository tokenRepository;
     private final DocumentValidationService validationService;
+    private final DocumentAuthorizationService authorizationService;
+    private final MalwareScanningPort malwareScanner;
+    private final StoragePort storagePort;
     private final AuditService auditService;
-    private final String storageRoot;
 
     public DocumentService(DocumentRepository documentRepository,
                            DocumentVersionRepository versionRepository,
                            DownloadTokenRepository tokenRepository,
                            DocumentValidationService validationService,
-                           AuditService auditService,
-                           @Value("${procurex.storage.directory:data/attachments}") String storageRoot) {
+                           DocumentAuthorizationService authorizationService,
+                           MalwareScanningPort malwareScanner,
+                           StoragePort storagePort,
+                           AuditService auditService) {
         this.documentRepository = documentRepository;
         this.versionRepository = versionRepository;
         this.tokenRepository = tokenRepository;
         this.validationService = validationService;
+        this.authorizationService = authorizationService;
+        this.malwareScanner = malwareScanner;
+        this.storagePort = storagePort;
         this.auditService = auditService;
-        this.storageRoot = storageRoot;
     }
 
     private UUID getTenantId() {
@@ -72,6 +74,9 @@ public class DocumentService {
     @Transactional
     public DocumentResponse uploadDocument(String entityType, UUID entityId, MultipartFile file, User actor) {
         UUID orgId = getTenantId();
+
+        // Check object authorization before processing upload
+        authorizationService.authorize(orgId, entityType, entityId, null, DocumentAuthorizationService.DocumentOperation.UPLOAD, actor);
 
         // 1. Validate magic bytes, extensions, and size limit (FR-DOC-001)
         String detectedContentType = validationService.validateAndDetectContentType(file);
@@ -91,36 +96,56 @@ public class DocumentService {
 
         // 3. Save physical file to storage path
         String relativeStoragePath = String.format("%s/%s/%s_v1.bin", orgId, entityType.toLowerCase(), docId);
-        saveFileToDisk(relativeStoragePath, fileBytes);
+        storagePort.upload(relativeStoragePath, new ByteArrayInputStream(fileBytes), fileBytes.length,
+                detectedContentType, Map.of("organizationId", orgId.toString(), "entityType", entityType.toUpperCase()));
 
-        // 4. Save metadata separately in database (FR-DOC-002)
-        Document document = new Document(
-                orgId,
-                entityType.toUpperCase(),
-                entityId,
-                sanitizedFilename,
-                originalFilename,
-                detectedContentType,
-                file.getSize(),
-                checksum,
-                relativeStoragePath,
-                actor.getId()
-        );
+        Document saved;
+        MalwareScanningPort.ScanResult uploadScan;
+        try {
+            // 4. Save metadata separately in database (FR-DOC-002)
+            Document document = new Document(
+                    orgId,
+                    entityType.toUpperCase(),
+                    entityId,
+                    sanitizedFilename,
+                    originalFilename,
+                    detectedContentType,
+                    file.getSize(),
+                    checksum,
+                    relativeStoragePath,
+                    actor.getId()
+            );
 
-        // 5. Create version 1 record (FR-DOC-006)
-        DocumentVersion version1 = new DocumentVersion(
-                1,
-                sanitizedFilename,
-                detectedContentType,
-                file.getSize(),
-                checksum,
-                relativeStoragePath,
-                actor.getId(),
-                "Initial upload"
-        );
-        document.addVersion(version1);
+            // 5. Create version 1 record (FR-DOC-006)
+            DocumentVersion version1 = new DocumentVersion(
+                    1,
+                    sanitizedFilename,
+                    detectedContentType,
+                    file.getSize(),
+                    checksum,
+                    relativeStoragePath,
+                    actor.getId(),
+                    "Initial upload"
+            );
+            version1.setDocument(document);
+            document.addVersion(version1);
 
-        Document saved = documentRepository.save(document);
+            uploadScan = malwareScanner.scan(fileBytes, sanitizedFilename);
+            if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+                document.setStatus("INFECTED");
+            } else if (uploadScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+                // Fail-closed: scanner error → quarantine, never leave accessible (FR-DOC-004)
+                document.setStatus("QUARANTINED");
+            } else {
+                // CLEAN → promote to ACTIVE
+                document.setStatus("ACTIVE");
+            }
+
+            saved = documentRepository.save(document);
+        } catch (RuntimeException ex) {
+            safeDeleteStorageObject(relativeStoragePath);
+            throw ex;
+        }
 
         auditService.logEvent(
                 orgId,
@@ -131,6 +156,24 @@ public class DocumentService {
                 "SUCCESS",
                 Map.of("fileName", originalFilename, "contentType", detectedContentType, "sizeBytes", file.getSize(), "checksum", checksum)
         );
+
+        if (uploadScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+            auditService.logEvent(
+                    orgId, actor.getEmail(), "DOCUMENT_MALWARE_DETECTED", "DOCUMENT", saved.getId().toString(),
+                    "FAILURE", Map.of("status", "INFECTED", "quarantine", "true",
+                            "signature", uploadScan.signature() != null ? uploadScan.signature() : "DETECTED")
+            );
+        } else if (uploadScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            auditService.logEvent(
+                    orgId, actor.getEmail(), "DOCUMENT_SCAN_FAILED", "DOCUMENT", saved.getId().toString(),
+                    "FAILURE", Map.of("status", "QUARANTINED", "error", uploadScan.message() != null ? uploadScan.message() : "Scanner error")
+            );
+        } else {
+            auditService.logEvent(
+                    orgId, actor.getEmail(), "DOCUMENT_SCAN_CLEAN", "DOCUMENT", saved.getId().toString(),
+                    "SUCCESS", Map.of("status", "ACTIVE", "quarantineReleased", "true")
+            );
+        }
 
         return mapDocument(saved);
     }
@@ -143,6 +186,8 @@ public class DocumentService {
 
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.REPLACE, actor);
 
         if (!"ACTIVE".equals(document.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot replace a document with status: " + document.getStatus());
@@ -163,32 +208,55 @@ public class DocumentService {
         String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file.bin";
         String sanitizedFilename = sanitizeFilename(originalFilename);
 
+        // Enforce fail-closed scan lifecycle on replacement bytes BEFORE writing to storage or updating metadata (FR-DOC-004)
+        MalwareScanningPort.ScanResult replaceScan = malwareScanner.scan(fileBytes, sanitizedFilename);
+        if (replaceScan.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+            auditService.logEvent(orgId, actor.getEmail(), "DOCUMENT_REPLACE_REJECTED_INFECTED",
+                    "DOCUMENT", documentId.toString(), "FAILURE",
+                    Map.of("newVersion", newVersionNumber, "fileName", originalFilename, "reason", "INFECTED"));
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Replacement file is infected with malware and has been rejected");
+        } else if (replaceScan.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            auditService.logEvent(orgId, actor.getEmail(), "DOCUMENT_REPLACE_REJECTED_SCAN_ERROR",
+                    "DOCUMENT", documentId.toString(), "FAILURE",
+                    Map.of("newVersion", newVersionNumber, "fileName", originalFilename, "reason", "SCAN_ERROR"));
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Malware scanner is unavailable; replacement rejected to preserve integrity");
+        }
+        // CLEAN — safe to persist new version bytes and update metadata
         String relativeStoragePath = String.format("%s/%s/%s_v%d.bin", orgId, document.getEntityType().toLowerCase(), documentId, newVersionNumber);
-        saveFileToDisk(relativeStoragePath, fileBytes);
+        storagePort.upload(relativeStoragePath, new ByteArrayInputStream(fileBytes), fileBytes.length,
+                detectedContentType, Map.of("organizationId", orgId.toString(), "version", Integer.toString(newVersionNumber)));
 
-        // Create new historical version (FR-DOC-006)
-        DocumentVersion newVersion = new DocumentVersion(
-                newVersionNumber,
-                sanitizedFilename,
-                detectedContentType,
-                file.getSize(),
-                checksum,
-                relativeStoragePath,
-                actor.getId(),
-                changeSummary != null ? changeSummary : "Replaced document"
-        );
-        document.addVersion(newVersion);
+        Document saved;
+        try {
+            // Create new historical version (FR-DOC-006)
+            DocumentVersion newVersion = new DocumentVersion(
+                    newVersionNumber,
+                    sanitizedFilename,
+                    detectedContentType,
+                    file.getSize(),
+                    checksum,
+                    relativeStoragePath,
+                    actor.getId(),
+                    changeSummary != null ? changeSummary : "Replaced document"
+            );
+            document.addVersion(newVersion);
 
-        document.setCurrentVersion(newVersionNumber);
-        document.setFileName(sanitizedFilename);
-        document.setOriginalFileName(originalFilename);
-        document.setContentType(detectedContentType);
-        document.setFileSizeBytes(file.getSize());
-        document.setChecksumSha256(checksum);
-        document.setStoragePath(relativeStoragePath);
-        document.setUpdatedAt(Instant.now());
+            document.setCurrentVersion(newVersionNumber);
+            document.setFileName(sanitizedFilename);
+            document.setOriginalFileName(originalFilename);
+            document.setContentType(detectedContentType);
+            document.setFileSizeBytes(file.getSize());
+            document.setChecksumSha256(checksum);
+            document.setStoragePath(relativeStoragePath);
+            document.setUpdatedAt(Instant.now());
 
-        Document saved = documentRepository.save(document);
+            saved = documentRepository.save(document);
+        } catch (RuntimeException ex) {
+            safeDeleteStorageObject(relativeStoragePath);
+            throw ex;
+        }
 
         auditService.logEvent(
                 orgId,
@@ -211,6 +279,8 @@ public class DocumentService {
 
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.DELETE, actor);
 
         document.setStatus("DELETED");
         document.setUpdatedAt(Instant.now());
@@ -236,9 +306,9 @@ public class DocumentService {
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
 
-        if ("DELETED".equals(document.getStatus())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
-        }
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.CREATE_DOWNLOAD_TOKEN, actor);
+
+        assertDocumentDownloadable(document);
 
         String token = UUID.randomUUID().toString();
         Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES); // 5-minute validity (FR-DOC-003)
@@ -284,13 +354,17 @@ public class DocumentService {
             orgId = getTenantId();
             document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+            authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.DOWNLOAD, user);
         } else {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication or valid download token required");
         }
 
+        assertDocumentDownloadable(document);
+
         String storageRelPath = document.getStoragePath();
         String downloadFileName = document.getOriginalFileName();
         String contentType = document.getContentType();
+        long contentLength = document.getFileSizeBytes();
 
         // If specific historical version requested
         if (versionNumber != null && versionNumber != document.getCurrentVersion()) {
@@ -299,13 +373,13 @@ public class DocumentService {
             storageRelPath = v.getStoragePath();
             downloadFileName = v.getFileName();
             contentType = v.getContentType();
+            contentLength = v.getFileSizeBytes();
         }
 
-        Path fullPath = Paths.get(storageRoot, storageRelPath);
-        File file = fullPath.toFile();
-        if (!file.exists()) {
+        if (!storagePort.exists(storageRelPath)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Physical file missing from storage repository");
         }
+        InputStream stream = storagePort.download(storageRelPath);
 
         auditService.logEvent(
                 orgId,
@@ -317,16 +391,20 @@ public class DocumentService {
                 Map.of("fileName", downloadFileName, "version", versionNumber != null ? versionNumber : document.getCurrentVersion())
         );
 
-        return new DownloadResult(new FileSystemResource(file), downloadFileName, contentType, file.length());
+        return new DownloadResult(new InputStreamResource(stream), downloadFileName, contentType, contentLength);
     }
 
     // --- Detail & Version Query (FR-DOC-006) ---
 
     @Transactional(readOnly = true)
-    public DocumentDetailResponse getDocumentDetail(UUID documentId) {
+    public DocumentDetailResponse getDocumentDetail(UUID documentId, User actor) {
         UUID orgId = getTenantId();
         Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        if (actor != null) {
+            authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.DETAIL, actor);
+        }
 
         List<DocumentVersionResponse> versions = versionRepository.findByDocumentIdOrderByVersionNumberDesc(documentId)
                 .stream().map(this::mapVersion).toList();
@@ -335,23 +413,25 @@ public class DocumentService {
     }
 
     @Transactional(readOnly = true)
-    public List<DocumentResponse> listDocumentsForEntity(String entityType, UUID entityId) {
+    public List<DocumentResponse> listDocumentsForEntity(String entityType, UUID entityId, User actor) {
         UUID orgId = getTenantId();
+        if (actor != null) {
+            authorizationService.authorize(orgId, entityType, entityId, null, DocumentAuthorizationService.DocumentOperation.LIST, actor);
+        }
         return documentRepository.findByOrganizationIdAndEntityTypeAndEntityIdAndStatus(orgId, entityType.toUpperCase(), entityId, "ACTIVE")
                 .stream().map(this::mapDocument).toList();
     }
 
     // --- Helpers ---
 
-    private void saveFileToDisk(String relativePath, byte[] data) {
-        try {
-            Path fullPath = Paths.get(storageRoot, relativePath);
-            Files.createDirectories(fullPath.getParent());
-            try (FileOutputStream fos = new FileOutputStream(fullPath.toFile())) {
-                fos.write(data);
-            }
-        } catch (IOException e) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to persist file to physical storage: " + e.getMessage());
+    private void assertDocumentDownloadable(Document document) {
+        String status = document.getStatus();
+        if ("DELETED".equals(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot download deleted document");
+        }
+        if (!"ACTIVE".equals(status)) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                    "Document is not yet available for download (pending scan, quarantined, or infected)");
         }
     }
 
@@ -362,6 +442,14 @@ public class DocumentService {
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException("SHA-256 algorithm not available", e);
+        }
+    }
+
+    private void safeDeleteStorageObject(String storagePath) {
+        try {
+            storagePort.delete(storagePath);
+        } catch (RuntimeException ignored) {
+            // Best-effort compensating delete; primary DB failure must still propagate.
         }
     }
 
@@ -390,6 +478,91 @@ public class DocumentService {
                 v.getFileName(), v.getContentType(), v.getFileSizeBytes(),
                 v.getChecksumSha256(), v.getUploadedBy(), v.getChangeSummary(), v.getCreatedAt()
         );
+    }
+
+    // --- Anti-Malware Scan Quarantine Boundary (FR-DOC-004) ---
+    @Transactional
+    public ScanResultResponse scanDocument(UUID documentId, User actor) {
+        UUID orgId = getTenantId();
+        Document document = documentRepository.findByIdAndOrganizationId(documentId, orgId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        authorizationService.authorize(orgId, document.getEntityType(), document.getEntityId(), document, DocumentAuthorizationService.DocumentOperation.SCAN, actor);
+
+        if (!storagePort.exists(document.getStoragePath())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Physical file missing from storage repository");
+        }
+
+        byte[] bytes;
+        try (InputStream stream = storagePort.download(document.getStoragePath())) {
+            bytes = stream.readAllBytes();
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read file for scanning");
+        }
+
+        MalwareScanningPort.ScanResult scanResult = malwareScanner.scan(bytes, document.getOriginalFileName());
+
+        if (scanResult.status() == MalwareScanningPort.ScanStatus.INFECTED) {
+            document.setStatus("INFECTED");
+            documentRepository.save(document);
+
+            auditService.logEvent(
+                    orgId,
+                    actor.getEmail(),
+                    "DOCUMENT_MALWARE_DETECTED",
+                    "DOCUMENT",
+                    documentId.toString(),
+                    "FAILURE",
+                    Map.of("status", "INFECTED", "quarantine", "true", "signature", scanResult.signature() != null ? scanResult.signature() : "DETECTED")
+            );
+
+            return new ScanResultResponse(
+                    documentId,
+                    "INFECTED",
+                    false,
+                    scanResult.message()
+            );
+        } else if (scanResult.status() == MalwareScanningPort.ScanStatus.ERROR) {
+            document.setStatus("QUARANTINED");
+            documentRepository.save(document);
+
+            auditService.logEvent(
+                    orgId,
+                    actor.getEmail(),
+                    "DOCUMENT_SCAN_FAILED",
+                    "DOCUMENT",
+                    documentId.toString(),
+                    "FAILURE",
+                    Map.of("status", "QUARANTINED", "error", scanResult.message())
+            );
+
+            return new ScanResultResponse(
+                    documentId,
+                    "QUARANTINED",
+                    false,
+                    "Scanner error (fail-closed): " + scanResult.message()
+            );
+        } else {
+            document.setStatus("ACTIVE");
+            documentRepository.save(document);
+
+            auditService.logEvent(
+                    orgId,
+                    actor.getEmail(),
+                    "DOCUMENT_SCAN_CLEAN",
+                    "DOCUMENT",
+                    documentId.toString(),
+                    "SUCCESS",
+                    Map.of("status", "ACTIVE", "quarantineReleased", "true")
+            );
+
+            return new ScanResultResponse(
+                    documentId,
+                    "ACTIVE",
+                    true,
+                    scanResult.message()
+            );
+        }
     }
 
     public record DownloadResult(Resource resource, String filename, String contentType, long contentLength) {}

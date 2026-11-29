@@ -38,7 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -137,7 +137,7 @@ public class RequisitionLifecycleIntegrationTest {
 
         // Create procurement manager
         manager = new User(testOrg.getId(), "mgr." + suffix + "@acme.com", passwordService.hashPassword("MgrPass123!@#"), "Manny", "Manager");
-        manager.setRoles(Set.of(Role.PROCUREMENT_MANAGER));
+        manager.setRoles(Set.of(Role.ADMINISTRATOR));
         manager.setStatus("ACTIVE");
         manager = userRepository.save(manager);
 

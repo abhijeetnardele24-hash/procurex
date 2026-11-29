@@ -1,6 +1,7 @@
 package com.procurex.document.repository;
 
 import com.procurex.document.domain.Document;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,4 +13,6 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     Optional<Document> findByIdAndOrganizationId(UUID id, UUID organizationId);
     List<Document> findByOrganizationIdAndEntityTypeAndEntityIdAndStatus(UUID organizationId, String entityType, UUID entityId, String status);
     List<Document> findByOrganizationIdAndStatus(UUID organizationId, String status);
+    List<Document> findByStatusInAndCreatedAtBefore(List<String> statuses, Instant cutoff);
+    List<Document> findByStatus(String status);
 }

@@ -2,6 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { organizationApi } from '../../api/organizationApi';
 import { Department, Location, User, Delegation } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
+import { ControlStrip } from '../../components/layout/ControlStrip';
+import { PERMANENT_ROLES, getPrimaryRoleLabel } from '../../utils/roles';
+import {
+  Users,
+  Building2,
+  MapPin,
+  UserCheck,
+  UserPlus,
+  Plus,
+  AlertCircle,
+  CheckCircle2,
+  ShieldCheck,
+  KeyRound,
+} from 'lucide-react';
 
 export const OrganizationAdminView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'USERS' | 'DEPARTMENTS' | 'LOCATIONS' | 'DELEGATIONS'>('USERS');
@@ -28,7 +43,7 @@ export const OrganizationAdminView: React.FC = () => {
     email: '',
     firstName: '',
     lastName: '',
-    roles: ['REQUISITIONER'],
+    roles: ['REQUESTER'],
     departmentId: '',
   });
   const [inviteResult, setInviteResult] = useState<{ token: string; link: string } | null>(null);
@@ -38,7 +53,7 @@ export const OrganizationAdminView: React.FC = () => {
     startDate: '',
     endDate: '',
     reason: '',
-    roles: ['FINANCE_MANAGER'],
+    roles: ['APPROVER'],
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -146,7 +161,7 @@ export const OrganizationAdminView: React.FC = () => {
       });
       setSuccess('Approval authority delegation successfully registered with dual audit attribution (FR-ORG-005).');
       setShowDelegationModal(false);
-      setNewDelegation({ delegateUserId: '', startDate: '', endDate: '', reason: '', roles: ['FINANCE_MANAGER'] });
+      setNewDelegation({ delegateUserId: '', startDate: '', endDate: '', reason: '', roles: ['APPROVER'] });
       loadData();
     } catch (err: any) {
       setError(err.message || 'Failed to create delegation');
@@ -179,555 +194,602 @@ export const OrganizationAdminView: React.FC = () => {
 
   return (
     <div className="view-container">
-      <div className="view-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>Organization & Access Governance</h1>
-          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>
-            Manage departments, facilities, user roles, and approval delegations (FR-ORG-001..006).
-          </p>
-        </div>
-        <div>
-          {activeTab === 'USERS' && (
+      <ControlStrip
+        breadcrumbs={['ProcureX', 'Administration', 'Organization & Access']}
+        title="Organization & Access Governance"
+        actions={
+          activeTab === 'USERS' ? (
             <button
-              className="btn btn-primary"
+              className="btn-px btn-px-primary"
               onClick={() => {
                 setInviteResult(null);
                 setShowInviteModal(true);
               }}
               id="btn-invite-user"
             >
-              + Invite Team Member
+              <UserPlus size={16} /> Invite team member
             </button>
-          )}
-          {activeTab === 'DEPARTMENTS' && (
-            <button className="btn btn-primary" onClick={() => setShowDeptModal(true)}>
-              + Add Department
+          ) : activeTab === 'DEPARTMENTS' ? (
+            <button className="btn-px btn-px-primary" onClick={() => setShowDeptModal(true)}>
+              <Plus size={16} /> Add department
             </button>
-          )}
-          {activeTab === 'LOCATIONS' && (
-            <button className="btn btn-primary" onClick={() => setShowLocModal(true)}>
-              + Add Operating Location
+          ) : activeTab === 'LOCATIONS' ? (
+            <button className="btn-px btn-px-primary" onClick={() => setShowLocModal(true)}>
+              <Plus size={16} /> Add operating location
             </button>
-          )}
-          {activeTab === 'DELEGATIONS' && (
-            <button className="btn btn-primary" onClick={() => setShowDelegationModal(true)}>
-              + Delegate Approval Authority
+          ) : (
+            <button className="btn-px btn-px-primary" onClick={() => setShowDelegationModal(true)}>
+              <UserCheck size={16} /> Delegate approval authority
             </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {error && (
-        <div className="alert alert-danger" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#fee2e2', color: '#991b1b', borderRadius: '4px' }}>
-          {error}
+        <div className="alert-px alert-px-danger mb-4" role="alert">
+          <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="alert alert-success" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: '4px' }}>
-          {success}
+        <div className="alert-px alert-px-success mb-4" role="status">
+          <CheckCircle2 size={18} className="me-2 text-success flex-shrink-0" />
+          <span>{success}</span>
         </div>
       )}
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--color-border)', marginBottom: '1.5rem' }}>
+      <div className="d-flex align-items-center gap-2 mb-4">
         <button
+          className={`btn-px btn-px-sm ${activeTab === 'USERS' ? 'btn-px-primary' : 'btn-px-ghost'}`}
           onClick={() => setActiveTab('USERS')}
-          style={{
-            padding: '0.5rem 1rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'USERS' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'USERS' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
         >
-          User Directory ({users.length})
+          <Users size={14} className="me-1" />
+          User directory ({users.length})
         </button>
         <button
+          className={`btn-px btn-px-sm ${activeTab === 'DEPARTMENTS' ? 'btn-px-primary' : 'btn-px-ghost'}`}
           onClick={() => setActiveTab('DEPARTMENTS')}
-          style={{
-            padding: '0.5rem 1rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'DEPARTMENTS' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'DEPARTMENTS' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
         >
+          <Building2 size={14} className="me-1" />
           Departments ({departments.length})
         </button>
         <button
+          className={`btn-px btn-px-sm ${activeTab === 'LOCATIONS' ? 'btn-px-primary' : 'btn-px-ghost'}`}
           onClick={() => setActiveTab('LOCATIONS')}
-          style={{
-            padding: '0.5rem 1rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'LOCATIONS' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'LOCATIONS' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
         >
-          Operating Locations ({locations.length})
+          <MapPin size={14} className="me-1" />
+          Operating locations ({locations.length})
         </button>
         <button
+          className={`btn-px btn-px-sm ${activeTab === 'DELEGATIONS' ? 'btn-px-primary' : 'btn-px-ghost'}`}
           onClick={() => setActiveTab('DELEGATIONS')}
-          style={{
-            padding: '0.5rem 1rem',
-            background: 'none',
-            border: 'none',
-            borderBottom: activeTab === 'DELEGATIONS' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            color: activeTab === 'DELEGATIONS' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
         >
-          Authority Delegations ({delegations.length})
+          <UserCheck size={14} className="me-1" />
+          Authority delegations ({delegations.length})
         </button>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-secondary)' }}>
-          Loading organizational data...
+        <div className="surface-card p-5 text-center text-muted">
+          Loading organizational governance master...
         </div>
       ) : activeTab === 'USERS' ? (
         /* Users Table */
-        <div className="card" style={{ background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)', overflowX: 'auto' }}>
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Full Name</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Email Address</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Assigned Roles (Max 3)</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Department</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>MFA Status</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const dept = departments.find((d) => d.id === u.departmentId);
-                return (
-                  <tr key={u.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>
-                      {u.firstName} {u.lastName}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontSize: '0.85rem' }}>
-                      {u.email}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                        {u.roles?.map((r) => (
-                          <span
-                            key={r}
-                            className="badge badge-secondary"
-                            style={{ padding: '0.15rem 0.4rem', borderRadius: '4px', background: 'var(--color-bg-secondary)', fontSize: '0.75rem' }}
-                          >
-                            {r}
+        <div className="table-enterprise-container">
+          <div className="table-scroll">
+            <table className="table-enterprise">
+              <thead>
+                <tr>
+                  <th>Full name</th>
+                  <th>Email address</th>
+                  <th>Primary role</th>
+                  <th>Department</th>
+                  <th>MFA status</th>
+                  <th style={{ width: '130px' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => {
+                  const dept = departments.find((d) => d.id === u.departmentId);
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <span className="fw-semibold text-dark">
+                          {u.firstName} {u.lastName}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="font-monospace small text-muted">{u.email}</span>
+                      </td>
+                      <td>
+                        <span className="badge-px badge-px-neutral">
+                          {getPrimaryRoleLabel(u.roles)}
+                        </span>
+                      </td>
+                      <td className="text-muted">
+                        {dept ? dept.name : '—'}
+                      </td>
+                      <td>
+                        {u.mfaEnabled ? (
+                          <span className="badge-px badge-px-success d-inline-flex align-items-center gap-1">
+                            <KeyRound size={12} /> TOTP active
                           </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-secondary)' }}>
-                      {dept ? dept.name : '—'}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      {u.mfaEnabled ? (
-                        <span style={{ color: '#166534', fontWeight: 500, fontSize: '0.85rem' }}>✓ TOTP Active</span>
-                      ) : (
-                        <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>Not Configured</span>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <StatusBadge status={u.status} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        ) : (
+                          <span className="text-muted small">Not configured</span>
+                        )}
+                      </td>
+                      <td>
+                        <StatusBadge status={u.status} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : activeTab === 'DEPARTMENTS' ? (
         /* Departments Table */
-        <div className="card" style={{ background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)', overflowX: 'auto' }}>
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Dept Code</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Department Name</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {departments.map((d) => (
-                <tr key={d.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontWeight: 600 }}>{d.code}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{d.name}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <StatusBadge status={d.status} />
-                  </td>
+        <div className="table-enterprise-container">
+          <div className="table-scroll">
+            <table className="table-enterprise">
+              <thead>
+                <tr>
+                  <th style={{ width: '140px' }}>Dept code</th>
+                  <th>Department name</th>
+                  <th style={{ width: '130px' }}>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {departments.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <span className="font-monospace fw-semibold px-2 py-0.5 rounded bg-surface-subtle border">
+                        {d.code}
+                      </span>
+                    </td>
+                    <td className="fw-medium text-dark">{d.name}</td>
+                    <td>
+                      <StatusBadge status={d.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : activeTab === 'LOCATIONS' ? (
         /* Locations Table */
-        <div className="card" style={{ background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)', overflowX: 'auto' }}>
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Location Code</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Facility / Site Name</th>
-                <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {locations.map((l) => (
-                <tr key={l.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontWeight: 600 }}>{l.code}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>{l.name}</td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <StatusBadge status={l.status} />
-                  </td>
+        <div className="table-enterprise-container">
+          <div className="table-scroll">
+            <table className="table-enterprise">
+              <thead>
+                <tr>
+                  <th style={{ width: '140px' }}>Location code</th>
+                  <th>Facility / site name</th>
+                  <th style={{ width: '130px' }}>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {locations.map((l) => (
+                  <tr key={l.id}>
+                    <td>
+                      <span className="font-monospace fw-semibold px-2 py-0.5 rounded bg-surface-subtle border">
+                        {l.code}
+                      </span>
+                    </td>
+                    <td className="fw-medium text-dark">{l.name}</td>
+                    <td>
+                      <StatusBadge status={l.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         /* Delegations Table */
         <div>
-          <div className="alert alert-info" style={{ background: '#eff6ff', color: '#1e40af', padding: '0.75rem 1rem', borderRadius: '4px', marginBottom: '1rem', border: '1px solid #bfdbfe' }}>
-            <strong>Dual-Actor Audit Principle (FR-ORG-005):</strong> When a delegate acts on an approval, the system records both the acting delegate and the delegator user in the immutable audit trail.
+          <div className="alert-px alert-px-info mb-3 d-flex align-items-start gap-2">
+            <ShieldCheck size={18} className="mt-0.5 flex-shrink-0 text-primary" />
+            <div>
+              <strong>Dual-actor audit principle (FR-ORG-005):</strong> When a delegate acts on an approval, the system records both the acting delegate and the delegator user in the immutable audit trail.
+            </div>
           </div>
-          <div className="card" style={{ background: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-border)', overflowX: 'auto' }}>
-            <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Delegator</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Acting Delegate</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Delegated Roles</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Effective Period</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Justification</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Status</th>
-                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)', textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {delegations.length === 0 ? (
+
+          <div className="table-enterprise-container">
+            <div className="table-scroll">
+              <table className="table-enterprise">
+                <thead>
                   <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-secondary)' }}>
-                      No active or historical authority delegations.
-                    </td>
+                    <th>Delegator</th>
+                    <th>Acting delegate</th>
+                    <th>Delegated roles</th>
+                    <th>Effective period</th>
+                    <th>Justification</th>
+                    <th style={{ width: '120px' }}>Status</th>
+                    <th style={{ width: '120px', textAlign: 'right' }}>Actions</th>
                   </tr>
-                ) : (
-                  delegations.map((del) => (
-                    <tr key={del.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{del.delegatorName || del.delegatorUserId}</td>
-                      <td style={{ padding: '0.75rem 1rem' }}>{del.delegateName || del.delegateUserId}</td>
-                      <td style={{ padding: '0.75rem 1rem' }}>
-                        {del.delegatedRoles?.join(', ')}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', fontSize: '0.85rem' }}>
-                        {del.startDate} to {del.endDate}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-                        {del.reason}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem' }}>
-                        <StatusBadge status={del.status} />
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
-                        {del.status === 'ACTIVE' && (
-                          <button
-                            className="btn btn-sm btn-outline"
-                            onClick={() => handleRevokeDelegation(del.id)}
-                            style={{ fontSize: '0.75rem', color: '#991b1b' }}
-                          >
-                            Revoke
-                          </button>
-                        )}
+                </thead>
+                <tbody>
+                  {delegations.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center py-4 text-muted">
+                        No active or historical authority delegations.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    delegations.map((del) => (
+                      <tr key={del.id}>
+                        <td className="fw-semibold text-dark">
+                          {del.delegatorName || del.delegatorUserId}
+                        </td>
+                        <td>{del.delegateName || del.delegateUserId}</td>
+                        <td>
+                          <span className="font-monospace small">
+                            {del.delegatedRoles?.join(', ')}
+                          </span>
+                        </td>
+                        <td className="small text-muted">
+                          {del.startDate} to {del.endDate}
+                        </td>
+                        <td className="small text-muted">{del.reason}</td>
+                        <td>
+                          <StatusBadge status={del.status} />
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {del.status === 'ACTIVE' && (
+                            <button
+                              className="btn-px btn-px-sm btn-px-ghost text-danger"
+                              onClick={() => handleRevokeDelegation(del.id)}
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
       {/* Modal: Invite User */}
-      {showInviteModal && (
-        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="modal-card" style={{ background: 'var(--color-surface)', borderRadius: '8px', padding: '1.5rem', width: '100%', maxWidth: '520px' }}>
-            <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.25rem' }}>Invite Enterprise User</h2>
-            <p style={{ margin: '0 0 1rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-              Issue a tokenized enterprise onboarding invitation with RBAC authorization (FR-ORG-003, 004).
-            </p>
-
-            {inviteResult ? (
-              <div>
-                <div className="alert alert-success" style={{ background: '#dcfce7', color: '#166534', padding: '1rem', borderRadius: '4px', marginBottom: '1rem' }}>
-                  <strong>User Invitation Created!</strong>
-                  <p style={{ margin: '0.5rem 0 0', fontSize: '0.85rem' }}>
-                    Share this activation link with the team member:
-                  </p>
-                  <input
-                    type="text"
-                    readOnly
-                    value={inviteResult.link}
-                    style={{ width: '100%', marginTop: '0.5rem', padding: '0.5rem', fontFamily: 'monospace', fontSize: '0.8rem', border: '1px solid #86efac', borderRadius: '4px' }}
-                    onClick={(e) => (e.target as HTMLInputElement).select()}
-                  />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button className="btn btn-primary" onClick={() => { setShowInviteModal(false); setInviteResult(null); }}>
-                    Done
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleInviteUser}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>First Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newInvite.firstName}
-                      onChange={(e) => setNewInvite({ ...newInvite, firstName: e.target.value })}
-                      style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Last Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newInvite.lastName}
-                      onChange={(e) => setNewInvite({ ...newInvite, lastName: e.target.value })}
-                      style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Corporate Email *</label>
-                  <input
-                    type="email"
-                    required
-                    value={newInvite.email}
-                    onChange={(e) => setNewInvite({ ...newInvite, email: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Department Scope</label>
-                  <select
-                    value={newInvite.departmentId}
-                    onChange={(e) => setNewInvite({ ...newInvite, departmentId: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  >
-                    <option value="">No Specific Department</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ marginBottom: '1.5rem' }}>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                    Assigned Roles (Select up to 3) *
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                    {['REQUISITIONER', 'DEPARTMENT_HEAD', 'FINANCE_MANAGER', 'PROCUREMENT_ADMIN', 'SYSTEM_ADMIN'].map((r) => (
-                      <label key={r} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={newInvite.roles.includes(r)}
-                          onChange={() => toggleInviteRole(r)}
-                        />
-                        {r}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                  <button type="button" className="btn btn-outline" onClick={() => setShowInviteModal(false)} disabled={submitting}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={submitting}>
-                    {submitting ? 'Sending...' : 'Send Invitation'}
-                  </button>
-                </div>
-              </form>
-            )}
+      <ModalDialog
+        isOpen={showInviteModal}
+        title="Invite enterprise team member"
+        subtitle="Issue a tokenized enterprise onboarding invitation with role-based authorization."
+        onClose={() => {
+          setShowInviteModal(false);
+          setInviteResult(null);
+        }}
+        closeDisabled={submitting}
+        maxWidth="520px"
+      >
+        {inviteResult ? (
+          <div>
+            <div className="alert-px alert-px-success mb-3">
+              <strong>User invitation created!</strong>
+              <p className="small mb-2 mt-1">
+                Share this activation link with the team member:
+              </p>
+              <input
+                type="text"
+                readOnly
+                aria-label="Generated user invitation link"
+                value={inviteResult.link}
+                className="form-control-px font-monospace small"
+                onClick={(e) => (e.target as HTMLInputElement).select()}
+              />
+            </div>
+            <div className="d-flex justify-content-end">
+              <button
+                type="button"
+                className="btn-px btn-px-primary"
+                onClick={() => {
+                  setShowInviteModal(false);
+                  setInviteResult(null);
+                }}
+              >
+                Done
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <form onSubmit={handleInviteUser}>
+            <div className="row g-3 mb-3">
+              <div className="col-12 col-sm-6">
+                <label className="form-label-px" htmlFor="org-invite-first-name">First name *</label>
+                <input
+                  id="org-invite-first-name"
+                  type="text"
+                  required
+                  value={newInvite.firstName}
+                  onChange={(e) => setNewInvite({ ...newInvite, firstName: e.target.value })}
+                  className="form-control-px"
+                />
+              </div>
+              <div className="col-12 col-sm-6">
+                <label className="form-label-px" htmlFor="org-invite-last-name">Last name *</label>
+                <input
+                  id="org-invite-last-name"
+                  type="text"
+                  required
+                  value={newInvite.lastName}
+                  onChange={(e) => setNewInvite({ ...newInvite, lastName: e.target.value })}
+                  className="form-control-px"
+                />
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label-px" htmlFor="org-invite-email">Corporate email *</label>
+              <input
+                id="org-invite-email"
+                type="email"
+                required
+                value={newInvite.email}
+                onChange={(e) => setNewInvite({ ...newInvite, email: e.target.value })}
+                className="form-control-px"
+              />
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label-px" htmlFor="org-invite-dept">Department scope</label>
+              <select
+                id="org-invite-dept"
+                value={newInvite.departmentId}
+                onChange={(e) => setNewInvite({ ...newInvite, departmentId: e.target.value })}
+                className="form-control-px"
+              >
+                <option value="">No specific department</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mb-4">
+              <div className="form-label-px">Assigned roles (select up to 3) *</div>
+              <div className="row g-2">
+                {PERMANENT_ROLES.map((r) => (
+                  <div key={r.value} className="col-12 col-sm-6">
+                    <label className="d-flex align-items-center gap-2 p-2 rounded bg-surface-subtle border mb-0" style={{ cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Assign role ${r.label}`}
+                        checked={newInvite.roles.includes(r.value)}
+                        onChange={() => toggleInviteRole(r.value)}
+                      />
+                      <span className="small fw-medium">{r.label}</span>
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn-px btn-px-ghost"
+                onClick={() => setShowInviteModal(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-px btn-px-primary"
+                disabled={submitting}
+              >
+                {submitting ? 'Sending...' : 'Send invitation'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
 
       {/* Modal: Create Department */}
-      {showDeptModal && (
-        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="modal-card" style={{ background: 'var(--color-surface)', borderRadius: '8px', padding: '1.5rem', width: '100%', maxWidth: '420px' }}>
-            <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Add Department</h2>
-            <form onSubmit={handleCreateDept}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Dept Code *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., ENG, MKT, OPS"
-                  value={newDept.code}
-                  onChange={(e) => setNewDept({ ...newDept, code: e.target.value.toUpperCase() })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
-                />
-              </div>
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Department Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Engineering & Infrastructure"
-                  value={newDept.name}
-                  onChange={(e) => setNewDept({ ...newDept, name: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowDeptModal(false)} disabled={submitting}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Saving...' : 'Save Department'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showDeptModal}
+        title="Add department"
+        subtitle="Create an organizational cost and operational department."
+        onClose={() => setShowDeptModal(false)}
+        closeDisabled={submitting}
+        maxWidth="440px"
+      >
+        <form onSubmit={handleCreateDept}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="org-dept-code">Dept code *</label>
+            <input
+              id="org-dept-code"
+              type="text"
+              required
+              placeholder="e.g., ENG, MKT, OPS"
+              value={newDept.code}
+              onChange={(e) => setNewDept({ ...newDept, code: e.target.value.toUpperCase() })}
+              className="form-control-px font-monospace"
+            />
           </div>
-        </div>
-      )}
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="org-dept-name">Department name *</label>
+            <input
+              id="org-dept-name"
+              type="text"
+              required
+              placeholder="e.g., Engineering & Infrastructure"
+              value={newDept.name}
+              onChange={(e) => setNewDept({ ...newDept, name: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowDeptModal(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Saving...' : 'Save department'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Modal: Create Location */}
-      {showLocModal && (
-        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="modal-card" style={{ background: 'var(--color-surface)', borderRadius: '8px', padding: '1.5rem', width: '100%', maxWidth: '420px' }}>
-            <h2 style={{ margin: '0 0 1rem', fontSize: '1.25rem' }}>Add Operating Location</h2>
-            <form onSubmit={handleCreateLoc}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Location Code *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., HQ-SFO, DC-ASH"
-                  value={newLoc.code}
-                  onChange={(e) => setNewLoc({ ...newLoc, code: e.target.value.toUpperCase() })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
-                />
-              </div>
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Facility / Location Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., San Francisco Global Headquarters"
-                  value={newLoc.name}
-                  onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowLocModal(false)} disabled={submitting}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Saving...' : 'Save Location'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showLocModal}
+        title="Add operating location"
+        subtitle="Register a facility or delivery address location."
+        onClose={() => setShowLocModal(false)}
+        closeDisabled={submitting}
+        maxWidth="440px"
+      >
+        <form onSubmit={handleCreateLoc}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="org-loc-code">Location code *</label>
+            <input
+              id="org-loc-code"
+              type="text"
+              required
+              placeholder="e.g., HQ-SFO, DC-ASH"
+              value={newLoc.code}
+              onChange={(e) => setNewLoc({ ...newLoc, code: e.target.value.toUpperCase() })}
+              className="form-control-px font-monospace"
+            />
           </div>
-        </div>
-      )}
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="org-loc-name">Facility / location name *</label>
+            <input
+              id="org-loc-name"
+              type="text"
+              required
+              placeholder="e.g., San Francisco Global Headquarters"
+              value={newLoc.name}
+              onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowLocModal(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Saving...' : 'Save location'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Modal: Create Delegation */}
-      {showDelegationModal && (
-        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="modal-card" style={{ background: 'var(--color-surface)', borderRadius: '8px', padding: '1.5rem', width: '100%', maxWidth: '480px' }}>
-            <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.25rem' }}>Delegate Approval Authority</h2>
-            <p style={{ margin: '0 0 1rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-              Assign temporary signing and approval authority to a qualified peer with full dual-audit logging (FR-ORG-005).
-            </p>
-            <form onSubmit={handleCreateDelegation}>
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Designated Delegate *</label>
-                <select
-                  required
-                  value={newDelegation.delegateUserId}
-                  onChange={(e) => setNewDelegation({ ...newDelegation, delegateUserId: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                >
-                  <option value="">Select Colleague</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.firstName} {u.lastName} ({u.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Start Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newDelegation.startDate}
-                    onChange={(e) => setNewDelegation({ ...newDelegation, startDate: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>End Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newDelegation.endDate}
-                    onChange={(e) => setNewDelegation({ ...newDelegation, endDate: e.target.value })}
-                    style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>Delegation Justification *</label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="e.g., Annual leave coverage for corporate expenditures..."
-                  value={newDelegation.reason}
-                  onChange={(e) => setNewDelegation({ ...newDelegation, reason: e.target.value })}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'inherit' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowDelegationModal(false)} disabled={submitting}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? 'Registering...' : 'Confirm Delegation'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showDelegationModal}
+        title="Delegate approval authority"
+        subtitle="Assign temporary signing and approval authority to a qualified peer with full dual-audit logging."
+        onClose={() => setShowDelegationModal(false)}
+        closeDisabled={submitting}
+        maxWidth="480px"
+      >
+        <form onSubmit={handleCreateDelegation}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="org-delegate-user">Designated delegate *</label>
+            <select
+              id="org-delegate-user"
+              required
+              value={newDelegation.delegateUserId}
+              onChange={(e) => setNewDelegation({ ...newDelegation, delegateUserId: e.target.value })}
+              className="form-control-px"
+            >
+              <option value="">Select Colleague</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.firstName} {u.lastName} ({u.email})
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="org-delegate-start">Start date *</label>
+              <input
+                id="org-delegate-start"
+                type="date"
+                required
+                value={newDelegation.startDate}
+                onChange={(e) => setNewDelegation({ ...newDelegation, startDate: e.target.value })}
+                className="form-control-px"
+              />
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="org-delegate-end">End date *</label>
+              <input
+                id="org-delegate-end"
+                type="date"
+                required
+                value={newDelegation.endDate}
+                onChange={(e) => setNewDelegation({ ...newDelegation, endDate: e.target.value })}
+                className="form-control-px"
+              />
+            </div>
+          </div>
+
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="org-delegate-reason">Delegation justification *</label>
+            <textarea
+              id="org-delegate-reason"
+              required
+              rows={2}
+              placeholder="e.g., Annual leave coverage for corporate expenditures..."
+              value={newDelegation.reason}
+              onChange={(e) => setNewDelegation({ ...newDelegation, reason: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowDelegationModal(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Registering...' : 'Confirm delegation'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

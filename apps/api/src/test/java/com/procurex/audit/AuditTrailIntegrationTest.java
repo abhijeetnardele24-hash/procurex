@@ -51,13 +51,13 @@ class AuditTrailIntegrationTest {
                 testOrgId,
                 "USER_LOGIN",
                 actorId,
-                "auditor@procurex.io",
-                "AUDITOR",
+                "admin@procurex.io",
+                "ADMINISTRATOR",
                 "USER",
                 actorId.toString(),
                 "LOGIN",
                 "SUCCESS",
-                "Auditor logged in successfully",
+                "Administrator logged in successfully",
                 "{\"ip\":\"127.0.0.1\"}"
         );
 
@@ -69,7 +69,7 @@ class AuditTrailIntegrationTest {
                 testOrgId, "USER_LOGIN", "USER", actorId.toString(), null, null, PageRequest.of(0, 10));
 
         assertThat(results.getContent()).hasSize(1);
-        assertThat(results.getContent().get(0).getSummary()).isEqualTo("Auditor logged in successfully");
+        assertThat(results.getContent().get(0).getSummary()).isEqualTo("Administrator logged in successfully");
     }
 
     @Test

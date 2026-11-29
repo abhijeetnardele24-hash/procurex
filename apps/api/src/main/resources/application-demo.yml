@@ -1,0 +1,9 @@
+# ProcureX Demo Profile Configuration
+# Dedicated evaluation profile with safe defaults and elevated rate limits
+procurex:
+  demo:
+    enabled: true
+  security:
+    rate-limit:
+      max-attempts-per-ip: 300
+      max-attempts-per-account: 150

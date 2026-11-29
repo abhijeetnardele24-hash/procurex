@@ -3,6 +3,18 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { vendorApi } from '../../api/vendorApi';
 import { Vendor, VendorComplianceDoc } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
+import { ControlStrip } from '../../components/layout/ControlStrip';
+import {
+  ArrowLeft,
+  Building2,
+  Lock,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  CreditCard,
+  FileCheck,
+} from 'lucide-react';
 
 export const VendorDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -50,6 +62,7 @@ export const VendorDetailView: React.FC = () => {
 
   useEffect(() => {
     loadVendorData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const handleRevealBankDetails = async () => {
@@ -100,8 +113,10 @@ export const VendorDetailView: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="view-container" style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-secondary)' }}>
-        Loading commercial vendor profile...
+      <div className="view-container">
+        <div className="surface-card p-5 text-center text-muted">
+          Loading commercial vendor profile...
+        </div>
       </div>
     );
   }
@@ -109,10 +124,10 @@ export const VendorDetailView: React.FC = () => {
   if (!vendor) {
     return (
       <div className="view-container">
-        <div className="card" style={{ padding: '2rem', textAlign: 'center' }}>
-          <h2>Vendor Not Found</h2>
-          <button className="btn btn-primary" onClick={() => navigate('/vendors')} style={{ marginTop: '1rem' }}>
-            Back to Directory
+        <div className="surface-card p-5 text-center">
+          <h3 className="fw-semibold text-dark">Vendor not found</h3>
+          <button className="btn-px btn-px-primary mt-3" onClick={() => navigate('/vendors')}>
+            <ArrowLeft size={16} /> Back to directory
           </button>
         </div>
       </div>
@@ -121,385 +136,364 @@ export const VendorDetailView: React.FC = () => {
 
   return (
     <div className="view-container">
-      {/* Top Navigation & Actions */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <div>
-          <button
-            onClick={() => navigate('/vendors')}
-            className="btn btn-outline"
-            style={{ marginBottom: '0.5rem', fontSize: '0.8rem', padding: '0.2rem 0.5rem' }}
-          >
-            ← Back to Vendors
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>{vendor.legalName}</h1>
-            <span style={{ fontFamily: 'monospace', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
-              ({vendor.vendorCode})
-            </span>
-            <StatusBadge status={vendor.status} />
+      <ControlStrip
+        breadcrumbs={['ProcureX', 'Vendors', vendor.legalName]}
+        title={vendor.legalName}
+        actions={
+          <div className="d-flex align-items-center gap-2">
+            <button
+              onClick={() => navigate('/vendors')}
+              className="btn-px btn-px-ghost btn-px-sm"
+            >
+              <ArrowLeft size={14} className="me-1" /> Directory
+            </button>
+            {vendor.status === 'ACTIVE' ? (
+              <button
+                className="btn-px btn-px-danger btn-px-sm"
+                onClick={() => {
+                  setTargetStatus('SUSPENDED');
+                  setShowStatusModal(true);
+                }}
+                id="btn-suspend-vendor"
+              >
+                Suspend vendor
+              </button>
+            ) : (
+              <button
+                className="btn-px btn-px-primary btn-px-sm"
+                onClick={() => {
+                  setTargetStatus('ACTIVE');
+                  setShowStatusModal(true);
+                }}
+                id="btn-activate-vendor"
+              >
+                Activate vendor
+              </button>
+            )}
           </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          {vendor.status === 'ACTIVE' ? (
-            <button
-              className="btn btn-danger"
-              onClick={() => {
-                setTargetStatus('SUSPENDED');
-                setShowStatusModal(true);
-              }}
-              id="btn-suspend-vendor"
-            >
-              Suspend Vendor
-            </button>
-          ) : (
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                setTargetStatus('ACTIVE');
-                setShowStatusModal(true);
-              }}
-              id="btn-activate-vendor"
-            >
-              Activate Vendor
-            </button>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       {error && (
-        <div className="alert alert-danger" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#fee2e2', color: '#991b1b', borderRadius: '4px' }}>
-          {error}
+        <div className="alert-px alert-px-danger mb-4" role="alert">
+          <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="alert alert-success" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: '4px' }}>
-          {success}
+        <div className="alert-px alert-px-success mb-4" role="status">
+          <CheckCircle2 size={18} className="me-2 text-success flex-shrink-0" />
+          <span>{success}</span>
         </div>
       )}
 
       {/* Suspended Warning Banner */}
       {vendor.status === 'SUSPENDED' && (
-        <div className="alert alert-warning" style={{ marginBottom: '1.5rem', padding: '1rem', background: '#fef3c7', color: '#92400e', borderRadius: '6px', border: '1px solid #fde68a' }}>
-          <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>⚠️ Vendor is Suspended (FR-VEN-010)</div>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>
-            All commercial transactions, quotation invitations, and purchase order awards for this vendor are strictly blocked by the system.
-          </p>
+        <div className="alert-px alert-px-warning mb-4 d-flex align-items-start gap-2">
+          <AlertTriangle size={18} className="mt-0.5 flex-shrink-0 text-warning" />
+          <div>
+            <div className="fw-semibold">Vendor is suspended (FR-VEN-010)</div>
+            <div className="small">
+              All commercial transactions, quotation invitations, and purchase order awards for this vendor are strictly blocked by the system.
+            </div>
+          </div>
         </div>
       )}
 
       {/* Main Grid: Master Data & Bank Details */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+      <div className="row g-4 mb-4">
         {/* Master Commercial Information */}
-        <div className="card" style={{ background: 'var(--color-surface)', padding: '1.25rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}>
-          <h2 style={{ fontSize: '1.1rem', margin: '0 0 1rem', borderBottom: '1px solid var(--color-border)', paddingBottom: '0.5rem' }}>
-            Commercial Entity Master
-          </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', fontSize: '0.9rem' }}>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Trade Name (DBA)</div>
-              <div style={{ fontWeight: 500, marginTop: '0.25rem' }}>{vendor.tradeName || '—'}</div>
+        <div className="col-lg-8 col-md-12">
+          <div className="surface-card p-4 h-100">
+            <div className="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
+              <h4 className="fw-semibold text-dark mb-0 d-flex align-items-center gap-2">
+                <Building2 size={18} className="text-primary" /> Commercial entity master
+              </h4>
+              <div className="d-flex align-items-center gap-2">
+                <span className="font-monospace small text-muted">
+                  {vendor.vendorCode}
+                </span>
+                <StatusBadge status={vendor.status} />
+              </div>
             </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Tax Identifier / EIN / VAT</div>
-              <div style={{ fontWeight: 600, fontFamily: 'monospace', marginTop: '0.25rem' }}>{vendor.taxId || '—'}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Business Structure</div>
-              <div style={{ fontWeight: 500, marginTop: '0.25rem' }}>{vendor.businessStructure || 'Corporation'}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Operating Currency</div>
-              <div style={{ fontWeight: 600, marginTop: '0.25rem' }}>{vendor.currency}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Commercial Payment Terms</div>
-              <div style={{ fontWeight: 500, marginTop: '0.25rem' }}>{vendor.paymentTerms}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Primary Contact Email</div>
-              <div style={{ fontWeight: 500, marginTop: '0.25rem' }}>{vendor.contactEmail}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Contact Phone</div>
-              <div style={{ fontWeight: 500, marginTop: '0.25rem' }}>{vendor.contactPhone || '—'}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' }}>Onboarding Date</div>
-              <div style={{ fontWeight: 500, marginTop: '0.25rem' }}>
-                {new Date(vendor.createdAt).toLocaleDateString()}
+
+            <div className="row g-3">
+              <div className="col-sm-6">
+                <div className="text-muted small">Trade name (DBA)</div>
+                <div className="fw-medium text-dark">{vendor.tradeName || '—'}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Tax identifier / EIN / VAT</div>
+                <div className="fw-semibold font-monospace text-dark">{vendor.taxId || '—'}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Business structure</div>
+                <div className="fw-medium text-dark">{vendor.businessStructure || 'Corporation'}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Operating currency</div>
+                <div className="fw-semibold text-dark">{vendor.currency}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Payment terms</div>
+                <div className="fw-medium text-dark">{vendor.paymentTerms}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Primary contact email</div>
+                <div className="fw-medium text-dark font-monospace small">{vendor.contactEmail}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Contact phone</div>
+                <div className="fw-medium text-dark">{vendor.contactPhone || '—'}</div>
+              </div>
+              <div className="col-sm-6">
+                <div className="text-muted small">Onboarding date</div>
+                <div className="fw-medium text-dark">
+                  {new Date(vendor.createdAt).toLocaleDateString()}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
         {/* Encrypted Bank Details Card */}
-        <div className="card" style={{ background: 'var(--color-surface)', padding: '1.25rem', borderRadius: '6px', border: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', borderBottom: '1px solid var(--color-border)', paddingBottom: '0.5rem' }}>
-              <h2 style={{ fontSize: '1.1rem', margin: 0 }}>Banking & Settlement</h2>
-              <span className="badge badge-secondary" style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem', background: 'var(--color-bg-secondary)' }}>
-                AES-256-GCM
-              </span>
-            </div>
-            {vendor.bankDetails ? (
-              <div style={{ fontSize: '0.85rem' }}>
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem' }}>Bank Name</div>
-                  <div style={{ fontWeight: 600 }}>{vendor.bankDetails.bankName}</div>
-                </div>
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem' }}>Account Holder</div>
-                  <div>{vendor.bankDetails.accountHolderName}</div>
-                </div>
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem' }}>Routing / Sort Code</div>
-                  <div style={{ fontFamily: 'monospace' }}>{vendor.bankDetails.routingNumber}</div>
-                </div>
-                <div style={{ marginBottom: '1rem' }}>
-                  <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem' }}>Account Number</div>
-                  <div style={{ fontFamily: 'monospace', fontWeight: 600, letterSpacing: '1px' }}>
-                    {vendor.bankDetails.maskedAccountNumber}
+        <div className="col-lg-4 col-md-12">
+          <div className="surface-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+              <div className="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
+                <h4 className="fw-semibold text-dark mb-0 d-flex align-items-center gap-2">
+                  <CreditCard size={18} className="text-primary" /> Banking & settlement
+                </h4>
+                <span className="badge-px badge-px-neutral font-monospace small">
+                  AES-256-GCM
+                </span>
+              </div>
+
+              {vendor.bankDetails ? (
+                <div className="small">
+                  <div className="mb-2">
+                    <div className="text-muted">Bank name</div>
+                    <div className="fw-semibold text-dark">{vendor.bankDetails.bankName}</div>
+                  </div>
+                  <div className="mb-2">
+                    <div className="text-muted">Account holder</div>
+                    <div className="text-dark">{vendor.bankDetails.accountHolderName}</div>
+                  </div>
+                  <div className="mb-2">
+                    <div className="text-muted">Routing / sort code</div>
+                    <div className="font-monospace text-dark">{vendor.bankDetails.routingNumber}</div>
+                  </div>
+                  <div className="mb-3">
+                    <div className="text-muted">Account number</div>
+                    <div className="font-monospace fw-semibold text-dark">
+                      {vendor.bankDetails.maskedAccountNumber}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem', fontStyle: 'italic' }}>
-                No banking disbursement credentials configured.
-              </p>
+              ) : (
+                <p className="text-muted small fst-italic">
+                  No banking disbursement credentials configured.
+                </p>
+              )}
+            </div>
+
+            {vendor.bankDetails && (
+              <button
+                className="btn-px btn-px-secondary w-100 mt-3"
+                onClick={handleRevealBankDetails}
+                disabled={revealingBank}
+                id="btn-reveal-bank"
+              >
+                <Lock size={14} className="me-1" />
+                {revealingBank ? 'Decrypting...' : 'Reveal full bank details'}
+              </button>
             )}
           </div>
-
-          {vendor.bankDetails && (
-            <button
-              className="btn btn-outline"
-              onClick={handleRevealBankDetails}
-              disabled={revealingBank}
-              style={{ width: '100%', fontSize: '0.85rem', marginTop: '1rem' }}
-              id="btn-reveal-bank"
-            >
-              {revealingBank ? 'Decrypting...' : '🔒 Reveal Full Bank Details'}
-            </button>
-          )}
         </div>
       </div>
 
       {/* Compliance & Regulatory Documentation Section */}
-      <div className="card" style={{ background: 'var(--color-surface)', padding: '1.25rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="surface-card p-4 mb-4">
+        <div className="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
           <div>
-            <h2 style={{ fontSize: '1.1rem', margin: 0 }}>Compliance & Regulatory Credentials</h2>
-            <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.8rem' }}>
-              Tax forms, commercial insurance certifications, and governance documents (FR-VEN-003, 004, 005).
+            <h4 className="fw-semibold text-dark mb-0 d-flex align-items-center gap-2">
+              <FileCheck size={18} className="text-primary" /> Compliance & regulatory credentials
+            </h4>
+            <p className="text-muted small mb-0 mt-1">
+              Tax forms, commercial insurance certifications, and governance documents (FR-VEN-003..005).
             </p>
           </div>
         </div>
 
         {complianceDocs.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-secondary)' }}>
+          <div className="p-4 text-center text-muted small">
             No compliance documentation submitted by this vendor yet.
           </div>
         ) : (
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-                <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Type</th>
-                <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Document Title</th>
-                <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Doc Number</th>
-                <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Expiration Date</th>
-                <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Verification</th>
-                <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--color-text-secondary)', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {complianceDocs.map((doc) => (
-                <tr key={doc.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <td style={{ padding: '0.6rem 0.75rem', fontWeight: 600 }}>{doc.documentType}</td>
-                  <td style={{ padding: '0.6rem 0.75rem' }}>{doc.documentName}</td>
-                  <td style={{ padding: '0.6rem 0.75rem', fontFamily: 'monospace' }}>{doc.documentNumber || '—'}</td>
-                  <td style={{ padding: '0.6rem 0.75rem' }}>
-                    {doc.expiryDate ? (
-                      <span style={{ color: doc.isExpired ? '#dc2626' : 'inherit', fontWeight: doc.isExpired ? 600 : 'normal' }}>
-                        {doc.expiryDate} {doc.isExpired ? '(EXPIRED)' : ''}
-                      </span>
-                    ) : (
-                      'No Expiry'
-                    )}
-                  </td>
-                  <td style={{ padding: '0.6rem 0.75rem' }}>
-                    <StatusBadge status={doc.verificationStatus} />
-                  </td>
-                  <td style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: '0.5rem' }}>
-                      {doc.verificationStatus !== 'VERIFIED' && (
-                        <button
-                          className="btn btn-sm btn-outline"
-                          onClick={() => handleVerifyDoc(doc.id, 'VERIFIED')}
-                          style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', color: '#166534' }}
-                        >
-                          Verify
-                        </button>
-                      )}
-                      {doc.verificationStatus !== 'REJECTED' && (
-                        <button
-                          className="btn btn-sm btn-outline"
-                          onClick={() => handleVerifyDoc(doc.id, 'REJECTED')}
-                          style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', color: '#991b1b' }}
-                        >
-                          Reject
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-enterprise-container">
+            <div className="table-scroll">
+              <table className="table-enterprise">
+                <thead>
+                  <tr>
+                    <th style={{ width: '130px' }}>Type</th>
+                    <th>Document title</th>
+                    <th style={{ width: '140px' }}>Doc number</th>
+                    <th style={{ width: '140px' }}>Expiration date</th>
+                    <th style={{ width: '130px' }}>Verification</th>
+                    <th style={{ width: '130px', textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {complianceDocs.map((doc) => (
+                    <tr key={doc.id}>
+                      <td className="fw-semibold text-dark">{doc.documentType}</td>
+                      <td>{doc.documentName}</td>
+                      <td>
+                        <span className="font-monospace small text-muted">
+                          {doc.documentNumber || '—'}
+                        </span>
+                      </td>
+                      <td>
+                        {doc.expiryDate ? (
+                          <span className={doc.isExpired ? 'text-danger fw-semibold' : 'text-muted small'}>
+                            {doc.expiryDate} {doc.isExpired ? '(Expired)' : ''}
+                          </span>
+                        ) : (
+                          <span className="text-muted small">No expiry</span>
+                        )}
+                      </td>
+                      <td>
+                        <StatusBadge status={doc.verificationStatus} />
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="d-inline-flex gap-1">
+                          {doc.verificationStatus !== 'VERIFIED' && (
+                            <button
+                              className="btn-px btn-px-sm btn-px-ghost text-success"
+                              onClick={() => handleVerifyDoc(doc.id, 'VERIFIED')}
+                            >
+                              Verify
+                            </button>
+                          )}
+                          {doc.verificationStatus !== 'REJECTED' && (
+                            <button
+                              className="btn-px btn-px-sm btn-px-ghost text-danger"
+                              onClick={() => handleVerifyDoc(doc.id, 'REJECTED')}
+                            >
+                              Reject
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </div>
 
       {/* Modal: Decrypted Bank Details */}
-      {showBankModal && decryptedBank && (
-        <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          <div
-            className="modal-card"
-            style={{
-              background: 'var(--color-surface)',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              width: '100%',
-              maxWidth: '480px',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
+      <ModalDialog
+        isOpen={Boolean(showBankModal && decryptedBank)}
+        title="Decrypted banking credentials"
+        subtitle="Audit notice: Decryption event recorded in immutable audit ledger."
+        onClose={() => {
+          setShowBankModal(false);
+          setDecryptedBank(null);
+        }}
+        maxWidth="480px"
+        footer={
+          <button
+            type="button"
+            className="btn-px btn-px-primary"
+            onClick={() => {
+              setShowBankModal(false);
+              setDecryptedBank(null);
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-              <span style={{ fontSize: '1.25rem' }}>🔒</span>
-              <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Decrypted Banking Credentials</h2>
-            </div>
-            <div className="alert alert-warning" style={{ background: '#fef3c7', color: '#92400e', padding: '0.6rem 0.8rem', borderRadius: '4px', fontSize: '0.75rem', marginBottom: '1rem' }}>
-              <strong>Audit Notice:</strong> This decryption event has been recorded in the immutable audit ledger with your user identity and timestamp (FR-AUD-001).
-            </div>
-
-            <div style={{ display: 'grid', gap: '0.75rem', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
-              <div>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', display: 'block' }}>Financial Institution</span>
-                <strong>{decryptedBank.bankName}</strong>
-              </div>
-              <div>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', display: 'block' }}>Account Holder Name</span>
-                <strong>{decryptedBank.accountHolderName}</strong>
-              </div>
-              <div>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', display: 'block' }}>Routing Transit Number (ABA)</span>
-                <code style={{ fontSize: '1rem', background: 'var(--color-bg-secondary)', padding: '0.2rem 0.4rem', borderRadius: '4px' }}>
-                  {decryptedBank.routingNumber}
-                </code>
-              </div>
-              <div>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.75rem', display: 'block' }}>Full Account Number</span>
-                <code style={{ fontSize: '1.1rem', fontWeight: 600, color: '#1e40af', background: '#eff6ff', padding: '0.3rem 0.5rem', borderRadius: '4px', letterSpacing: '1px' }}>
-                  {decryptedBank.accountNumber}
-                </code>
-              </div>
+            Close & clear buffer
+          </button>
+        }
+      >
+        {decryptedBank && (
+          <>
+            <div className="alert-px alert-px-warning mb-3">
+              <strong>Audit notice:</strong> This decryption event has been recorded in the immutable audit ledger with your user identity and timestamp (FR-AUD-001).
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  setShowBankModal(false);
-                  setDecryptedBank(null);
-                }}
-              >
-                Close & Clear Buffer
-              </button>
+            <div className="d-grid gap-2 small">
+              <div className="p-2 rounded bg-surface-subtle border">
+                <span className="text-muted d-block small">Financial institution</span>
+                <strong className="text-dark">{decryptedBank.bankName}</strong>
+              </div>
+              <div className="p-2 rounded bg-surface-subtle border">
+                <span className="text-muted d-block small">Account holder name</span>
+                <strong className="text-dark">{decryptedBank.accountHolderName}</strong>
+              </div>
+              <div className="p-2 rounded bg-surface-subtle border">
+                <span className="text-muted d-block small">Routing transit number (ABA)</span>
+                <span className="font-monospace fw-semibold text-dark">{decryptedBank.routingNumber}</span>
+              </div>
+              <div className="p-2 rounded bg-surface-subtle border">
+                <span className="text-muted d-block small">Full account number</span>
+                <span className="font-monospace fw-bold text-primary fs-6">{decryptedBank.accountNumber}</span>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalDialog>
 
       {/* Modal: Update Vendor Status */}
-      {showStatusModal && (
-        <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          <div
-            className="modal-card"
-            style={{
-              background: 'var(--color-surface)',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              width: '100%',
-              maxWidth: '480px',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.25rem' }}>
-              {targetStatus === 'SUSPENDED' ? 'Suspend Supplier' : 'Activate Supplier'}
-            </h2>
-            <p style={{ margin: '0 0 1rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-              {targetStatus === 'SUSPENDED'
-                ? 'Suspending this supplier will immediately revoke their ability to participate in RFQs, receive purchase orders, and fulfill transactions.'
-                : 'Activating this supplier will permit approved transactions and purchase orders.'}
-            </p>
-
-            <form onSubmit={handleUpdateStatus}>
-              <div style={{ marginBottom: '1.25rem' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
-                  Governance Reason / Audit Comment *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="State the justification for this commercial counterparty transition..."
-                  value={statusReason}
-                  onChange={(e) => setStatusReason(e.target.value)}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'inherit' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setShowStatusModal(false)}
-                  disabled={updatingStatus}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={targetStatus === 'SUSPENDED' ? 'btn btn-danger' : 'btn btn-primary'}
-                  disabled={updatingStatus}
-                >
-                  {updatingStatus ? 'Updating...' : `Confirm ${targetStatus}`}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showStatusModal}
+        title={targetStatus === 'SUSPENDED' ? 'Suspend supplier' : 'Activate supplier'}
+        subtitle={
+          targetStatus === 'SUSPENDED'
+            ? 'Suspending this supplier will immediately revoke their ability to participate in RFQs, receive purchase orders, and fulfill transactions.'
+            : 'Activating this supplier will permit approved transactions and purchase orders.'
+        }
+        onClose={() => setShowStatusModal(false)}
+        closeDisabled={updatingStatus}
+        maxWidth="480px"
+      >
+        <form onSubmit={handleUpdateStatus}>
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="vendor-status-reason">
+              Governance reason / audit comment *
+            </label>
+            <textarea
+              id="vendor-status-reason"
+              required
+              rows={3}
+              placeholder="State the justification for this commercial counterparty transition..."
+              value={statusReason}
+              onChange={(e) => setStatusReason(e.target.value)}
+              className="form-control-px"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowStatusModal(false)}
+              disabled={updatingStatus}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={targetStatus === 'SUSPENDED' ? 'btn-px btn-px-danger' : 'btn-px btn-px-primary'}
+              disabled={updatingStatus}
+            >
+              {updatingStatus ? 'Updating...' : `Confirm ${targetStatus.toLowerCase()}`}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

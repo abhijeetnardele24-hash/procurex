@@ -1,11 +1,12 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 interface ControlStripProps {
   title: string;
   subtitle?: string;
   badge?: React.ReactNode;
   actions?: React.ReactNode;
-  breadcrumbs?: Array<{ label: string; href?: string }>;
+  breadcrumbs?: Array<{ label: string; href?: string } | string>;
 }
 
 export const ControlStrip: React.FC<ControlStripProps> = ({
@@ -16,11 +17,19 @@ export const ControlStrip: React.FC<ControlStripProps> = ({
   breadcrumbs,
 }) => {
   return (
-    <div className="bg-white border-bottom px-4 py-3 mb-4">
+    <div
+      className="border-bottom px-4 py-3 mb-4"
+      style={{
+        background: 'var(--px-surface-elevated, rgba(251, 250, 247, 0.85))',
+        backdropFilter: 'blur(16px)',
+        borderBottom: '1px solid var(--px-border, rgba(51, 55, 49, 0.12))',
+      }}
+    >
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav aria-label="breadcrumb" className="mb-2">
           <ol className="breadcrumb mb-0" style={{ fontSize: '0.8125rem' }}>
-            {breadcrumbs.map((bc, idx) => {
+            {breadcrumbs.map((rawBc, idx) => {
+              const bc = typeof rawBc === 'string' ? { label: rawBc } : rawBc;
               const isLast = idx === breadcrumbs.length - 1;
               return (
                 <li
@@ -31,9 +40,9 @@ export const ControlStrip: React.FC<ControlStripProps> = ({
                   {isLast || !bc.href ? (
                     bc.label
                   ) : (
-                    <a href={bc.href} className="text-decoration-none text-secondary">
+                    <Link to={bc.href} className="text-decoration-none text-secondary">
                       {bc.label}
-                    </a>
+                    </Link>
                   )}
                 </li>
               );

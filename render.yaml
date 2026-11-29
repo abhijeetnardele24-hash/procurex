@@ -1,3 +1,6 @@
+# Render Blueprint for ProcureX Combined Single-Origin Container Deployment
+# Persistent Database Target: External Neon Serverless PostgreSQL (non-expiring free tier)
+# Do NOT provision expiring Render Free PostgreSQL here.
 services:
   - type: web
     name: procurex-app
@@ -11,16 +14,24 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
-      - key: PORT
-        value: 8080
       - key: SESSION_COOKIE_SECURE
         value: "true"
       - key: SESSION_TIMEOUT_MINUTES
         value: "30"
       - key: STORAGE_TYPE
-        value: local
-      - key: STORAGE_LOCAL_PATH
-        value: /tmp/procurex/attachments
+        value: s3
+      - key: STORAGE_ALLOW_EPHEMERAL_IN_PROD
+        value: "false"
+      - key: AWS_REGION
+        value: auto
+      - key: AWS_S3_BUCKET
+        sync: false
+      - key: AWS_S3_ENDPOINT
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_USERNAME
@@ -28,8 +39,14 @@ services:
       - key: DATABASE_PASSWORD
         sync: false
       - key: PROCUREX_BANK_ENCRYPTION_KEY
-        sync: false
+        generateValue: true
+      - key: PROCUREX_MFA_ENCRYPTION_KEY
+        generateValue: true
+      - key: APP_BASE_URL
+        value: https://procurex-app-6x4a.onrender.com
+      - key: EMAIL_ADAPTER
+        value: resend
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL
-        value: "ProcureX <onboarding@resend.dev>"
+        value: "ProcureX <notifications@procurex.io>"

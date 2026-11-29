@@ -38,7 +38,7 @@ public class UserController {
     }
 
     @PostMapping("/api/v1/users/invite")
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Map<String, Object>> inviteUser(
         @AuthenticationPrincipal User user,
         @Valid @RequestBody InviteUserRequest req
@@ -51,13 +51,13 @@ public class UserController {
     }
 
     @GetMapping("/api/v1/users/invitations")
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<List<UserInvitationDto>> listInvitations(@AuthenticationPrincipal User user) {
         return ResponseEntity.ok(userManagementService.listInvitations(user.getOrganizationId()));
     }
 
     @PostMapping("/api/v1/users/invitations/{id}/revoke")
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Void> revokeInvitation(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id
@@ -73,7 +73,7 @@ public class UserController {
     }
 
     @PatchMapping("/api/v1/users/{id}/status")
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<UserSummaryDto> updateUserStatus(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -83,7 +83,7 @@ public class UserController {
     }
 
     @PatchMapping("/api/v1/users/{id}/roles")
-    @PreAuthorize("hasRole('ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<UserSummaryDto> updateUserRoles(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,

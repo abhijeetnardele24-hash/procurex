@@ -27,7 +27,44 @@ Flyway will automatically execute migrations located in `apps/api/src/main/resou
 
 ---
 
-## 3. Starting the Backend API
+## 3. Viewing Application Data Locally
+
+The supported in-application viewer is the read-only **Administrator Data Center** at
+`http://localhost:5173/admin/data`. Sign in with the development administrator account,
+then use **Administration -> Data Center** to inspect tenant-scoped users, vendors,
+requisitions, RFQs, purchase orders, documents, and audit events. Sensitive fields are
+redacted by the API and non-administrator roles cannot access this route.
+
+For direct database inspection, use DBeaver Community or pgAdmin with these local-only
+connection values:
+
+| Setting | Value |
+| :--- | :--- |
+| Host | `localhost` |
+| Port | `5432` |
+| Database | `procurex` |
+| Username | `postgres` |
+| Password | the value supplied through `DATABASE_PASSWORD` |
+
+Do not save production or Neon credentials in a checked-in DBeaver/pgAdmin workspace.
+Use a separate read-only PostgreSQL account for any shared or hosted environment.
+
+Useful read-only verification queries:
+
+```sql
+SELECT installed_rank, version, description, success
+FROM flyway_schema_history
+ORDER BY installed_rank;
+
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+ORDER BY table_name;
+```
+
+---
+
+## 4. Starting the Backend API
 
 ```bash
 cd apps/api
@@ -38,10 +75,11 @@ cd apps/api
 The API starts on `http://localhost:8080`.
 - Health endpoint: `http://localhost:8080/actuator/health`
 - Swagger / OpenAPI UI: `http://localhost:8080/swagger-ui.html`
+- Document storage in `dev`/`test` uses `STORAGE_TYPE=local` (`./data/attachments`). Production (`prod` profile) fails closed unless `STORAGE_TYPE=s3` with `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` configured.
 
 ---
 
-## 4. Starting the Web Client (React + Vite)
+## 5. Starting the Web Client (React + Vite)
 
 ```bash
 cd apps/web
@@ -57,20 +95,19 @@ Vite is pre-configured to proxy `/api` calls to `http://localhost:8080`.
 
 ---
 
-## 5. Seed Demo Accounts (Development Profile)
+## 6. Seed Demo Accounts (Development Profile)
 
-When running with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`), seed accounts are automatically available for each persona:
+When running with the `dev` profile (`SPRING_PROFILES_ACTIVE=dev`), exactly **four canonical seed accounts** are automatically available for evaluation:
 
-| Persona | Email | Password | Role |
-| :--- | :--- | :--- | :--- |
-| System Administrator | `admin@procurex.io` | `Demo@ProcureX2026!` | `ADMINISTRATOR` |
-| Procurement Manager | `manager@procurex.io` | `Demo@ProcureX2026!` | `PROCUREMENT_MANAGER` |
-| Procurement Officer | `officer@procurex.io` | `Demo@ProcureX2026!` | `PROCUREMENT_OFFICER` |
-| Requisition Requester | `requester@procurex.io` | `Demo@ProcureX2026!` | `REQUESTER` |
-| Department Approver | `approver@procurex.io` | `Demo@ProcureX2026!` | `APPROVER` |
-| Finance Reviewer | `finance@procurex.io` | `Demo@ProcureX2026!` | `FINANCE_REVIEWER` |
-| Compliance Auditor | `auditor@procurex.io` | `Demo@ProcureX2026!` | `AUDITOR` |
-| Apex Supplies Vendor | `vendor@apexsupplies.com` | `Demo@ProcureX2026!` | `VENDOR_USER` |
+| Persona | Email | Password | Role | Responsibilities |
+| :--- | :--- | :--- | :--- | :--- |
+| **Procurement Administrator** | `admin@procurex.io` | `Demo@ProcureX2026!` | `ADMINISTRATOR` | Organization settings, user provisioning, approval matrix, vendors, catalog, sourcing, POs, and audit trail |
+| **Requester** | `requester@procurex.io` | `Demo@ProcureX2026!` | `REQUESTER` | Draft, validate, submit, and track purchase requisitions |
+| **Approver** | `approver@procurex.io` | `Demo@ProcureX2026!` | `APPROVER` | Approval inbox tasks, line-item review, decisions, and history |
+| **Vendor User** | `vendor@apexsupplies.com` | `Demo@ProcureX2026!` | `VENDOR_USER` | External supplier portal, company profile, compliance docs, RFQs, quotations, PO acknowledgement, and scorecards |
 
 > [!WARNING]
-> Demo accounts are seeded **strictly** in `dev` and `test` environments. The `prod` profile never seeds default passwords.
+> **DEVELOPMENT / DEMO CREDENTIALS ONLY**:
+> Demo accounts and default passwords are seeded **strictly** in local development (`dev`) and automated test (`test`) environments. The production `prod` profile permanently disables demo seeding and requires explicit bootstrap credentials. Legacy personas (`officer@`, `finance@`, `auditor@`) have been retired and their workflow tasks reassigned.
+>
+> For full architecture and migration details, see [docs/architecture/role-model-consolidation.md](../architecture/role-model-consolidation.md).

@@ -1,0 +1,43 @@
+// ==============================================================================
+// ProcureX Warm Precision - Motion & Transitions
+// ==============================================================================
+
+$px-duration-instant: 120ms;
+$px-duration-control: 160ms;
+$px-duration-overlay: 240ms;
+
+$px-ease-fluid: cubic-bezier(0.2, 0.8, 0.2, 1);
+$px-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+$px-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+
+:root {
+  --px-duration-instant: #{$px-duration-instant};
+  --px-duration-control: #{$px-duration-control};
+  --px-duration-overlay: #{$px-duration-overlay};
+  --px-ease-fluid: #{$px-ease-fluid};
+}
+
+// Micro-Interaction Helpers
+.transition-control {
+  transition: all $px-duration-control $px-ease-fluid;
+}
+
+.transition-instant {
+  transition: all $px-duration-instant $px-ease-fluid;
+}
+
+.transition-overlay {
+  transition: all $px-duration-overlay $px-ease-fluid;
+}
+
+// Accessible Reduced Motion Override
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

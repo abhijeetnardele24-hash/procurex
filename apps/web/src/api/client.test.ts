@@ -1,10 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { apiFetch, ApiException } from './client';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { apiFetch, ApiException, isServiceUnavailableError } from './client';
 
 describe('ProcureX API Client', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('injects X-Organization-Id header from localStorage when available', async () => {
@@ -63,5 +68,64 @@ describe('ProcureX API Client', () => {
 
     const res = await apiFetch('/api/v1/delegations/1/revoke', { method: 'POST' });
     expect(res).toEqual({});
+  });
+
+  it('throws NETWORK_ERROR (status 0) when fetch rejects with a network failure', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    let caught: unknown;
+    try {
+      await apiFetch('/api/v1/requisitions');
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ApiException);
+    expect((caught as ApiException).status).toBe(0);
+    expect((caught as ApiException).code).toBe('NETWORK_ERROR');
+    expect(isServiceUnavailableError(caught)).toBe(true);
+  });
+
+  it('throws REQUEST_TIMEOUT (504) when request exceeds timeout budget', async () => {
+    globalThis.fetch = vi.fn((_url, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal as AbortSignal;
+        signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        });
+      });
+    });
+
+    let caught: unknown;
+    try {
+      await apiFetch('/api/v1/requisitions', { timeoutMs: 15 });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ApiException);
+    expect((caught as ApiException).status).toBe(504);
+    expect((caught as ApiException).code).toBe('REQUEST_TIMEOUT');
+    expect(isServiceUnavailableError(caught)).toBe(true);
+  });
+
+  it('clears tenant storage and dispatches px:session-expired on 401 from protected endpoints', async () => {
+    localStorage.setItem('px_tenant_id', 'org-1');
+    const listener = vi.fn();
+    window.addEventListener('px:session-expired', listener);
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: () => Promise.resolve({ message: 'Session expired' }),
+    });
+
+    await expect(apiFetch('/api/v1/requisitions')).rejects.toThrow(ApiException);
+    expect(localStorage.getItem('px_tenant_id')).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    window.removeEventListener('px:session-expired', listener);
   });
 });

@@ -29,63 +29,74 @@ public class ApprovalController {
     // --- Approval Rules (FR-APR-001, FR-ADM-001) ---
 
     @PostMapping("/api/v1/approval-rules")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<ApprovalRuleResponse> createRule(
             @Valid @RequestBody ApprovalRuleCreateRequest request,
             @AuthenticationPrincipal User user
     ) {
-        ensureAuthenticated(user);
+        ensureHasRole(user, com.procurex.identity.domain.Role.ADMINISTRATOR);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(approvalService.createRule(request, user.getId()));
     }
 
     @GetMapping("/api/v1/approval-rules")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<List<ApprovalRuleResponse>> listRules(@AuthenticationPrincipal User user) {
-        ensureAuthenticated(user);
+        ensureHasRole(user, com.procurex.identity.domain.Role.ADMINISTRATOR);
         return ResponseEntity.ok(approvalService.listRules());
     }
 
     @PutMapping("/api/v1/approval-rules/{id}/status")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<ApprovalRuleResponse> updateRuleStatus(
             @PathVariable UUID id,
             @Valid @RequestBody ApprovalRuleStatusUpdateRequest request,
             @AuthenticationPrincipal User user
     ) {
-        ensureAuthenticated(user);
+        ensureHasRole(user, com.procurex.identity.domain.Role.ADMINISTRATOR);
         return ResponseEntity.ok(approvalService.updateRuleStatus(id, request.status(), user.getId()));
     }
 
     // --- Approver Tasks & Decision (FR-APR-002, FR-APR-003, FR-APR-004, FR-APR-005, FR-APR-007, FR-APR-009) ---
 
     @GetMapping("/api/v1/approval-tasks/pending")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR')")
     public ResponseEntity<List<PendingApprovalTaskResponse>> listPendingTasks(@AuthenticationPrincipal User user) {
-        ensureAuthenticated(user);
+        ensureHasAnyRole(user, com.procurex.identity.domain.Role.APPROVER, com.procurex.identity.domain.Role.ADMINISTRATOR);
         return ResponseEntity.ok(approvalService.listPendingTasksForUser(user));
     }
 
     @GetMapping("/api/v1/approval-tasks/overdue")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR')")
     public ResponseEntity<List<PendingApprovalTaskResponse>> listOverdueTasks(@AuthenticationPrincipal User user) {
-        ensureAuthenticated(user);
+        ensureHasAnyRole(user, com.procurex.identity.domain.Role.APPROVER, com.procurex.identity.domain.Role.ADMINISTRATOR);
         return ResponseEntity.ok(approvalService.getOverdueTasks());
     }
 
     @PostMapping("/api/v1/approval-tasks/{id}/decision")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR', 'REQUESTER')")
     public ResponseEntity<ApprovalStepResponse> recordDecision(
             @PathVariable UUID id,
             @Valid @RequestBody ApprovalDecisionRequest request,
             @AuthenticationPrincipal User user
     ) {
-        ensureAuthenticated(user);
+        ensureHasAnyRole(user, com.procurex.identity.domain.Role.APPROVER,
+                com.procurex.identity.domain.Role.ADMINISTRATOR,
+                com.procurex.identity.domain.Role.REQUESTER);
         return ResponseEntity.ok(approvalService.recordDecision(id, request, user));
     }
 
     // --- Approval Timeline (FR-APR-006, FR-APR-010) ---
 
     @GetMapping("/api/v1/approvals/requisitions/{requisitionId}/timeline")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMINISTRATOR', 'APPROVER', 'REQUESTER')")
     public ResponseEntity<ApprovalTimelineResponse> getApprovalTimeline(
             @PathVariable UUID requisitionId,
             @AuthenticationPrincipal User user
     ) {
-        ensureAuthenticated(user);
+        ensureHasAnyRole(user, com.procurex.identity.domain.Role.ADMINISTRATOR,
+                com.procurex.identity.domain.Role.APPROVER,
+                com.procurex.identity.domain.Role.REQUESTER);
         return ResponseEntity.ok(approvalService.getApprovalTimeline(requisitionId));
     }
 
@@ -93,5 +104,22 @@ public class ApprovalController {
         if (user == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
+    }
+
+    private void ensureHasRole(User user, com.procurex.identity.domain.Role role) {
+        ensureAuthenticated(user);
+        if (!user.getRoles().contains(role)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: Required role " + role.name());
+        }
+    }
+
+    private void ensureHasAnyRole(User user, com.procurex.identity.domain.Role... roles) {
+        ensureAuthenticated(user);
+        for (com.procurex.identity.domain.Role r : roles) {
+            if (user.getRoles().contains(r)) {
+                return;
+            }
+        }
+        throw new ApiException(HttpStatus.FORBIDDEN, "Access denied: User does not have authorized role");
     }
 }

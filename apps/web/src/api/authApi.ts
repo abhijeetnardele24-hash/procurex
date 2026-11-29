@@ -49,4 +49,54 @@ export const authApi = {
     apiFetch<{ message: string }>('/api/v1/auth/logout', {
       method: 'POST',
     }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    apiFetch<{ message: string }>('/api/v1/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  enrollMfa: () =>
+    apiFetch<{ secretKey: string; otpAuthUrl: string; recoveryCodes: string[] }>('/api/v1/auth/mfa/enroll', {
+      method: 'POST',
+    }),
+
+  confirmMfa: (code: string) =>
+    apiFetch<{ message: string }>('/api/v1/auth/mfa/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  disableMfa: (currentPassword: string) =>
+    apiFetch<{ message: string }>('/api/v1/auth/mfa/disable', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword }),
+    }),
+
+  regenerateRecoveryCodes: (currentPassword: string) =>
+    apiFetch<{ recoveryCodes: string[] }>('/api/v1/auth/mfa/recovery-codes/regenerate', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword }),
+    }),
+
+  getSessions: () =>
+    apiFetch<Array<{
+      id: string;
+      ipAddress: string;
+      userAgent: string;
+      createdAt: string;
+      lastActivityAt: string;
+      expiresAt: string;
+      isCurrent: boolean;
+    }>>('/api/v1/auth/sessions'),
+
+  revokeSession: (id: string) =>
+    apiFetch<{ message: string }>(`/api/v1/auth/sessions/${id}`, {
+      method: 'DELETE',
+    }),
+
+  revokeAllSessions: () =>
+    apiFetch<{ message: string }>('/api/v1/auth/sessions/revoke-all', {
+      method: 'POST',
+    }),
 };

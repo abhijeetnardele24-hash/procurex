@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @RestController
-@RequestMapping({"/api/v1/audit-events", "/api/v1/audit/events"})
+@RequestMapping({"/api/v1/audit-events", "/api/v1/audit/events", "/api/v1/audit"})
 public class AuditController {
 
     private final AuditService auditService;
@@ -28,7 +28,7 @@ public class AuditController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('AUDITOR', 'ADMINISTRATOR')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Page<AuditEvent>> searchAuditEvents(
             @RequestParam(required = false) String eventType,
             @RequestParam(required = false) String targetType,
@@ -45,7 +45,7 @@ public class AuditController {
     }
 
     @GetMapping("/export")
-    @PreAuthorize("hasRole('AUDITOR')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public void exportAuditEvents(
             @RequestParam(required = false) String eventType,
             @RequestParam(required = false) String targetType,
@@ -74,14 +74,25 @@ public class AuditController {
                     escapeCsv(e.getTargetType()),
                     escapeCsv(e.getTargetId()),
                     escapeCsv(e.getAction()),
-                    e.getOutcome(),
-                    e.getSummary() != null ? e.getSummary().replace("\"", "\"\"") : ""
+                    escapeCsv(e.getOutcome()),
+                    sanitizeCsvFormula(e.getSummary()).replace("\"", "\"\"")
             );
         }
         writer.flush();
     }
 
     private String escapeCsv(String val) {
-        return val != null ? val.replace(",", " ") : "";
+        return sanitizeCsvFormula(val).replace(",", " ").replace("\"", "\"\"");
+    }
+
+    private String sanitizeCsvFormula(String val) {
+        if (val == null || val.isEmpty()) {
+            return "";
+        }
+        char c = val.charAt(0);
+        if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r') {
+            return "'" + val;
+        }
+        return val;
     }
 }

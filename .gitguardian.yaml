@@ -1,0 +1,8 @@
+version: 2
+secret:
+  ignored_paths:
+    - "**/test/**"
+    - "docs/traceability/full-product.csv"
+  ignored_matches:
+    - name: Commit SHA hash in traceability matrix
+      match: bfec713ab0fe65160466b59f3fd0dda2f843b3ba

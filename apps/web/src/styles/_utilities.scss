@@ -1,0 +1,420 @@
+// ==============================================================================
+// ProcureX Warm Precision - Enterprise Utilities & Component Styles
+// ==============================================================================
+@use "tokens" as *;
+@use "materials" as *;
+@use "motion" as *;
+
+// 1. Numerical & Tabular Data
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.num-currency {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.num-qty {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.num-id {
+  font-family: $px-font-mono;
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  color: $px-text-secondary;
+}
+
+// 2. Enterprise Table Standards (Section 11)
+.table-enterprise-container {
+  background-color: $px-surface-content;
+  border: 1px solid $px-border;
+  border-radius: $px-radius-lg;
+  box-shadow: $px-shadow-sm;
+  overflow: hidden;
+  width: 100%;
+
+  .table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-enterprise {
+    width: 100%;
+    margin-bottom: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+
+    thead th {
+      background-color: rgba(234, 227, 215, 0.45);
+      color: $px-text-secondary;
+      font-weight: 600;
+      font-size: 0.8125rem;
+      text-transform: none; // Rule: Sentence case only, no uppercase!
+      letter-spacing: 0;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid $px-border;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+
+      &.col-num {
+        text-align: right;
+      }
+    }
+
+    tbody tr {
+      transition: background-color 0.12s ease;
+
+      &:hover {
+        background-color: rgba(234, 227, 215, 0.25);
+      }
+
+      &.row-selected {
+        background-color: rgba(25, 92, 74, 0.06);
+      }
+
+      td {
+        padding: 0.75rem 1rem;
+        height: 48px;
+        vertical-align: middle;
+        border-bottom: 1px solid $px-border;
+        font-size: 0.875rem;
+        color: $px-ink-primary;
+
+        &.col-num {
+          text-align: right;
+        }
+      }
+
+      &:last-child td {
+        border-bottom: none;
+      }
+    }
+  }
+}
+
+// 3. Button System (Section 9)
+.btn-px {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: $px-radius-md;
+  border: 1px solid transparent;
+  transition: all $px-duration-control $px-ease-fluid;
+  white-space: nowrap;
+  user-select: none;
+  line-height: 1;
+
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px $px-pine-focus-ring;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+
+  // Sizes
+  &.btn-px-sm {
+    height: 36px;
+    padding: 0 0.75rem;
+    font-size: 0.8125rem;
+    border-radius: $px-radius-sm;
+  }
+
+  &.btn-px-md {
+    height: 40px;
+    padding: 0 1rem;
+    font-size: 0.875rem;
+    border-radius: $px-radius-md;
+  }
+
+  &.btn-px-lg {
+    height: 44px;
+    padding: 0 1.25rem;
+    font-size: 0.9375rem;
+    border-radius: $px-radius-lg;
+  }
+
+  // 1. Primary Action - Deep Pine
+  &.btn-px-primary {
+    background-color: $px-pine-primary;
+    color: #FFFFFF;
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      background-color: $px-pine-hover;
+      color: #FFFFFF;
+    }
+
+    &:active:not(:disabled) {
+      background-color: $px-pine-pressed;
+    }
+  }
+
+  // 2. Secondary Action - Translucent Warm Surface
+  &.btn-px-secondary {
+    background-color: $px-surface-content;
+    color: $px-ink-primary;
+    border-color: $px-border-strong;
+
+    &:hover:not(:disabled) {
+      background-color: #FFFFFF;
+      border-color: rgba(51, 55, 49, 0.4);
+      color: $px-ink-primary;
+    }
+  }
+
+  // 3. Quiet / Ghost Action
+  &.btn-px-quiet,
+  &.btn-px-ghost {
+    background-color: transparent;
+    color: $px-text-secondary;
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      background-color: rgba(51, 55, 49, 0.06);
+      color: $px-ink-primary;
+    }
+  }
+
+  // 4. Destructive Action
+  &.btn-px-danger {
+    background-color: $px-danger;
+    color: #FFFFFF;
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      background-color: #93332D;
+      color: #FFFFFF;
+    }
+
+    &:focus-visible {
+      box-shadow: 0 0 0 3px rgba(168, 59, 53, 0.28);
+    }
+  }
+
+  // 5. Success / Approval Confirmation
+  &.btn-px-success {
+    background-color: $px-success;
+    color: #FFFFFF;
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      background-color: #1F6647;
+      color: #FFFFFF;
+    }
+
+    &:focus-visible {
+      box-shadow: 0 0 0 3px rgba(39, 122, 85, 0.28);
+    }
+  }
+}
+
+// 4. Enterprise Form Inputs (Section 10)
+.form-label-px {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: $px-ink-primary;
+  margin-bottom: 0.375rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+
+  .required-star {
+    color: $px-danger;
+    font-size: 0.875rem;
+  }
+}
+
+.form-control-px {
+  height: 40px;
+  background-color: $px-surface-content;
+  color: $px-ink-primary;
+  border: 1px solid $px-border-strong;
+  border-radius: $px-radius-md;
+  padding: 0 0.875rem;
+  font-size: 0.875rem;
+  font-family: inherit;
+  transition: border-color $px-duration-control ease, box-shadow $px-duration-control ease;
+  width: 100%;
+
+  &:hover:not(:disabled) {
+    border-color: rgba(51, 55, 49, 0.4);
+  }
+
+  &:focus {
+    outline: none;
+    background-color: #FFFFFF;
+    border-color: $px-pine-primary;
+    box-shadow: 0 0 0 3px $px-pine-focus-ring;
+  }
+
+  &:disabled, &[readonly] {
+    background-color: rgba(234, 227, 215, 0.45);
+    color: $px-text-quiet;
+    cursor: not-allowed;
+  }
+
+  &.is-invalid {
+    border-color: $px-danger;
+
+    &:focus {
+      box-shadow: 0 0 0 3px rgba(168, 59, 53, 0.28);
+    }
+  }
+}
+
+textarea.form-control-px {
+  height: auto;
+  min-height: 80px;
+  padding: 0.625rem 0.875rem;
+  line-height: 1.5;
+}
+
+.form-error-px {
+  font-size: 0.75rem;
+  color: $px-danger;
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+// 5. Accessible Focus Rings
+:focus-visible {
+  outline: 2px solid $px-pine-primary;
+  outline-offset: 2px;
+}
+
+// 6. Liquid Glass Modal System
+.modal-backdrop-px {
+  position: fixed;
+  inset: 0;
+  background: rgba(32, 35, 31, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1050;
+  padding: 1.25rem;
+}
+
+.modal-card-px {
+  @include liquid-glass(0.96, 24px, 0.7);
+  border-radius: $px-radius-xl;
+  padding: 1.75rem;
+  width: 100%;
+  box-shadow: 0 24px 48px -12px rgba(32, 35, 31, 0.22), 0 8px 24px -4px rgba(32, 35, 31, 0.08);
+  animation: px-fade-in 0.2s $px-ease-fluid;
+}
+
+.modal-header-px {
+  margin-bottom: 1rem;
+}
+
+.modal-title-px {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: $px-ink-primary;
+  margin-bottom: 0.25rem;
+}
+
+// 7. Warm Precision Alerts
+.alert-px {
+  padding: 0.875rem 1.125rem;
+  border-radius: $px-radius-md;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 0.875rem;
+  border: 1px solid transparent;
+  line-height: 1.45;
+
+  &.alert-px-danger {
+    background-color: $px-danger-bg;
+    color: #7F231C;
+    border-color: rgba(168, 59, 53, 0.22);
+  }
+
+  &.alert-px-success {
+    background-color: $px-success-bg;
+    color: #164E35;
+    border-color: rgba(39, 122, 85, 0.22);
+  }
+
+  &.alert-px-warning {
+    background-color: $px-warning-bg;
+    color: #78350F;
+    border-color: rgba(180, 83, 9, 0.25);
+  }
+
+  &.alert-px-info {
+    background-color: $px-info-bg;
+    color: #1E3A8A;
+    border-color: rgba(53, 89, 168, 0.22);
+  }
+}
+
+// 8. Badge Utilities
+.badge-px {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+
+  &.badge-px-success {
+    background-color: $px-success-bg;
+    color: #164E35;
+    border: 1px solid rgba(39, 122, 85, 0.25);
+  }
+
+  &.badge-px-warning {
+    background-color: $px-warning-bg;
+    color: #78350F;
+    border: 1px solid rgba(180, 83, 9, 0.25);
+  }
+
+  &.badge-px-danger {
+    background-color: $px-danger-bg;
+    color: #7F231C;
+    border: 1px solid rgba(168, 59, 53, 0.25);
+  }
+
+  &.badge-px-info {
+    background-color: $px-info-bg;
+    color: #1E3A8A;
+    border: 1px solid rgba(53, 89, 168, 0.25);
+  }
+
+  &.badge-px-neutral {
+    background-color: rgba(234, 227, 215, 0.55);
+    color: $px-ink-primary;
+    border: 1px solid $px-border;
+  }
+}

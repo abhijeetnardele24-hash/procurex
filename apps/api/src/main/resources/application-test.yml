@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/procurex_test
-    username: postgres
-    password: ""
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/procurex_test}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -14,3 +14,6 @@ spring:
 procurex:
   security:
     session-cookie-secure: false
+  notification:
+    outbox:
+      enabled: false

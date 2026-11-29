@@ -38,7 +38,7 @@ public class VendorController {
 
     // Staff Invitation Endpoint
     @PostMapping("/api/v1/vendors/invite")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<Map<String, Object>> inviteVendor(
         @AuthenticationPrincipal User user,
         @Valid @RequestBody InviteVendorRequest req
@@ -52,10 +52,17 @@ public class VendorController {
 
     // List Vendors (Internal staff)
     @GetMapping("/api/v1/vendors")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'REQUESTER', 'APPROVER')")
     public ResponseEntity<List<VendorSummaryDto>> getVendors(
         @AuthenticationPrincipal User user,
         @RequestParam(required = false) String status
     ) {
+        if (user == null) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        if (user.getRoles().contains(com.procurex.identity.domain.Role.VENDOR_USER)) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.FORBIDDEN, "Vendor users are not authorized to view the vendor directory");
+        }
         return ResponseEntity.ok(vendorService.getVendors(user.getOrganizationId(), status));
     }
 
@@ -77,7 +84,7 @@ public class VendorController {
 
     // Update Vendor Master
     @PutMapping("/api/v1/vendors/{id}")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorDetailDto> updateVendorMaster(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -88,7 +95,7 @@ public class VendorController {
 
     // Transition Vendor Status (Approve, Return, Suspend, Reactivate)
     @PostMapping("/api/v1/vendors/{id}/status")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorDetailDto> transitionVendorStatus(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -107,19 +114,25 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.saveBankDetails(id, req, user.getId(), user));
     }
 
-    // Decrypt Bank Details (FINANCE_REVIEWER or ORG_ADMIN with Audit Log)
+    // Decrypt Bank Details (ADMINISTRATOR with Audit Log)
     @GetMapping("/api/v1/vendors/{id}/bank-details/decrypted")
-    @PreAuthorize("hasAnyRole('FINANCE_REVIEWER', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<DecryptedBankDetailsDto> getDecryptedBankDetails(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id
     ) {
+        if (user == null) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        if (!user.getRoles().contains(com.procurex.identity.domain.Role.ADMINISTRATOR)) {
+            throw new com.procurex.common.error.ApiException(HttpStatus.FORBIDDEN, "Only administrators may access decrypted bank details");
+        }
         return ResponseEntity.ok(vendorService.getDecryptedBankDetails(user.getOrganizationId(), id, user.getId()));
     }
 
     // Verify Document
     @PostMapping("/api/v1/vendors/{id}/documents/{docId}/verify")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<VendorDocumentDto> verifyDocument(
         @AuthenticationPrincipal User user,
         @PathVariable UUID id,
@@ -131,7 +144,7 @@ public class VendorController {
 
     // List Expiring Documents
     @GetMapping("/api/v1/vendors/documents/expiring")
-    @PreAuthorize("hasAnyRole('PROCUREMENT_OFFICER', 'PROCUREMENT_MANAGER', 'ORG_ADMIN')")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<List<VendorDocumentDto>> listExpiringDocuments(
         @AuthenticationPrincipal User user,
         @RequestParam(defaultValue = "30") int withinDays

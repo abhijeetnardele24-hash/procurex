@@ -24,7 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -97,7 +97,7 @@ class OrganizationIntegrationTest {
 
         // Create Admin User
         adminUser = new User(testOrg.getId(), "admin." + suffix + "@acme.com", passwordService.hashPassword("AdminPass123!@#"), "Alice", "Admin");
-        adminUser.setRoles(Set.of(Role.ORG_ADMIN));
+        adminUser.setRoles(Set.of(Role.ADMINISTRATOR));
         adminUser.setStatus("ACTIVE");
         adminUser = userRepository.save(adminUser);
 
@@ -187,9 +187,9 @@ class OrganizationIntegrationTest {
         InviteUserRequest inviteReq = new InviteUserRequest(
             "newjoiner." + UUID.randomUUID().toString().substring(0, 6) + "@acme.com",
             "Charlie",
-            "Buyer",
+            "Manager",
             null,
-            Set.of(Role.BUYER)
+            Set.of(Role.APPROVER)
         );
 
         String responseStr = mockMvc.perform(post("/api/v1/users/invite")
@@ -213,7 +213,7 @@ class OrganizationIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value(inviteReq.email()))
             .andExpect(jsonPath("$.status").value("ACTIVE"))
-            .andExpect(jsonPath("$.roles[0]").value("BUYER"));
+            .andExpect(jsonPath("$.roles[0]").value("APPROVER"));
 
         // Second redemption attempt rejected
         mockMvc.perform(post("/api/v1/auth/invitations/accept")

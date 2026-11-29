@@ -8,7 +8,9 @@ import com.procurex.identity.domain.User;
 import com.procurex.identity.repository.PasswordHistoryRepository;
 import com.procurex.identity.repository.UserRepository;
 import com.procurex.identity.service.PasswordService;
+import com.procurex.organization.domain.Organization;
 import com.procurex.organization.service.NumberingSequenceService;
+import com.procurex.notification.service.TransactionalEmailService;
 import com.procurex.vendor.domain.*;
 import com.procurex.vendor.dto.VendorDtos.*;
 import com.procurex.vendor.repository.*;
@@ -40,6 +42,8 @@ public class VendorService {
     private final BankEncryptionService bankEncryptionService;
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
+    private final com.procurex.organization.repository.OrganizationRepository organizationRepository;
+    private final TransactionalEmailService transactionalEmailService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public VendorService(
@@ -53,7 +57,27 @@ public class VendorService {
         PasswordHistoryRepository passwordHistoryRepository,
         BankEncryptionService bankEncryptionService,
         NumberingSequenceService numberingSequenceService,
-        AuditService auditService
+        AuditService auditService,
+        com.procurex.organization.repository.OrganizationRepository organizationRepository
+    ) {
+        this(vendorRepository, invitationRepository, vendorUserRepository, documentRepository, bankDetailsRepository, userRepository, passwordService, passwordHistoryRepository, bankEncryptionService, numberingSequenceService, auditService, organizationRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public VendorService(
+        VendorRepository vendorRepository,
+        VendorInvitationRepository invitationRepository,
+        VendorUserRepository vendorUserRepository,
+        VendorDocumentRepository documentRepository,
+        VendorBankDetailsRepository bankDetailsRepository,
+        UserRepository userRepository,
+        PasswordService passwordService,
+        PasswordHistoryRepository passwordHistoryRepository,
+        BankEncryptionService bankEncryptionService,
+        NumberingSequenceService numberingSequenceService,
+        AuditService auditService,
+        com.procurex.organization.repository.OrganizationRepository organizationRepository,
+        TransactionalEmailService transactionalEmailService
     ) {
         this.vendorRepository = vendorRepository;
         this.invitationRepository = invitationRepository;
@@ -66,6 +90,8 @@ public class VendorService {
         this.bankEncryptionService = bankEncryptionService;
         this.numberingSequenceService = numberingSequenceService;
         this.auditService = auditService;
+        this.organizationRepository = organizationRepository;
+        this.transactionalEmailService = transactionalEmailService;
     }
 
     public record VendorInviteResult(VendorInvitationDto invitation, String rawToken) {}
@@ -101,6 +127,11 @@ public class VendorService {
             "SUCCESS",
             Map.of("email", email, "companyName", req.companyName().trim(), "expiresAt", expiresAt.toString())
         );
+
+        if (transactionalEmailService != null) {
+            String inviter = actorUserId != null ? "Administrator" : "ProcureX Operations";
+            transactionalEmailService.sendVendorInvitationEmail(organizationId, email, req.companyName().trim(), rawToken, inviter);
+        }
 
         VendorInvitationDto dto = new VendorInvitationDto(
             saved.getId(),
@@ -373,10 +404,21 @@ public class VendorService {
 
     public VendorBankDetailsDto saveBankDetails(UUID vendorId, SaveVendorBankDetailsRequest req, UUID actorUserId, User currentUser) {
         // Strict tenant isolation (FR-VEN-011)
+        Vendor vendor = vendorRepository.findByIdAndOrganizationId(vendorId, currentUser.getOrganizationId())
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found"));
+
+        Organization org = organizationRepository.findById(currentUser.getOrganizationId())
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Organization not found"));
+        if (!org.isEnableVendorBankDetails()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Vendor bank details are disabled for this organization");
+        }
+
         if (currentUser.getRoles().contains(Role.VENDOR_USER)) {
             if (!vendorUserRepository.existsByUserIdAndVendorId(currentUser.getId(), vendorId)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "You cannot update bank details for another vendor");
             }
+        } else if (!currentUser.getRoles().contains(Role.ADMINISTRATOR)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only administrators or the vendor itself may update bank details");
         }
 
         // FR-VEN-012: Encrypt account number with AES-256-GCM
@@ -409,6 +451,15 @@ public class VendorService {
     }
 
     public DecryptedBankDetailsDto getDecryptedBankDetails(UUID organizationId, UUID vendorId, UUID actorUserId) {
+        Vendor vendor = vendorRepository.findByIdAndOrganizationId(vendorId, organizationId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found"));
+
+        Organization org = organizationRepository.findById(organizationId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Organization not found"));
+        if (!org.isEnableVendorBankDetails()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Vendor bank details are disabled for this organization");
+        }
+
         VendorBankDetails details = bankDetailsRepository.findByVendorId(vendorId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Bank details not found for vendor"));
 

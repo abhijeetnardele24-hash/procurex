@@ -55,6 +55,6 @@ ENV SPRING_PROFILES_ACTIVE=prod \
     JAVA_TOOL_OPTIONS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom"
 
 HEALTHCHECK --interval=15s --timeout=5s --retries=3 --start-period=40s \
-  CMD curl -f http://localhost:8080/actuator/health/readiness || exit 1
+  CMD sh -c "curl -f http://localhost:${PORT:-8080}/actuator/health/readiness || exit 1"
 
 ENTRYPOINT ["java", "-jar", "/app/procurex.jar"]

@@ -12,6 +12,7 @@ export const RequisitionListView: React.FC = () => {
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [totalElements, setTotalElements] = useState<number>(0);
   const [page, setPage] = useState<number>(0);
   const size = 15;
@@ -25,6 +26,7 @@ export const RequisitionListView: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await requisitionApi.search({
         refNumber: refNumber || undefined,
@@ -37,8 +39,8 @@ export const RequisitionListView: React.FC = () => {
       });
       setRequisitions(res.content || []);
       setTotalElements(res.totalElements || 0);
-    } catch (err) {
-      console.error('Failed to load requisitions', err);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load requisitions. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -50,6 +52,7 @@ export const RequisitionListView: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, status, departmentId]);
 
   const handleFilterSubmit = (e: React.FormEvent) => {
@@ -82,108 +85,132 @@ export const RequisitionListView: React.FC = () => {
         breadcrumbs={[{ label: 'ProcureX' }, { label: 'Requisitions' }]}
       />
 
-      <div className="container-fluid px-4">
-        {/* Search & Filter Bar (FR-REQ-012) */}
-        <div className="card border-0 shadow-sm mb-4">
-          <div className="card-body p-3">
-            <form onSubmit={handleFilterSubmit} className="row g-2 align-items-center">
-              <div className="col-12 col-md-3">
-                <div className="input-group input-group-sm">
-                  <span className="input-group-text bg-white border-end-0 text-muted">
-                    <Search size={14} />
-                  </span>
-                  <input
-                    type="text"
-                    className="form-control border-start-0"
-                    placeholder="Search by reference #..."
-                    value={refNumber}
-                    onChange={(e) => setRefNumber(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <select
-                  className="form-select form-select-sm"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="">All Statuses</option>
-                  <option value="DRAFT">Draft</option>
-                  <option value="SUBMITTED">Submitted</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="REJECTED">Rejected</option>
-                  <option value="RETURNED_FOR_CORRECTION">Returned for Correction</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <select
-                  className="form-select form-select-sm"
-                  value={departmentId}
-                  onChange={(e) => setDepartmentId(e.target.value)}
-                >
-                  <option value="">All Departments</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <input
-                  type="number"
-                  className="form-control form-control-sm"
-                  placeholder="Min Amount ($)"
-                  value={minAmount}
-                  onChange={(e) => setMinAmount(e.target.value)}
-                />
-              </div>
-
-              <div className="col-6 col-md-2">
-                <input
-                  type="number"
-                  className="form-control form-control-sm"
-                  placeholder="Max Amount ($)"
-                  value={maxAmount}
-                  onChange={(e) => setMaxAmount(e.target.value)}
-                />
-              </div>
-
-              <div className="col-12 col-md-1 d-flex gap-1">
-                <button type="submit" className="btn btn-sm btn-secondary flex-grow-1" title="Apply filter">
-                  <Filter size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary"
-                  onClick={handleClearFilters}
-                  title="Reset filter"
-                >
-                  <RefreshCw size={14} />
-                </button>
-              </div>
-            </form>
+      <div className="container-fluid px-3 px-md-4">
+        {error && (
+          <div className="alert-px alert-px-danger mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+            <span>{error}</span>
+            <button type="button" className="btn-px btn-px-sm btn-px-secondary" onClick={loadData} disabled={loading}>
+              Retry
+            </button>
           </div>
+        )}
+        {/* Search & Filter Bar (FR-REQ-012) */}
+        <div className="card surface-card border-0 mb-4 p-3" style={{ background: '#FBFAF7' }}>
+          <form onSubmit={handleFilterSubmit} className="row g-2 align-items-center">
+            <div className="col-12 col-md-3">
+              <div className="input-group input-group-sm">
+                <span className="input-group-text border-end-0 text-muted" style={{ background: '#FFFFFF', borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}>
+                  <Search size={14} />
+                </span>
+                <input
+                  type="text"
+                  className="form-control form-control-sm border-start-0"
+                  placeholder="Search by reference #..."
+                  aria-label="Search by reference number"
+                  value={refNumber}
+                  onChange={(e) => setRefNumber(e.target.value)}
+                  style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}
+                />
+              </div>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <select
+                className="form-select form-select-sm"
+                aria-label="Filter by Status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))', background: '#FFFFFF' }}
+              >
+                <option value="">All Statuses</option>
+                <option value="DRAFT">Draft</option>
+                <option value="SUBMITTED">Submitted</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="RETURNED_FOR_CORRECTION">Returned for Correction</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <select
+                className="form-select form-select-sm"
+                aria-label="Filter by Department"
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))', background: '#FFFFFF' }}
+              >
+                <option value="">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-6 col-md-2">
+              <input
+                type="number"
+                className="form-control form-control-sm"
+                placeholder="Min Amount ($)"
+                aria-label="Minimum Amount"
+                value={minAmount}
+                onChange={(e) => setMinAmount(e.target.value)}
+                style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}
+              />
+            </div>
+
+            <div className="col-6 col-md-2">
+              <input
+                type="number"
+                className="form-control form-control-sm"
+                placeholder="Max Amount ($)"
+                aria-label="Maximum Amount"
+                value={maxAmount}
+                onChange={(e) => setMaxAmount(e.target.value)}
+                style={{ borderColor: 'var(--px-border-strong, rgba(51, 55, 49, 0.24))' }}
+              />
+            </div>
+
+            <div className="col-12 col-md-1 d-flex gap-1">
+              <button
+                type="submit"
+                className="btn btn-sm btn-px btn-px-primary flex-grow-1"
+                aria-label="Apply filter"
+                title="Apply filter"
+                style={{ height: '31px', padding: '0 0.5rem' }}
+              >
+                <Filter size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-px btn-px-secondary"
+                onClick={handleClearFilters}
+                aria-label="Reset filter"
+                title="Reset filter"
+                style={{ height: '31px', padding: '0 0.5rem' }}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
         </div>
 
-        {/* Requisitions Table */}
-        <div className="card border-0 shadow-sm">
-          <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.875rem' }}>
-              <thead className="table-light text-uppercase small text-muted border-bottom">
+        {/* Enterprise Requisitions Table */}
+        <div className="table-enterprise-container mb-4">
+          <div className="table-scroll">
+            <table className="table-enterprise">
+              <thead>
                 <tr>
                   <th scope="col" className="ps-4">Reference #</th>
                   <th scope="col">Title</th>
                   <th scope="col">Department</th>
-                  <th scope="col">Required By</th>
-                  <th scope="col" className="text-end">Total Amount</th>
+                  <th scope="col">Required by</th>
+                  <th scope="col" className="col-num">Total estimated</th>
                   <th scope="col">Version</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" className="text-end pe-4">Actions</th>
+                  <th scope="col">Workflow status</th>
+                  <th scope="col" className="col-num pe-4">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,39 +230,51 @@ export const RequisitionListView: React.FC = () => {
                 ) : (
                   requisitions.map((req) => (
                     <tr key={req.id}>
-                      <td className="ps-4 font-monospace fw-bold text-primary">
-                        <Link to={`/requisitions/${req.id}`} className="text-decoration-none">
+                      <td className="ps-4 font-monospace fw-semibold" style={{ color: 'var(--px-pine-primary, #195C4A)' }}>
+                        <Link to={`/requisitions/${req.id}`} className="text-decoration-none" style={{ color: 'inherit' }}>
                           {req.requisitionNumber}
                         </Link>
                       </td>
                       <td className="fw-medium text-dark">{req.title}</td>
                       <td className="text-secondary">{req.departmentName || 'Engineering'}</td>
-                      <td className="text-muted">{req.requiredByDate}</td>
-                      <td className="text-end fw-semibold text-dark font-monospace">
+                      <td className="text-muted" style={{ fontSize: '0.8125rem' }}>{req.requiredByDate}</td>
+                      <td className="col-num num-currency" style={{ color: 'var(--px-ink-primary, #20231F)' }}>
                         ${Number(req.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td>
-                        <span className="badge bg-light text-muted border">v{req.version}</span>
+                        <span
+                          className="badge"
+                          style={{
+                            background: 'rgba(51, 55, 49, 0.08)',
+                            color: 'var(--px-text-secondary, #626861)',
+                            border: '1px solid var(--px-border, rgba(51, 55, 49, 0.12))',
+                            fontSize: '0.72rem',
+                          }}
+                        >
+                          v{req.version}
+                        </span>
                       </td>
                       <td>
                         <StatusBadge status={req.status} />
                       </td>
-                      <td className="text-end pe-4">
-                        <div className="btn-group btn-group-sm">
+                      <td className="col-num pe-4">
+                        <div className="d-inline-flex align-items-center gap-1">
                           <Link
                             to={`/requisitions/${req.id}`}
-                            className="btn btn-outline-secondary"
+                            className="btn btn-sm btn-px btn-px-secondary"
                             title="View Details"
+                            style={{ height: '30px', padding: '0 8px' }}
                           >
-                            <Eye size={14} />
+                            <Eye size={13} />
                           </Link>
                           {(req.status === 'DRAFT' || req.status === 'RETURNED_FOR_CORRECTION') && (
                             <Link
                               to={`/requisitions/${req.id}/edit`}
-                              className="btn btn-outline-primary"
+                              className="btn btn-sm btn-px btn-px-primary"
                               title="Edit Requisition"
+                              style={{ height: '30px', padding: '0 8px' }}
                             >
-                              <Edit2 size={14} />
+                              <Edit2 size={13} />
                             </Link>
                           )}
                         </div>
@@ -248,22 +287,27 @@ export const RequisitionListView: React.FC = () => {
           </div>
 
           {/* Pagination */}
-          <div className="card-footer bg-white border-top d-flex align-items-center justify-content-between py-2 px-4">
-            <span className="small text-muted">
-              Showing Page {page + 1} of {Math.ceil(totalElements / size) || 1}
+          <div
+            className="d-flex align-items-center justify-content-between py-2 px-4 border-top"
+            style={{ background: 'rgba(234, 227, 215, 0.25)', borderColor: 'var(--px-border, rgba(51, 55, 49, 0.12))' }}
+          >
+            <span className="small text-secondary" style={{ fontSize: '0.8125rem' }}>
+              Showing Page {page + 1} of {Math.ceil(totalElements / size) || 1} ({totalElements} requisitions)
             </span>
-            <div className="btn-group btn-group-sm">
+            <div className="d-inline-flex gap-1">
               <button
-                className="btn btn-outline-secondary"
+                className="btn btn-sm btn-px btn-px-secondary"
                 disabled={page === 0}
                 onClick={() => setPage((p) => p - 1)}
+                style={{ height: '30px', fontSize: '0.8rem' }}
               >
                 Previous
               </button>
               <button
-                className="btn btn-outline-secondary"
+                className="btn btn-sm btn-px btn-px-secondary"
                 disabled={(page + 1) * size >= totalElements}
                 onClick={() => setPage((p) => p + 1)}
+                style={{ height: '30px', fontSize: '0.8rem' }}
               >
                 Next
               </button>

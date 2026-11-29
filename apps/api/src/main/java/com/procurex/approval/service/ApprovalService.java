@@ -41,6 +41,7 @@ public class ApprovalService {
     private final RequisitionRepository requisitionRepository;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final com.procurex.organization.service.DelegationService delegationService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public ApprovalService(ApprovalRuleRepository ruleRepository,
@@ -49,7 +50,8 @@ public class ApprovalService {
                            ApprovalDecisionRepository decisionRepository,
                            RequisitionRepository requisitionRepository,
                            UserRepository userRepository,
-                           AuditService auditService) {
+                           AuditService auditService,
+                           com.procurex.organization.service.DelegationService delegationService) {
         this.ruleRepository = ruleRepository;
         this.instanceRepository = instanceRepository;
         this.stepRepository = stepRepository;
@@ -57,6 +59,7 @@ public class ApprovalService {
         this.requisitionRepository = requisitionRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.delegationService = delegationService;
     }
 
     private UUID getTenantId() {
@@ -160,13 +163,13 @@ public class ApprovalService {
                 stepsToCreate.add(step);
             }
         } else {
-            // Standard fallback 2-stage workflow: Department Head (under 50k), Finance Manager (above 50k)
+            // Standard fallback 2-stage workflow: Department Level (under 50k), Executive Review (above 50k)
             Instant d1 = Instant.now().plus(3, ChronoUnit.DAYS);
-            stepsToCreate.add(new ApprovalStep(1, "Department Head Approval", "DEPARTMENT_HEAD", null, new BigDecimal("50000.00"), d1));
+            stepsToCreate.add(new ApprovalStep(1, "Department Review", "APPROVER", null, new BigDecimal("50000.00"), d1));
 
             if (requisition.getTotalAmount().compareTo(new BigDecimal("50000.00")) > 0) {
                 Instant d2 = Instant.now().plus(5, ChronoUnit.DAYS);
-                stepsToCreate.add(new ApprovalStep(2, "Finance Executive Approval", "FINANCE_REVIEWER", null, null, d2));
+                stepsToCreate.add(new ApprovalStep(2, "Executive Approval", "APPROVER", null, null, d2));
             }
         }
 
@@ -204,13 +207,13 @@ public class ApprovalService {
 
         ApprovalInstance instance = step.getInstance();
         if (!orgId.equals(instance.getOrgId())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied to task in another organization");
+            throw new ApiException(HttpStatus.NOT_FOUND, "Approval task not found");
         }
 
         Requisition requisition = requisitionRepository.findByOrgIdAndId(orgId, instance.getRequisitionId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Associated requisition not found"));
 
-        // FR-APR-005: Self-approval prevention
+        // FR-APR-005: Self-approval prevention (check first so self-approval attempts are flagged)
         if (actor.getId().equals(requisition.getRequesterId())) {
             auditService.logEvent(
                     orgId,
@@ -224,9 +227,56 @@ public class ApprovalService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Self-approval is prohibited; requesters cannot approve their own requisitions");
         }
 
+        // Only active APPROVER or ADMINISTRATOR can decide approval tasks
+        boolean isApprover = actor.getRoles().contains(Role.APPROVER);
+        boolean isAdmin = actor.getRoles().contains(Role.ADMINISTRATOR);
+        if (!isApprover && !isAdmin) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only active approvers can decide approval tasks");
+        }
+
         // Verify task is currently active
         if (!"IN_PROGRESS".equals(step.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Approval task is not currently in progress. Status: " + step.getStatus());
+        }
+
+        // Verify assignment: user must be assigned, delegated, or match approver role
+        boolean isAssigned = false;
+        if (step.getAssignedUserId() != null) {
+            if (step.getAssignedUserId().equals(actor.getId())) {
+                isAssigned = true;
+            } else if (delegationService != null && delegationService.isDelegated(orgId, step.getAssignedUserId(), actor.getId(), Instant.now())) {
+                isAssigned = true;
+            }
+        } else {
+            if (step.getApproverRole() == null || actor.getRoles().stream().anyMatch(r -> r.name().equalsIgnoreCase(step.getApproverRole())) || isAdmin) {
+                isAssigned = true;
+            }
+        }
+        if (!isAssigned) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You are not assigned to this approval task");
+        }
+
+        // Separation of duties: approver cannot approve multiple sequential stages for the same requisition
+        List<ApprovalStep> allSteps = stepRepository.findByInstanceIdOrderByStepOrderAsc(instance.getId());
+        for (ApprovalStep s : allSteps) {
+            if (s.getStepOrder() < step.getStepOrder() && "APPROVED".equalsIgnoreCase(s.getStatus())) {
+                if (s.getDecisions() != null) {
+                    for (ApprovalDecision d : s.getDecisions()) {
+                        if (actor.getId().equals(d.getActorId())) {
+                            auditService.logEvent(
+                                    orgId,
+                                    actor.getEmail(),
+                                    "SEPARATION_OF_DUTIES_BLOCKED",
+                                    "REQUISITION",
+                                    requisition.getId().toString(),
+                                    "DENIED",
+                                    Map.of("actorId", actor.getId(), "previousStepOrder", s.getStepOrder())
+                            );
+                            throw new ApiException(HttpStatus.FORBIDDEN, "Separation of duties violation: approver cannot approve multiple sequential stages for the same requisition");
+                        }
+                    }
+                }
+            }
         }
 
         // FR-APR-004: Financial authority limit check

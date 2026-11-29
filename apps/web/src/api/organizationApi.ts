@@ -43,7 +43,7 @@ export const organizationApi = {
     }),
 
   revokeDelegation: (id: string) =>
-    apiFetch<void>(`/api/v1/delegations/${id}/revoke`, {
-      method: 'POST',
+    apiFetch<void>(`/api/v1/delegations/${id}`, {
+      method: 'DELETE',
     }),
 };

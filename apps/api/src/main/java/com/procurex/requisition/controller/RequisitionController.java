@@ -108,7 +108,7 @@ public class RequisitionController {
                                                                        @Valid @RequestBody RequisitionCancelRequest request,
                                                                        @AuthenticationPrincipal User user) {
         ensureAuthenticated(user);
-        boolean isManager = user.getRoles().contains(Role.ADMINISTRATOR) || user.getRoles().contains(Role.PROCUREMENT_MANAGER);
+        boolean isManager = user.getRoles().contains(Role.ADMINISTRATOR);
         return ResponseEntity.ok(requisitionService.cancelRequisition(id, request, user.getId(), isManager));
     }
 

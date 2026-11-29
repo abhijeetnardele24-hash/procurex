@@ -8,6 +8,7 @@ import com.procurex.identity.domain.User;
 import com.procurex.identity.domain.UserSession;
 import com.procurex.identity.repository.PasswordResetTokenRepository;
 import com.procurex.identity.repository.UserRepository;
+import com.procurex.notification.service.TransactionalEmailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -30,6 +31,9 @@ public class AuthenticationService {
     private final MfaService mfaService;
     private final AuditService auditService;
     private final PasswordResetTokenRepository resetTokenRepository;
+    private final AuthRateLimiter rateLimiter;
+    private final TransactionalEmailService transactionalEmailService;
+    private boolean enforcePrivilegedMfa;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -38,18 +42,51 @@ public class AuthenticationService {
                                  SessionService sessionService,
                                  MfaService mfaService,
                                  AuditService auditService,
-                                 PasswordResetTokenRepository resetTokenRepository) {
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter) {
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null, false);
+    }
+
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter,
+                                 TransactionalEmailService transactionalEmailService) {
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, false);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter,
+                                 TransactionalEmailService transactionalEmailService,
+                                 @org.springframework.beans.factory.annotation.Value("${procurex.security.enforce-privileged-mfa:false}") boolean enforcePrivilegedMfa) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.sessionService = sessionService;
         this.mfaService = mfaService;
         this.auditService = auditService;
         this.resetTokenRepository = resetTokenRepository;
+        this.rateLimiter = rateLimiter;
+        this.transactionalEmailService = transactionalEmailService;
+        this.enforcePrivilegedMfa = enforcePrivilegedMfa;
+    }
+
+    public void setEnforcePrivilegedMfa(boolean enforcePrivilegedMfa) {
+        this.enforcePrivilegedMfa = enforcePrivilegedMfa;
     }
 
     @Transactional(noRollbackFor = ApiException.class)
     public LoginResult login(String email, String rawPassword, HttpServletRequest request, HttpServletResponse response) {
         String normalizedEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        rateLimiter.checkAndRecordLoginAttempt(request, normalizedEmail);
         Optional<User> optUser = userRepository.findByNormalizedEmail(normalizedEmail);
 
         if (optUser.isEmpty()) {
@@ -95,6 +132,18 @@ public class AuthenticationService {
             return new LoginResult(true, null, user.getId(), user.getEmail(), user.getRoles(), "MFA verification required.");
         }
 
+        // Check privileged role MFA policy
+        if (enforcePrivilegedMfa && !user.isMfaEnabled()) {
+            boolean isPrivileged = user.getRoles().contains(Role.ADMINISTRATOR) || user.getRoles().contains(Role.APPROVER);
+            if (isPrivileged) {
+                auditService.recordEvent(user.getOrganizationId(), "AUTH_MFA_MANDATED", user.getId(), user.getEmail(),
+                        user.getRoles().stream().findFirst().map(Role::name).orElse(null),
+                        "USER", user.getId().toString(), "LOGIN", "DENIED", "Privileged role requires MFA enrollment", null);
+                throw new ApiException(HttpStatus.FORBIDDEN, "MFA_ENROLLMENT_REQUIRED",
+                        "Multi-factor authentication is mandatory for privileged accounts (Administrator and Approver). Please enroll in MFA before signing in.");
+            }
+        }
+
         // Create Session
         UserSession session = sessionService.createSession(user.getId(), user.getOrganizationId(),
                 request.getRemoteAddr(), request.getHeader("User-Agent"), response);
@@ -108,16 +157,18 @@ public class AuthenticationService {
 
     @Transactional
     public LoginResult verifyMfa(UUID userId, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
+        rateLimiter.checkAndRecordMfaAttempt(request, userId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid session or user."));
 
         boolean verified = false;
 
-        // Try numeric TOTP first
+        // Try numeric TOTP first with replay protection
         try {
             int totpCode = Integer.parseInt(codeOrRecoveryCode.trim());
-            if (user.getMfaSecret() != null && mfaService.verifyCode(user.getMfaSecret(), totpCode)) {
+            if (user.getMfaSecret() != null && mfaService.verifyTotpWithReplayProtection(user, totpCode)) {
                 verified = true;
+                userRepository.save(user);
             }
         } catch (NumberFormatException ignored) {}
 
@@ -163,7 +214,15 @@ public class AuthenticationService {
 
     @Transactional
     public void requestPasswordReset(String email) {
+        requestPasswordReset(email, null);
+    }
+
+    @Transactional
+    public void requestPasswordReset(String email, HttpServletRequest request) {
         String normalized = email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+        if (request != null) {
+            rateLimiter.checkAndRecordPasswordResetAttempt(request, normalized);
+        }
         Optional<User> optUser = userRepository.findByNormalizedEmail(normalized);
 
         // Always succeed non-enumerating
@@ -180,6 +239,10 @@ public class AuthenticationService {
 
             auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_REQUESTED", user.getId(), user.getEmail(),
                     null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset requested", null);
+
+            if (transactionalEmailService != null) {
+                transactionalEmailService.sendPasswordResetEmail(user.getOrganizationId(), user.getEmail(), user.getId(), rawToken);
+            }
         }
     }
 
@@ -213,6 +276,42 @@ public class AuthenticationService {
 
         auditService.recordEvent(user.getOrganizationId(), "PASSWORD_RESET_COMPLETED", user.getId(), user.getEmail(),
                 null, "USER", user.getId().toString(), "RESET_PASSWORD", "SUCCESS", "Password reset completed and all sessions revoked", null);
+
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendPasswordChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId());
+        }
+    }
+
+    @Transactional
+    public void changePassword(User currentUser, String currentPassword, String newPassword) {
+        if (currentUser == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
+        }
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (!passwordService.matches(currentPassword, user.getPasswordHash())) {
+            auditService.recordEvent(user.getOrganizationId(), "PASSWORD_CHANGE_FAILED", user.getId(), user.getEmail(),
+                    null, "USER", user.getId().toString(), "CHANGE_PASSWORD", "FAILURE",
+                    "Current password verification failed", null);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+
+        passwordService.validatePasswordPolicy(user.getId(), newPassword);
+        String newHash = passwordService.hashPassword(newPassword);
+        user.setPasswordHash(newHash);
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
+        passwordService.recordPasswordInHistory(user.getId(), newHash);
+        auditService.recordEvent(user.getOrganizationId(), "PASSWORD_CHANGED", user.getId(), user.getEmail(),
+                null, "USER", user.getId().toString(), "CHANGE_PASSWORD", "SUCCESS",
+                "User changed account password", null);
+
+        if (transactionalEmailService != null) {
+            transactionalEmailService.sendPasswordChangedNotification(user.getOrganizationId(), user.getEmail(), user.getId());
+        }
     }
 
     @Transactional

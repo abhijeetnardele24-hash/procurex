@@ -17,8 +17,16 @@ public class SpaForwardController {
         "/reset-password",
         "/accept-invitation",
         "/vendor-register",
+        "/not-authorized",
+        "/auth/**",
         "/requisitions",
         "/requisitions/**",
+        "/rfqs",
+        "/rfqs/**",
+        "/quotations",
+        "/quotations/**",
+        "/orders",
+        "/orders/**",
         "/approvals",
         "/approvals/**",
         "/vendors",
@@ -28,7 +36,13 @@ public class SpaForwardController {
         "/organization",
         "/organization/**",
         "/audit",
-        "/audit/**"
+        "/audit/**",
+        "/reports",
+        "/reports/**",
+        "/security",
+        "/security/**",
+        "/admin/data",
+        "/admin/data/**"
     })
     public String forwardSpaRoutes() {
         return "forward:/index.html";
