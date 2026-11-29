@@ -190,9 +190,10 @@ public class NotificationService {
 
     private String sanitizeBodyText(String text) {
         if (text == null) return "";
-        // Strip sensitive credentials or authorization headers if mistakenly passed
+        // Strip sensitive authorization tokens or passwords if mistakenly passed as standalone key-value pairs
+        // Preserve URL query parameters (?token=... or &token=...) required for one-time verification links
         return text.replaceAll("(?i)password=[^&\\s]+", "password=[REDACTED]")
-                   .replaceAll("(?i)bearer\\s+[A-Za-z0-9._~+/-]+", "Bearer [REDACTED]");
+                   .replaceAll("(?i)(?<![?&])\\btoken=[^&\\s]+", "token=[REDACTED]");
     }
 
     private NotificationResponse mapNotification(Notification n) {

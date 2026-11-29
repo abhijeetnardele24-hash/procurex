@@ -153,6 +153,22 @@ class TransactionalEmailUnitTest {
     }
 
     @Test
+    void notificationServiceSanitizeBodyTextRedactsStandaloneTokensWhilePreservingUrlQueryTokens() {
+        UUID orgId = UUID.randomUUID();
+        NotificationService service = new NotificationService(null, outboxRepository, null, null);
+        service.queueEmail(orgId, "recipient@example.com", null, "TEST", "Subject",
+                "Invited to quote. Please log in. token=SECRET_TOKEN url=https://app.io/link?token=URL_TOKEN&other=1", "{}");
+
+        ArgumentCaptor<NotificationOutbox> captor = ArgumentCaptor.forClass(NotificationOutbox.class);
+        verify(outboxRepository).save(captor.capture());
+
+        String savedBody = captor.getValue().getBodyText();
+        assertThat(savedBody).doesNotContain("SECRET_TOKEN");
+        assertThat(savedBody).contains("token=[REDACTED]");
+        assertThat(savedBody).contains("url=https://app.io/link?token=URL_TOKEN&other=1");
+    }
+
+    @Test
     void authRateLimiterEnforcesPasswordResetLimit() {
         AuthRateLimiter limiter = new AuthRateLimiter(50, 20);
         MockHttpServletRequest request = new MockHttpServletRequest();
