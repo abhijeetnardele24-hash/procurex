@@ -179,6 +179,7 @@ export const PurchaseOrderListView: React.FC = () => {
                 </span>
                 <input
                   type="text"
+                  aria-label="Search by PO number or vendor"
                   className="form-control border-start-0"
                   placeholder="Search by PO number or vendor..."
                   value={searchQuery}

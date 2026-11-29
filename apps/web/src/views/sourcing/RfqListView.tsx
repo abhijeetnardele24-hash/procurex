@@ -151,6 +151,7 @@ export const RfqListView: React.FC = () => {
                 </span>
                 <input
                   type="text"
+                  aria-label="Search by RFQ number or title"
                   className="form-control border-start-0 ps-0"
                   placeholder="Search by RFQ number or title..."
                   value={searchQuery}

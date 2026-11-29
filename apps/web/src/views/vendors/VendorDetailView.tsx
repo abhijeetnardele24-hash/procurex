@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { vendorApi } from '../../api/vendorApi';
 import { Vendor, VendorComplianceDoc } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import {
   ArrowLeft,
@@ -11,7 +12,6 @@ import {
   AlertTriangle,
   AlertCircle,
   CheckCircle2,
-  X,
   CreditCard,
   FileCheck,
 } from 'lucide-react';
@@ -396,29 +396,35 @@ export const VendorDetailView: React.FC = () => {
       </div>
 
       {/* Modal: Decrypted Bank Details */}
-      {showBankModal && decryptedBank && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
-            <div className="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
-              <h3 className="modal-title-px mb-0 d-flex align-items-center gap-2">
-                <Lock size={18} className="text-primary" /> Decrypted banking credentials
-              </h3>
-              <button
-                className="btn-px btn-px-ghost btn-px-sm"
-                onClick={() => {
-                  setShowBankModal(false);
-                  setDecryptedBank(null);
-                }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
+      <ModalDialog
+        isOpen={Boolean(showBankModal && decryptedBank)}
+        title="Decrypted banking credentials"
+        subtitle="Audit notice: Decryption event recorded in immutable audit ledger."
+        onClose={() => {
+          setShowBankModal(false);
+          setDecryptedBank(null);
+        }}
+        maxWidth="480px"
+        footer={
+          <button
+            type="button"
+            className="btn-px btn-px-primary"
+            onClick={() => {
+              setShowBankModal(false);
+              setDecryptedBank(null);
+            }}
+          >
+            Close & clear buffer
+          </button>
+        }
+      >
+        {decryptedBank && (
+          <>
             <div className="alert-px alert-px-warning mb-3">
               <strong>Audit notice:</strong> This decryption event has been recorded in the immutable audit ledger with your user identity and timestamp (FR-AUD-001).
             </div>
 
-            <div className="d-grid gap-2 small mb-4">
+            <div className="d-grid gap-2 small">
               <div className="p-2 rounded bg-surface-subtle border">
                 <span className="text-muted d-block small">Financial institution</span>
                 <strong className="text-dark">{decryptedBank.bankName}</strong>
@@ -436,73 +442,58 @@ export const VendorDetailView: React.FC = () => {
                 <span className="font-monospace fw-bold text-primary fs-6">{decryptedBank.accountNumber}</span>
               </div>
             </div>
-
-            <div className="d-flex justify-content-end">
-              <button
-                className="btn-px btn-px-primary"
-                onClick={() => {
-                  setShowBankModal(false);
-                  setDecryptedBank(null);
-                }}
-              >
-                Close & clear buffer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalDialog>
 
       {/* Modal: Update Vendor Status */}
-      {showStatusModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">
-                {targetStatus === 'SUSPENDED' ? 'Suspend supplier' : 'Activate supplier'}
-              </h3>
-              <p className="text-muted small mb-0">
-                {targetStatus === 'SUSPENDED'
-                  ? 'Suspending this supplier will immediately revoke their ability to participate in RFQs, receive purchase orders, and fulfill transactions.'
-                  : 'Activating this supplier will permit approved transactions and purchase orders.'}
-              </p>
-            </div>
-
-            <form onSubmit={handleUpdateStatus}>
-              <div className="mb-4">
-                <label className="form-label-px">
-                  Governance reason / audit comment *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="State the justification for this commercial counterparty transition..."
-                  value={statusReason}
-                  onChange={(e) => setStatusReason(e.target.value)}
-                  className="form-control-px"
-                />
-              </div>
-
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn-px btn-px-ghost"
-                  onClick={() => setShowStatusModal(false)}
-                  disabled={updatingStatus}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={targetStatus === 'SUSPENDED' ? 'btn-px btn-px-danger' : 'btn-px btn-px-primary'}
-                  disabled={updatingStatus}
-                >
-                  {updatingStatus ? 'Updating...' : `Confirm ${targetStatus.toLowerCase()}`}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showStatusModal}
+        title={targetStatus === 'SUSPENDED' ? 'Suspend supplier' : 'Activate supplier'}
+        subtitle={
+          targetStatus === 'SUSPENDED'
+            ? 'Suspending this supplier will immediately revoke their ability to participate in RFQs, receive purchase orders, and fulfill transactions.'
+            : 'Activating this supplier will permit approved transactions and purchase orders.'
+        }
+        onClose={() => setShowStatusModal(false)}
+        closeDisabled={updatingStatus}
+        maxWidth="480px"
+      >
+        <form onSubmit={handleUpdateStatus}>
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="vendor-status-reason">
+              Governance reason / audit comment *
+            </label>
+            <textarea
+              id="vendor-status-reason"
+              required
+              rows={3}
+              placeholder="State the justification for this commercial counterparty transition..."
+              value={statusReason}
+              onChange={(e) => setStatusReason(e.target.value)}
+              className="form-control-px"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowStatusModal(false)}
+              disabled={updatingStatus}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={targetStatus === 'SUSPENDED' ? 'btn-px btn-px-danger' : 'btn-px btn-px-primary'}
+              disabled={updatingStatus}
+            >
+              {updatingStatus ? 'Updating...' : `Confirm ${targetStatus.toLowerCase()}`}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

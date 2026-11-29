@@ -525,6 +525,7 @@ export const RequisitionFormView: React.FC = () => {
                         <td className="ps-4 text-muted fw-bold font-monospace" style={{ fontSize: '0.8125rem' }}>#{idx + 1}</td>
                         <td>
                           <select
+                            aria-label={`Line ${idx + 1} Category`}
                             className="form-control-px"
                             value={line.categoryId}
                             onChange={(e) => handleLineChange(idx, 'categoryId', e.target.value)}
@@ -541,6 +542,7 @@ export const RequisitionFormView: React.FC = () => {
                         <td>
                           <input
                             type="text"
+                            aria-label={`Line ${idx + 1} Item Description`}
                             className="form-control-px"
                             placeholder="Detailed item description..."
                             value={line.description}
@@ -552,6 +554,7 @@ export const RequisitionFormView: React.FC = () => {
                         <td>
                           <input
                             type="number"
+                            aria-label={`Line ${idx + 1} Quantity`}
                             step="any"
                             min="0.01"
                             className="form-control-px text-end num-qty"
@@ -563,6 +566,7 @@ export const RequisitionFormView: React.FC = () => {
                         </td>
                         <td>
                           <select
+                            aria-label={`Line ${idx + 1} Unit`}
                             className="form-control-px"
                             value={line.uomId}
                             onChange={(e) => handleLineChange(idx, 'uomId', e.target.value)}
@@ -579,6 +583,7 @@ export const RequisitionFormView: React.FC = () => {
                         <td>
                           <input
                             type="number"
+                            aria-label={`Line ${idx + 1} Estimated Unit Price`}
                             step="0.01"
                             min="0.01"
                             className="form-control-px text-end num-currency"

@@ -399,9 +399,10 @@ export const QuotationEditorView: React.FC = () => {
                           <div className="fw-medium">{line.description}</div>
                           {isEditable && (
                             <div className="row g-2 mt-1">
-                              <div className="col-6">
+                              <div className="col-12 col-sm-6">
                                 <input
                                   type="text"
+                                  aria-label={`Line ${idx + 1} Part Number`}
                                   className="form-control form-control-sm"
                                   placeholder="Part Number"
                                   value={line.partNumber}
@@ -410,9 +411,10 @@ export const QuotationEditorView: React.FC = () => {
                                   }
                                 />
                               </div>
-                              <div className="col-6">
+                              <div className="col-12 col-sm-6">
                                 <input
                                   type="text"
+                                  aria-label={`Line ${idx + 1} Manufacturer`}
                                   className="form-control form-control-sm"
                                   placeholder="Manufacturer"
                                   value={line.manufacturer}
@@ -439,6 +441,7 @@ export const QuotationEditorView: React.FC = () => {
                               <span className="input-group-text">$</span>
                               <input
                                 type="number"
+                                aria-label={`Line ${idx + 1} Unit Price`}
                                 step="0.01"
                                 min="0"
                                 className="form-control"
@@ -461,6 +464,7 @@ export const QuotationEditorView: React.FC = () => {
                             <div className="input-group input-group-sm">
                               <input
                                 type="number"
+                                aria-label={`Line ${idx + 1} Lead Time Days`}
                                 min="1"
                                 className="form-control"
                                 value={line.leadTimeDays}
@@ -495,8 +499,9 @@ export const QuotationEditorView: React.FC = () => {
             <div className="card-body">
               <div className="row g-3">
                 <div className="col-md-6">
-                  <label className="form-label small fw-semibold">Payment Terms</label>
+                  <label className="form-label small fw-semibold" htmlFor="quote-payment-terms">Payment Terms</label>
                   <input
+                    id="quote-payment-terms"
                     type="text"
                     className="form-control"
                     placeholder="e.g. Net 30, Net 60, Advance 20%"
@@ -506,8 +511,9 @@ export const QuotationEditorView: React.FC = () => {
                   />
                 </div>
                 <div className="col-md-6">
-                  <label className="form-label small fw-semibold">Warranty Terms</label>
+                  <label className="form-label small fw-semibold" htmlFor="quote-warranty-terms">Warranty Terms</label>
                   <input
+                    id="quote-warranty-terms"
                     type="text"
                     className="form-control"
                     placeholder="e.g. 1 Year Manufacturer Replacement"
@@ -517,8 +523,9 @@ export const QuotationEditorView: React.FC = () => {
                   />
                 </div>
                 <div className="col-12">
-                  <label className="form-label small fw-semibold">Submission Notes</label>
+                  <label className="form-label small fw-semibold" htmlFor="quote-submission-notes">Submission Notes</label>
                   <textarea
+                    id="quote-submission-notes"
                     rows={3}
                     className="form-control"
                     placeholder="Additional remarks or commercial qualifications..."
@@ -551,9 +558,10 @@ export const QuotationEditorView: React.FC = () => {
               </div>
 
               <div className="mb-2">
-                <label className="form-label small text-muted mb-1">Taxes / Duties ({currency})</label>
+                <label className="form-label small text-muted mb-1" htmlFor="quote-tax-amount">Taxes / Duties ({currency})</label>
                 {isEditable ? (
                   <input
+                    id="quote-tax-amount"
                     type="number"
                     step="0.01"
                     min="0"
@@ -567,9 +575,10 @@ export const QuotationEditorView: React.FC = () => {
               </div>
 
               <div className="mb-3">
-                <label className="form-label small text-muted mb-1">Freight / Shipping ({currency})</label>
+                <label className="form-label small text-muted mb-1" htmlFor="quote-shipping-amount">Freight / Shipping ({currency})</label>
                 {isEditable ? (
                   <input
+                    id="quote-shipping-amount"
                     type="number"
                     step="0.01"
                     min="0"
@@ -590,9 +599,10 @@ export const QuotationEditorView: React.FC = () => {
               </div>
 
               <div className="mb-3">
-                <label className="form-label small text-muted mb-1">Quote Validity Date</label>
+                <label className="form-label small text-muted mb-1" htmlFor="quote-valid-until">Quote Validity Date</label>
                 {isEditable ? (
                   <input
+                    id="quote-valid-until"
                     type="date"
                     className="form-control form-control-sm"
                     value={validUntil}

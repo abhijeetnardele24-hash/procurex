@@ -13,9 +13,12 @@ export interface ModalDialogProps {
   titleClassName?: string;
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
  * Accessible Warm Precision Liquid Glass modal dialog with Escape handling,
- * backdrop click dismissal, initial focus, and focus restoration.
+ * Tab focus trapping, backdrop click dismissal, initial focus, and focus restoration.
  */
 export const ModalDialog: React.FC<ModalDialogProps> = ({
   isOpen,
@@ -40,9 +43,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
     const focusTimer = window.setTimeout(() => {
       const container = cardRef.current;
       if (!container) return;
-      const firstFocusable = container.querySelector<HTMLElement>(
-        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
+      const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       if (firstFocusable) {
         firstFocusable.focus();
       } else {
@@ -54,6 +55,27 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
       if (e.key === 'Escape' && !closeDisabled) {
         e.preventDefault();
         onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && cardRef.current) {
+        const focusables = Array.from(
+          cardRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => {
+          const cs = window.getComputedStyle(el);
+          return cs.display !== 'none' && cs.visibility !== 'hidden';
+        });
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === cardRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -86,7 +108,12 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         className="modal-card-px"
-        style={{ maxWidth, maxHeight: '90vh', overflowY: 'auto' }}
+        style={{
+          width: '100%',
+          maxWidth: `min(${maxWidth}, calc(100vw - 1.5rem))`,
+          maxHeight: '90vh',
+          overflowY: 'auto',
+        }}
       >
         <div className="modal-header-px d-flex align-items-start justify-content-between gap-3 border-bottom pb-3">
           <div>
@@ -97,20 +124,20 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
           </div>
           <button
             type="button"
-            className="btn-px btn-px-ghost btn-px-sm p-1"
+            className="btn-px btn-px-ghost btn-px-sm p-1 flex-shrink-0"
             onClick={onClose}
             disabled={closeDisabled}
             aria-label="Close dialog"
             style={{ minWidth: '32px', height: '32px' }}
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         <div className="py-2">{children}</div>
 
         {footer && (
-          <div className="d-flex justify-content-end gap-2 pt-3 mt-3 border-top">
+          <div className="d-flex flex-wrap justify-content-end gap-2 pt-3 mt-3 border-top">
             {footer}
           </div>
         )}
@@ -142,12 +169,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
-  const variantClass =
+  const confirmClass =
     variant === 'danger'
-      ? 'btn-px-danger'
+      ? 'btn btn-danger'
       : variant === 'success'
-      ? 'btn-px-success'
-      : 'btn-px-primary';
+      ? 'btn btn-success'
+      : 'btn btn-primary';
 
   return (
     <ModalDialog
@@ -160,7 +187,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <>
           <button
             type="button"
-            className="btn-px btn-px-sm btn-px-secondary"
+            className="btn-px btn-px-ghost"
             onClick={onCancel}
             disabled={isConfirming}
           >
@@ -168,7 +195,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </button>
           <button
             type="button"
-            className={`btn-px btn-px-sm ${variantClass}`}
+            className={confirmClass}
             onClick={onConfirm}
             disabled={isConfirming}
           >
@@ -177,7 +204,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </>
       }
     >
-      <p className="mb-0 text-dark" style={{ fontSize: '0.925rem', lineHeight: 1.5 }}>
+      <p className="text-secondary small mb-0" style={{ lineHeight: 1.55 }}>
         {message}
       </p>
     </ModalDialog>

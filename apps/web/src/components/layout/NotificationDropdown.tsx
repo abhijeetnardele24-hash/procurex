@@ -130,7 +130,13 @@ export const NotificationDropdown: React.FC = () => {
           role="region"
           aria-label="Procurement Notifications"
           className="dropdown-menu dropdown-menu-end shadow p-0 show surface-card"
-          style={{ width: '340px', maxHeight: '420px', overflowY: 'auto', right: 0 }}
+          style={{
+            width: '340px',
+            maxWidth: 'calc(100vw - 1rem)',
+            maxHeight: '420px',
+            overflowY: 'auto',
+            right: 0,
+          }}
         >
           <div
             className="p-3 border-bottom d-flex align-items-center justify-content-between"
@@ -152,9 +158,19 @@ export const NotificationDropdown: React.FC = () => {
           </div>
 
           {error && (
-            <div className="alert-px alert-px-danger m-2 py-2 px-3 small d-flex align-items-center gap-2" role="alert">
-              <AlertTriangle size={14} className="flex-shrink-0" />
-              <span>{error}</span>
+            <div className="alert-px alert-px-danger m-2 py-2 px-3 small d-flex align-items-center justify-content-between gap-2" role="alert">
+              <div className="d-flex align-items-center gap-2">
+                <AlertTriangle size={14} className="flex-shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                className="btn-px btn-px-ghost btn-px-sm flex-shrink-0"
+                onClick={loadNotifications}
+                disabled={loading}
+              >
+                Retry
+              </button>
             </div>
           )}
 
@@ -167,9 +183,8 @@ export const NotificationDropdown: React.FC = () => {
               notifications.map((n) => (
                 <div
                   key={n.id}
-                  className={`list-group-item list-group-item-action p-3 ${
-                    !n.isRead ? 'bg-light-subtle' : ''
-                  }`}
+                  className={`list-group-item list-group-item-action p-3 ${!n.isRead ? 'bg-light-subtle' : ''
+                    }`}
                   style={{ borderLeft: !n.isRead ? '3px solid var(--px-pine-primary, #195C4A)' : undefined }}
                 >
                   <div className="d-flex justify-content-between align-items-start mb-1">

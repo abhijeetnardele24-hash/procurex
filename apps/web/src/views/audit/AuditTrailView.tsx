@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { auditApi } from '../../api/auditApi';
 import { AuditEvent } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import { formatRoleLabel } from '../../utils/roles';
 import {
@@ -13,7 +14,6 @@ import {
   Shield,
   ChevronLeft,
   ChevronRight,
-  X,
   Lock,
 } from 'lucide-react';
 
@@ -123,9 +123,14 @@ export const AuditTrailView: React.FC = () => {
       />
 
       {error && (
-        <div className="alert-px alert-px-danger mb-4" role="alert">
-          <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" />
-          <span>{error}</span>
+        <div className="alert-px alert-px-danger mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+          <div className="d-flex align-items-center">
+            <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <button type="button" className="btn-px btn-px-sm btn-px-secondary" onClick={() => fetchEvents(currentPage)}>
+            Retry
+          </button>
         </div>
       )}
 
@@ -133,8 +138,9 @@ export const AuditTrailView: React.FC = () => {
       <form onSubmit={handleFilterSubmit} className="surface-card p-3 mb-4">
         <div className="row g-3 mb-3">
           <div className="col-md-2 col-sm-6">
-            <label className="form-label-px">Event type</label>
+            <label className="form-label-px" htmlFor="audit-event-type">Event type</label>
             <input
+              id="audit-event-type"
               type="text"
               placeholder="e.g., REQ_SUBMITTED"
               value={eventType}
@@ -143,8 +149,9 @@ export const AuditTrailView: React.FC = () => {
             />
           </div>
           <div className="col-md-2 col-sm-6">
-            <label className="form-label-px">Target entity</label>
+            <label className="form-label-px" htmlFor="audit-target-type">Target entity</label>
             <select
+              id="audit-target-type"
               value={targetType}
               onChange={(e) => setTargetType(e.target.value)}
               className="form-control-px"
@@ -158,8 +165,9 @@ export const AuditTrailView: React.FC = () => {
             </select>
           </div>
           <div className="col-md-3 col-sm-6">
-            <label className="form-label-px">Target identifier</label>
+            <label className="form-label-px" htmlFor="audit-target-id">Target identifier</label>
             <input
+              id="audit-target-id"
               type="text"
               placeholder="UUID or code"
               value={targetId}
@@ -168,8 +176,9 @@ export const AuditTrailView: React.FC = () => {
             />
           </div>
           <div className="col-md-2 col-sm-6">
-            <label className="form-label-px">From date/time</label>
+            <label className="form-label-px" htmlFor="audit-from-time">From date/time</label>
             <input
+              id="audit-from-time"
               type="datetime-local"
               value={fromTime}
               onChange={(e) => setFromTime(e.target.value)}
@@ -177,8 +186,9 @@ export const AuditTrailView: React.FC = () => {
             />
           </div>
           <div className="col-md-3 col-sm-6">
-            <label className="form-label-px">To date/time</label>
+            <label className="form-label-px" htmlFor="audit-to-time">To date/time</label>
             <input
+              id="audit-to-time"
               type="datetime-local"
               value={toTime}
               onChange={(e) => setToTime(e.target.value)}
@@ -308,52 +318,43 @@ export const AuditTrailView: React.FC = () => {
       )}
 
       {/* Modal: Change Payload Inspection */}
-      {selectedEvent && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '640px', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
-            <div className="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
-              <div>
-                <h3 className="modal-title-px mb-0">Audit event payload</h3>
-                <div className="small text-muted font-monospace">
-                  ID: {selectedEvent.id} • {selectedEvent.eventType}
-                </div>
-              </div>
-              <button
-                className="btn-px btn-px-ghost btn-px-sm"
-                onClick={() => setSelectedEvent(null)}
-              >
-                <X size={16} />
-              </button>
+      <ModalDialog
+        isOpen={Boolean(selectedEvent)}
+        title="Audit event payload"
+        subtitle={selectedEvent ? `ID: ${selectedEvent.id} • ${selectedEvent.eventType}` : undefined}
+        onClose={() => setSelectedEvent(null)}
+        maxWidth="640px"
+        footer={
+          <div className="w-100 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div className="small text-muted d-flex align-items-center gap-1">
+              <Lock size={13} aria-hidden="true" /> Redacted sensitive fields (FR-AUD-003)
             </div>
-
-            <div
-              className="p-3 rounded bg-surface-subtle font-monospace small mb-3 border"
-              style={{ flex: 1, overflowY: 'auto', whiteSpace: 'pre-wrap', maxHeight: '400px' }}
+            <button
+              type="button"
+              className="btn-px btn-px-primary"
+              onClick={() => setSelectedEvent(null)}
             >
-              {(() => {
-                try {
-                  const parsed = JSON.parse(selectedEvent.changePayload || '{}');
-                  return JSON.stringify(parsed, null, 2);
-                } catch {
-                  return selectedEvent.changePayload;
-                }
-              })()}
-            </div>
-
-            <div className="d-flex justify-content-between align-items-center">
-              <div className="small text-muted d-flex align-items-center gap-1">
-                <Lock size={13} /> Redacted sensitive fields (FR-AUD-003)
-              </div>
-              <button
-                className="btn-px btn-px-primary"
-                onClick={() => setSelectedEvent(null)}
-              >
-                Close
-              </button>
-            </div>
+              Close
+            </button>
           </div>
-        </div>
-      )}
+        }
+      >
+        {selectedEvent && (
+          <div
+            className="p-3 rounded bg-surface-subtle font-monospace small border"
+            style={{ overflowY: 'auto', whiteSpace: 'pre-wrap', maxHeight: '400px' }}
+          >
+            {(() => {
+              try {
+                const parsed = JSON.parse(selectedEvent.changePayload || '{}');
+                return JSON.stringify(parsed, null, 2);
+              } catch {
+                return selectedEvent.changePayload;
+              }
+            })()}
+          </div>
+        )}
+      </ModalDialog>
     </div>
   );
 };

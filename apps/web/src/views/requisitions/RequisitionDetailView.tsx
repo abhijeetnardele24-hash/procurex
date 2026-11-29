@@ -6,6 +6,7 @@ import { documentApi } from '../../api/documentApi';
 import { Requisition, ApprovalTimeline as ApprovalTimelineType, DocumentAttachment, PendingApprovalTask } from '../../types';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ApprovalTimeline } from '../../components/requisition/ApprovalTimeline';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -498,128 +499,114 @@ export const RequisitionDetailView: React.FC = () => {
       </div>
 
       {/* Cancel Requisition Modal */}
-      {cancelModalOpen && (
-        <div
-          className="modal show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(32, 35, 31, 0.45)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px', background: '#FBFAF7', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.16))' }}>
-              <div className="modal-header border-bottom py-3 px-4">
-                <h5 className="modal-title fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '1.1rem' }}>Cancel Requisition</h5>
-                <button type="button" className="btn-close" onClick={() => setCancelModalOpen(false)} />
-              </div>
-              <div className="modal-body p-4">
-                <p className="text-secondary small mb-3" style={{ fontSize: '0.84rem' }}>
-                  Cancellation is an irreversible terminal state. Please provide an explicit reason for governance and audit tracking.
-                </p>
-                <label className="form-label-px" htmlFor="cancelReason">
-                  Cancellation Reason <span className="required-star">*</span>
-                </label>
-                <textarea
-                  id="cancelReason"
-                  className="form-control-px"
-                  rows={3}
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="e.g. Project scope deprioritized by department"
-                  required
-                />
-              </div>
-              <div className="modal-footer border-top py-3 px-4">
-                <button type="button" className="btn btn-sm btn-px btn-px-secondary" onClick={() => setCancelModalOpen(false)}>
-                  Close
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-px btn-px-danger"
-                  disabled={!cancelReason.trim()}
-                  onClick={handleCancelRequisition}
-                >
-                  Confirm Cancellation
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ModalDialog
+        isOpen={cancelModalOpen}
+        title="Cancel Requisition"
+        subtitle="Provide a reason for governance and audit tracking."
+        onClose={() => setCancelModalOpen(false)}
+        maxWidth="520px"
+        footer={
+          <>
+            <button type="button" className="btn btn-sm btn-px btn-px-secondary" onClick={() => setCancelModalOpen(false)}>
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-px btn-px-danger"
+              disabled={!cancelReason.trim()}
+              onClick={handleCancelRequisition}
+            >
+              Confirm Cancellation
+            </button>
+          </>
+        }
+      >
+        <p className="text-secondary small mb-3" style={{ fontSize: '0.84rem' }}>
+          Cancellation is an irreversible terminal state. Please provide an explicit reason for governance and audit tracking.
+        </p>
+        <label className="form-label-px" htmlFor="cancelReason">
+          Cancellation Reason <span className="required-star">*</span>
+        </label>
+        <textarea
+          id="cancelReason"
+          className="form-control-px"
+          rows={3}
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          placeholder="e.g. Project scope deprioritized by department"
+          required
+        />
+      </ModalDialog>
 
       {/* Decision Modal (FR-APR-003, FR-APR-005) */}
-      {decisionModalOpen && (
-        <div
-          className="modal show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(32, 35, 31, 0.45)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px', background: '#FBFAF7', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.16))' }}>
-              <div className="modal-header border-bottom py-3 px-4">
-                <h5 className="modal-title fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '1.1rem' }}>
-                  {decisionType === 'APPROVE' && 'Approve Requisition'}
-                  {decisionType === 'REJECT' && 'Reject Requisition'}
-                  {decisionType === 'RETURN' && 'Return for Correction'}
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setDecisionModalOpen(false)} />
-              </div>
-              <div className="modal-body p-4">
-                <div className="mb-3">
-                  <label className="form-label-px">Decision Action</label>
-                  <select
-                    className="form-control-px"
-                    value={decisionType}
-                    onChange={(e: any) => setDecisionType(e.target.value)}
-                    style={{ background: '#FFFFFF' }}
-                  >
-                    <option value="APPROVE">Approve</option>
-                    <option value="RETURN">Return for Correction (Mandatory Comment)</option>
-                    <option value="REJECT">Reject (Terminal State, Mandatory Comment)</option>
-                  </select>
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label-px" htmlFor="decisionComment">
-                    Decision Remarks {decisionType !== 'APPROVE' && <span className="required-star">* (Mandatory)</span>}
-                  </label>
-                  <textarea
-                    id="decisionComment"
-                    className="form-control-px"
-                    rows={3}
-                    placeholder={
-                      decisionType === 'APPROVE'
-                        ? 'Optional approval comments...'
-                        : 'Explain required corrections or specific reasons for rejection...'
-                    }
-                    value={decisionComment}
-                    onChange={(e) => setDecisionComment(e.target.value)}
-                    required={decisionType !== 'APPROVE'}
-                  />
-                </div>
-              </div>
-              <div className="modal-footer border-top py-3 px-4">
-                <button type="button" className="btn btn-sm btn-px btn-px-secondary" onClick={() => setDecisionModalOpen(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm btn-px ${
-                    decisionType === 'APPROVE'
-                      ? 'btn-px-success'
-                      : decisionType === 'RETURN'
-                      ? 'btn-px-secondary'
-                      : 'btn-px-danger'
-                  }`}
-                  style={decisionType === 'RETURN' ? { borderColor: 'var(--px-warning, #9A650B)', color: 'var(--px-warning, #9A650B)' } : {}}
-                  disabled={decisionType !== 'APPROVE' && !decisionComment.trim()}
-                  onClick={handleRecordDecision}
-                >
-                  Record {decisionType}
-                </button>
-              </div>
-            </div>
-          </div>
+      <ModalDialog
+        isOpen={decisionModalOpen}
+        title={
+          decisionType === 'APPROVE'
+            ? 'Approve Requisition'
+            : decisionType === 'REJECT'
+            ? 'Reject Requisition'
+            : 'Return for Correction'
+        }
+        onClose={() => setDecisionModalOpen(false)}
+        maxWidth="520px"
+        footer={
+          <>
+            <button type="button" className="btn btn-sm btn-px btn-px-secondary" onClick={() => setDecisionModalOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm btn-px ${
+                decisionType === 'APPROVE'
+                  ? 'btn-px-success'
+                  : decisionType === 'RETURN'
+                  ? 'btn-px-secondary'
+                  : 'btn-px-danger'
+              }`}
+              style={decisionType === 'RETURN' ? { borderColor: 'var(--px-warning, #5C3D06)', color: 'var(--px-warning, #5C3D06)' } : {}}
+              disabled={decisionType !== 'APPROVE' && !decisionComment.trim()}
+              onClick={handleRecordDecision}
+            >
+              Record {decisionType}
+            </button>
+          </>
+        }
+      >
+        <div className="mb-3">
+          <label className="form-label-px" htmlFor="decisionActionSelect">Decision Action</label>
+          <select
+            id="decisionActionSelect"
+            className="form-control-px"
+            value={decisionType}
+            onChange={(e: any) => setDecisionType(e.target.value)}
+            style={{ background: '#FFFFFF' }}
+          >
+            <option value="APPROVE">Approve</option>
+            <option value="RETURN">Return for Correction (Mandatory Comment)</option>
+            <option value="REJECT">Reject (Terminal State, Mandatory Comment)</option>
+          </select>
         </div>
-      )}
+
+        <div className="mb-3">
+          <label className="form-label-px" htmlFor="decisionComment">
+            Decision Remarks {decisionType !== 'APPROVE' && <span className="required-star">* (Mandatory)</span>}
+          </label>
+          <textarea
+            id="decisionComment"
+            className="form-control-px"
+            rows={3}
+            placeholder={
+              decisionType === 'APPROVE'
+                ? 'Optional approval comments...'
+                : 'Explain required corrections or specific reasons for rejection...'
+            }
+            value={decisionComment}
+            onChange={(e) => setDecisionComment(e.target.value)}
+            required={decisionType !== 'APPROVE'}
+          />
+        </div>
+      </ModalDialog>
     </div>
   );
 };

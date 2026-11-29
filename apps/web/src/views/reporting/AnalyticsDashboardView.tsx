@@ -277,8 +277,9 @@ export const AnalyticsDashboardView: React.FC = () => {
               <div className="d-flex align-items-center gap-2">
                 <Filter size={15} className="text-muted" />
                 <select
+                  aria-label="Filter procurement records by status"
                   className="form-select form-select-sm"
-                  style={{ width: '180px' }}
+                  style={{ width: 'min(180px, 100%)' }}
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >

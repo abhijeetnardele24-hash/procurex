@@ -4,6 +4,7 @@ import { organizationApi } from '../../api/organizationApi';
 import { catalogApi } from '../../api/catalogApi';
 import { ApprovalRule, Department, Category } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import { formatRoleLabel } from '../../utils/roles';
 import { Plus, Shield, CheckCircle, AlertTriangle } from 'lucide-react';
@@ -271,184 +272,190 @@ export const ApprovalRulesView: React.FC = () => {
       </div>
 
       {/* Modal: Create Approval Rule */}
-      {showCreateModal && (
-        <div
-          className="modal show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(32, 35, 31, 0.45)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px', background: '#FBFAF7', border: '1px solid var(--px-border, rgba(51, 55, 49, 0.16))' }}>
-              <div className="modal-header border-bottom py-3 px-4">
-                <h5 className="modal-title fw-bold" style={{ color: 'var(--px-ink-primary, #20231F)', fontSize: '1.1rem' }}>
-                  Create Approval Rule
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setShowCreateModal(false)} />
-              </div>
-              <form onSubmit={handleCreateRule}>
-                <div className="modal-body p-4">
-                  <div className="mb-3">
-                    <label className="form-label-px">
-                      Rule Name <span className="required-star">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Budgetary Manager Review"
-                      value={newRule.name}
-                      onChange={(e) => setNewRule({ ...newRule, name: e.target.value })}
-                      className="form-control-px"
-                      style={{ background: '#FFFFFF' }}
-                    />
-                  </div>
+      <ModalDialog
+        isOpen={showCreateModal}
+        title="Create Approval Rule"
+        subtitle="Configure monetary threshold, scope, and sequence order."
+        onClose={() => setShowCreateModal(false)}
+        closeDisabled={creating}
+        maxWidth="560px"
+      >
+        <form onSubmit={handleCreateRule}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="rule-name">
+              Rule Name <span className="required-star">*</span>
+            </label>
+            <input
+              id="rule-name"
+              type="text"
+              required
+              placeholder="e.g. Budgetary Manager Review"
+              value={newRule.name}
+              onChange={(e) => setNewRule({ ...newRule, name: e.target.value })}
+              className="form-control-px"
+              style={{ background: '#FFFFFF' }}
+            />
+          </div>
 
-                  <div className="mb-3">
-                    <label className="form-label-px">Description</label>
-                    <input
-                      type="text"
-                      placeholder="Applies to expenditures exceeding capital allocation..."
-                      value={newRule.description}
-                      onChange={(e) => setNewRule({ ...newRule, description: e.target.value })}
-                      className="form-control-px"
-                      style={{ background: '#FFFFFF' }}
-                    />
-                  </div>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="rule-description">
+              Description
+            </label>
+            <input
+              id="rule-description"
+              type="text"
+              placeholder="Applies to expenditures exceeding capital allocation..."
+              value={newRule.description}
+              onChange={(e) => setNewRule({ ...newRule, description: e.target.value })}
+              className="form-control-px"
+              style={{ background: '#FFFFFF' }}
+            />
+          </div>
 
-                  <div className="row g-3 mb-3">
-                    <div className="col-6">
-                      <label className="form-label-px">
-                        Authority Role <span className="required-star">*</span>
-                      </label>
-                      <select
-                        value={newRule.approverRole}
-                        onChange={(e) => setNewRule({ ...newRule, approverRole: e.target.value })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF' }}
-                      >
-                        <option value="APPROVER">Approver</option>
-                      </select>
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label-px">
-                        Sequence Step Order <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        required
-                        value={newRule.stepOrder}
-                        onChange={(e) => setNewRule({ ...newRule, stepOrder: Number(e.target.value) })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="row g-3 mb-3">
-                    <div className="col-6">
-                      <label className="form-label-px">
-                        Minimum Amount ($) <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        required
-                        value={newRule.minAmount}
-                        onChange={(e) => setNewRule({ ...newRule, minAmount: Number(e.target.value) })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF' }}
-                      />
-                    </div>
-                    <div className="col-6">
-                      <label className="form-label-px">Maximum Amount ($)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="Unlimited"
-                        value={newRule.maxAmount}
-                        onChange={(e) => setNewRule({ ...newRule, maxAmount: e.target.value })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="row g-3 mb-2">
-                    <div className="col-4">
-                      <label className="form-label-px">Department</label>
-                      <select
-                        value={newRule.departmentId}
-                        onChange={(e) => setNewRule({ ...newRule, departmentId: e.target.value })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF', fontSize: '0.8125rem' }}
-                      >
-                        <option value="">All Depts</option>
-                        {departments.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-4">
-                      <label className="form-label-px">Category</label>
-                      <select
-                        value={newRule.categoryId}
-                        onChange={(e) => setNewRule({ ...newRule, categoryId: e.target.value })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF', fontSize: '0.8125rem' }}
-                      >
-                        <option value="">All Categories</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-4">
-                      <label className="form-label-px">
-                        SLA (Days) <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="30"
-                        required
-                        value={newRule.dueDays}
-                        onChange={(e) => setNewRule({ ...newRule, dueDays: Number(e.target.value) })}
-                        className="form-control-px"
-                        style={{ background: '#FFFFFF' }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="modal-footer border-top py-3 px-4">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-px btn-px-secondary"
-                    onClick={() => setShowCreateModal(false)}
-                    disabled={creating}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-sm btn-px btn-px-primary"
-                    disabled={creating}
-                    id="btn-submit-rule"
-                  >
-                    {creating ? 'Saving...' : 'Save Approval Rule'}
-                  </button>
-                </div>
-              </form>
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="rule-authority-role">
+                Authority Role <span className="required-star">*</span>
+              </label>
+              <select
+                id="rule-authority-role"
+                value={newRule.approverRole}
+                onChange={(e) => setNewRule({ ...newRule, approverRole: e.target.value })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF' }}
+              >
+                <option value="APPROVER">Approver</option>
+              </select>
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="rule-step-order">
+                Sequence Step Order <span className="required-star">*</span>
+              </label>
+              <input
+                id="rule-step-order"
+                type="number"
+                min="1"
+                required
+                value={newRule.stepOrder}
+                onChange={(e) => setNewRule({ ...newRule, stepOrder: Number(e.target.value) })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF' }}
+              />
             </div>
           </div>
-        </div>
-      )}
+
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="rule-min-amount">
+                Minimum Amount ($) <span className="required-star">*</span>
+              </label>
+              <input
+                id="rule-min-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                value={newRule.minAmount}
+                onChange={(e) => setNewRule({ ...newRule, minAmount: Number(e.target.value) })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF' }}
+              />
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="rule-max-amount">
+                Maximum Amount ($)
+              </label>
+              <input
+                id="rule-max-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Unlimited"
+                value={newRule.maxAmount}
+                onChange={(e) => setNewRule({ ...newRule, maxAmount: e.target.value })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF' }}
+              />
+            </div>
+          </div>
+
+          <div className="row g-3 mb-4">
+            <div className="col-12 col-sm-4">
+              <label className="form-label-px" htmlFor="rule-department">
+                Department
+              </label>
+              <select
+                id="rule-department"
+                value={newRule.departmentId}
+                onChange={(e) => setNewRule({ ...newRule, departmentId: e.target.value })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF', fontSize: '0.8125rem' }}
+              >
+                <option value="">All Depts</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12 col-sm-4">
+              <label className="form-label-px" htmlFor="rule-category">
+                Category
+              </label>
+              <select
+                id="rule-category"
+                value={newRule.categoryId}
+                onChange={(e) => setNewRule({ ...newRule, categoryId: e.target.value })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF', fontSize: '0.8125rem' }}
+              >
+                <option value="">All Categories</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12 col-sm-4">
+              <label className="form-label-px" htmlFor="rule-sla-days">
+                SLA (Days) <span className="required-star">*</span>
+              </label>
+              <input
+                id="rule-sla-days"
+                type="number"
+                min="1"
+                max="30"
+                required
+                value={newRule.dueDays}
+                onChange={(e) => setNewRule({ ...newRule, dueDays: Number(e.target.value) })}
+                className="form-control-px"
+                style={{ background: '#FFFFFF' }}
+              />
+            </div>
+          </div>
+
+          <div className="d-flex justify-content-end gap-2 pt-3 border-top">
+            <button
+              type="button"
+              className="btn btn-sm btn-px btn-px-secondary"
+              onClick={() => setShowCreateModal(false)}
+              disabled={creating}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-sm btn-px btn-px-primary"
+              disabled={creating}
+              id="btn-submit-rule"
+            >
+              {creating ? 'Saving...' : 'Save Approval Rule'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

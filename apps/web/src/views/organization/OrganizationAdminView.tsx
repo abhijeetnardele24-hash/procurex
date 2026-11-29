@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { organizationApi } from '../../api/organizationApi';
 import { Department, Location, User, Delegation } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import { PERMANENT_ROLES, getPrimaryRoleLabel } from '../../utils/roles';
 import {
@@ -460,326 +461,335 @@ export const OrganizationAdminView: React.FC = () => {
       )}
 
       {/* Modal: Invite User */}
-      {showInviteModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '520px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Invite enterprise team member</h3>
-              <p className="text-muted small mb-0">
-                Issue a tokenized enterprise onboarding invitation with role-based authorization.
+      <ModalDialog
+        isOpen={showInviteModal}
+        title="Invite enterprise team member"
+        subtitle="Issue a tokenized enterprise onboarding invitation with role-based authorization."
+        onClose={() => {
+          setShowInviteModal(false);
+          setInviteResult(null);
+        }}
+        closeDisabled={submitting}
+        maxWidth="520px"
+      >
+        {inviteResult ? (
+          <div>
+            <div className="alert-px alert-px-success mb-3">
+              <strong>User invitation created!</strong>
+              <p className="small mb-2 mt-1">
+                Share this activation link with the team member:
               </p>
+              <input
+                type="text"
+                readOnly
+                aria-label="Generated user invitation link"
+                value={inviteResult.link}
+                className="form-control-px font-monospace small"
+                onClick={(e) => (e.target as HTMLInputElement).select()}
+              />
+            </div>
+            <div className="d-flex justify-content-end">
+              <button
+                type="button"
+                className="btn-px btn-px-primary"
+                onClick={() => {
+                  setShowInviteModal(false);
+                  setInviteResult(null);
+                }}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleInviteUser}>
+            <div className="row g-3 mb-3">
+              <div className="col-12 col-sm-6">
+                <label className="form-label-px" htmlFor="org-invite-first-name">First name *</label>
+                <input
+                  id="org-invite-first-name"
+                  type="text"
+                  required
+                  value={newInvite.firstName}
+                  onChange={(e) => setNewInvite({ ...newInvite, firstName: e.target.value })}
+                  className="form-control-px"
+                />
+              </div>
+              <div className="col-12 col-sm-6">
+                <label className="form-label-px" htmlFor="org-invite-last-name">Last name *</label>
+                <input
+                  id="org-invite-last-name"
+                  type="text"
+                  required
+                  value={newInvite.lastName}
+                  onChange={(e) => setNewInvite({ ...newInvite, lastName: e.target.value })}
+                  className="form-control-px"
+                />
+              </div>
             </div>
 
-            {inviteResult ? (
-              <div>
-                <div className="alert-px alert-px-success mb-3">
-                  <strong>User invitation created!</strong>
-                  <p className="small mb-2 mt-1">
-                    Share this activation link with the team member:
-                  </p>
-                  <input
-                    type="text"
-                    readOnly
-                    value={inviteResult.link}
-                    className="form-control-px font-monospace small"
-                    onClick={(e) => (e.target as HTMLInputElement).select()}
-                  />
-                </div>
-                <div className="d-flex justify-content-end">
-                  <button
-                    className="btn-px btn-px-primary"
-                    onClick={() => {
-                      setShowInviteModal(false);
-                      setInviteResult(null);
-                    }}
-                  >
-                    Done
-                  </button>
-                </div>
+            <div className="mb-3">
+              <label className="form-label-px" htmlFor="org-invite-email">Corporate email *</label>
+              <input
+                id="org-invite-email"
+                type="email"
+                required
+                value={newInvite.email}
+                onChange={(e) => setNewInvite({ ...newInvite, email: e.target.value })}
+                className="form-control-px"
+              />
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label-px" htmlFor="org-invite-dept">Department scope</label>
+              <select
+                id="org-invite-dept"
+                value={newInvite.departmentId}
+                onChange={(e) => setNewInvite({ ...newInvite, departmentId: e.target.value })}
+                className="form-control-px"
+              >
+                <option value="">No specific department</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mb-4">
+              <div className="form-label-px">Assigned roles (select up to 3) *</div>
+              <div className="row g-2">
+                {PERMANENT_ROLES.map((r) => (
+                  <div key={r.value} className="col-12 col-sm-6">
+                    <label className="d-flex align-items-center gap-2 p-2 rounded bg-surface-subtle border mb-0" style={{ cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Assign role ${r.label}`}
+                        checked={newInvite.roles.includes(r.value)}
+                        onChange={() => toggleInviteRole(r.value)}
+                      />
+                      <span className="small fw-medium">{r.label}</span>
+                    </label>
+                  </div>
+                ))}
               </div>
-            ) : (
-              <form onSubmit={handleInviteUser}>
-                <div className="row g-3 mb-3">
-                  <div className="col-6">
-                    <label className="form-label-px">First name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newInvite.firstName}
-                      onChange={(e) => setNewInvite({ ...newInvite, firstName: e.target.value })}
-                      className="form-control-px"
-                    />
-                  </div>
-                  <div className="col-6">
-                    <label className="form-label-px">Last name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newInvite.lastName}
-                      onChange={(e) => setNewInvite({ ...newInvite, lastName: e.target.value })}
-                      className="form-control-px"
-                    />
-                  </div>
-                </div>
+            </div>
 
-                <div className="mb-3">
-                  <label className="form-label-px">Corporate email *</label>
-                  <input
-                    type="email"
-                    required
-                    value={newInvite.email}
-                    onChange={(e) => setNewInvite({ ...newInvite, email: e.target.value })}
-                    className="form-control-px"
-                  />
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label-px">Department scope</label>
-                  <select
-                    value={newInvite.departmentId}
-                    onChange={(e) => setNewInvite({ ...newInvite, departmentId: e.target.value })}
-                    className="form-control-px"
-                  >
-                    <option value="">No specific department</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} ({d.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="mb-4">
-                  <label className="form-label-px">Assigned roles (select up to 3) *</label>
-                  <div className="row g-2">
-                    {PERMANENT_ROLES.map((r) => (
-                      <div key={r.value} className="col-6">
-                        <label className="d-flex align-items-center gap-2 p-2 rounded bg-surface-subtle border mb-0" style={{ cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={newInvite.roles.includes(r.value)}
-                            onChange={() => toggleInviteRole(r.value)}
-                          />
-                          <span className="small fw-medium">{r.label}</span>
-                        </label>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="d-flex justify-content-end gap-2">
-                  <button
-                    type="button"
-                    className="btn-px btn-px-ghost"
-                    onClick={() => setShowInviteModal(false)}
-                    disabled={submitting}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-px btn-px-primary"
-                    disabled={submitting}
-                  >
-                    {submitting ? 'Sending...' : 'Send invitation'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn-px btn-px-ghost"
+                onClick={() => setShowInviteModal(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-px btn-px-primary"
+                disabled={submitting}
+              >
+                {submitting ? 'Sending...' : 'Send invitation'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
 
       {/* Modal: Create Department */}
-      {showDeptModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '440px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Add department</h3>
-              <p className="text-muted small mb-0">Create an organizational cost and operational department.</p>
-            </div>
-            <form onSubmit={handleCreateDept}>
-              <div className="mb-3">
-                <label className="form-label-px">Dept code *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., ENG, MKT, OPS"
-                  value={newDept.code}
-                  onChange={(e) => setNewDept({ ...newDept, code: e.target.value.toUpperCase() })}
-                  className="form-control-px font-monospace"
-                />
-              </div>
-              <div className="mb-4">
-                <label className="form-label-px">Department name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Engineering & Infrastructure"
-                  value={newDept.name}
-                  onChange={(e) => setNewDept({ ...newDept, name: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn-px btn-px-ghost"
-                  onClick={() => setShowDeptModal(false)}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn-px btn-px-primary"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Saving...' : 'Save department'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showDeptModal}
+        title="Add department"
+        subtitle="Create an organizational cost and operational department."
+        onClose={() => setShowDeptModal(false)}
+        closeDisabled={submitting}
+        maxWidth="440px"
+      >
+        <form onSubmit={handleCreateDept}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="org-dept-code">Dept code *</label>
+            <input
+              id="org-dept-code"
+              type="text"
+              required
+              placeholder="e.g., ENG, MKT, OPS"
+              value={newDept.code}
+              onChange={(e) => setNewDept({ ...newDept, code: e.target.value.toUpperCase() })}
+              className="form-control-px font-monospace"
+            />
           </div>
-        </div>
-      )}
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="org-dept-name">Department name *</label>
+            <input
+              id="org-dept-name"
+              type="text"
+              required
+              placeholder="e.g., Engineering & Infrastructure"
+              value={newDept.name}
+              onChange={(e) => setNewDept({ ...newDept, name: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowDeptModal(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Saving...' : 'Save department'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Modal: Create Location */}
-      {showLocModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '440px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Add operating location</h3>
-              <p className="text-muted small mb-0">Register a facility or delivery address location.</p>
-            </div>
-            <form onSubmit={handleCreateLoc}>
-              <div className="mb-3">
-                <label className="form-label-px">Location code *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., HQ-SFO, DC-ASH"
-                  value={newLoc.code}
-                  onChange={(e) => setNewLoc({ ...newLoc, code: e.target.value.toUpperCase() })}
-                  className="form-control-px font-monospace"
-                />
-              </div>
-              <div className="mb-4">
-                <label className="form-label-px">Facility / location name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., San Francisco Global Headquarters"
-                  value={newLoc.name}
-                  onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn-px btn-px-ghost"
-                  onClick={() => setShowLocModal(false)}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn-px btn-px-primary"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Saving...' : 'Save location'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showLocModal}
+        title="Add operating location"
+        subtitle="Register a facility or delivery address location."
+        onClose={() => setShowLocModal(false)}
+        closeDisabled={submitting}
+        maxWidth="440px"
+      >
+        <form onSubmit={handleCreateLoc}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="org-loc-code">Location code *</label>
+            <input
+              id="org-loc-code"
+              type="text"
+              required
+              placeholder="e.g., HQ-SFO, DC-ASH"
+              value={newLoc.code}
+              onChange={(e) => setNewLoc({ ...newLoc, code: e.target.value.toUpperCase() })}
+              className="form-control-px font-monospace"
+            />
           </div>
-        </div>
-      )}
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="org-loc-name">Facility / location name *</label>
+            <input
+              id="org-loc-name"
+              type="text"
+              required
+              placeholder="e.g., San Francisco Global Headquarters"
+              value={newLoc.name}
+              onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowLocModal(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Saving...' : 'Save location'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Modal: Create Delegation */}
-      {showDelegationModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Delegate approval authority</h3>
-              <p className="text-muted small mb-0">
-                Assign temporary signing and approval authority to a qualified peer with full dual-audit logging.
-              </p>
-            </div>
-            <form onSubmit={handleCreateDelegation}>
-              <div className="mb-3">
-                <label className="form-label-px">Designated delegate *</label>
-                <select
-                  required
-                  value={newDelegation.delegateUserId}
-                  onChange={(e) => setNewDelegation({ ...newDelegation, delegateUserId: e.target.value })}
-                  className="form-control-px"
-                >
-                  <option value="">Select Colleague</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.firstName} {u.lastName} ({u.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="row g-3 mb-3">
-                <div className="col-6">
-                  <label className="form-label-px">Start date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newDelegation.startDate}
-                    onChange={(e) => setNewDelegation({ ...newDelegation, startDate: e.target.value })}
-                    className="form-control-px"
-                  />
-                </div>
-                <div className="col-6">
-                  <label className="form-label-px">End date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newDelegation.endDate}
-                    onChange={(e) => setNewDelegation({ ...newDelegation, endDate: e.target.value })}
-                    className="form-control-px"
-                  />
-                </div>
-              </div>
-
-              <div className="mb-4">
-                <label className="form-label-px">Delegation justification *</label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="e.g., Annual leave coverage for corporate expenditures..."
-                  value={newDelegation.reason}
-                  onChange={(e) => setNewDelegation({ ...newDelegation, reason: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn-px btn-px-ghost"
-                  onClick={() => setShowDelegationModal(false)}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn-px btn-px-primary"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Registering...' : 'Confirm delegation'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showDelegationModal}
+        title="Delegate approval authority"
+        subtitle="Assign temporary signing and approval authority to a qualified peer with full dual-audit logging."
+        onClose={() => setShowDelegationModal(false)}
+        closeDisabled={submitting}
+        maxWidth="480px"
+      >
+        <form onSubmit={handleCreateDelegation}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="org-delegate-user">Designated delegate *</label>
+            <select
+              id="org-delegate-user"
+              required
+              value={newDelegation.delegateUserId}
+              onChange={(e) => setNewDelegation({ ...newDelegation, delegateUserId: e.target.value })}
+              className="form-control-px"
+            >
+              <option value="">Select Colleague</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.firstName} {u.lastName} ({u.email})
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="org-delegate-start">Start date *</label>
+              <input
+                id="org-delegate-start"
+                type="date"
+                required
+                value={newDelegation.startDate}
+                onChange={(e) => setNewDelegation({ ...newDelegation, startDate: e.target.value })}
+                className="form-control-px"
+              />
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="form-label-px" htmlFor="org-delegate-end">End date *</label>
+              <input
+                id="org-delegate-end"
+                type="date"
+                required
+                value={newDelegation.endDate}
+                onChange={(e) => setNewDelegation({ ...newDelegation, endDate: e.target.value })}
+                className="form-control-px"
+              />
+            </div>
+          </div>
+
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="org-delegate-reason">Delegation justification *</label>
+            <textarea
+              id="org-delegate-reason"
+              required
+              rows={2}
+              placeholder="e.g., Annual leave coverage for corporate expenditures..."
+              value={newDelegation.reason}
+              onChange={(e) => setNewDelegation({ ...newDelegation, reason: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowDelegationModal(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Registering...' : 'Confirm delegation'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

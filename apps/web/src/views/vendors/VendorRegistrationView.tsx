@@ -151,67 +151,71 @@ export const VendorRegistrationView: React.FC = () => {
         </div>
 
         {submitError && (
-          <div className="alert alert-danger" style={{ marginBottom: '1.5rem', padding: '1rem', background: '#fee2e2', color: '#991b1b', borderRadius: '6px', border: '1px solid #fecaca' }}>
+          <div className="alert alert-danger mb-4" role="alert" aria-live="assertive">
             <strong>Registration Error:</strong> {submitError}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="card" style={{ background: 'var(--color-surface)', padding: '2rem', borderRadius: '8px', border: '1px solid var(--color-border)', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)' }}>
-          <h2 style={{ fontSize: '1.15rem', margin: '0 0 1rem', paddingBottom: '0.5rem', borderBottom: '1px solid var(--color-border)' }}>
+        <form onSubmit={handleSubmit} className="card border-0 p-3 p-sm-4">
+          <h2 className="h5 pb-2 mb-3 border-bottom">
             1. Commercial Entity Information
           </h2>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-legal-name">
                 Legal Registered Name *
               </label>
               <input
+                id="vreg-legal-name"
                 type="text"
                 required
                 value={formData.legalName}
                 onChange={(e) => setFormData({ ...formData, legalName: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               />
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-trade-name">
                 Trade Name (DBA)
               </label>
               <input
+                id="vreg-trade-name"
                 type="text"
                 value={formData.tradeName}
                 onChange={(e) => setFormData({ ...formData, tradeName: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               />
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-tax-id">
                 Tax Identifier (EIN / VAT / TIN) *
               </label>
               <input
+                id="vreg-tax-id"
                 type="text"
                 required
                 placeholder="XX-XXXXXXX"
                 value={formData.taxId}
                 onChange={(e) => setFormData({ ...formData, taxId: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
+                className="form-control-px font-monospace"
               />
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
+              <span className="small text-secondary">
                 Duplicate tax IDs are strictly checked (FR-VEN-006).
               </span>
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-structure">
                 Business Structure *
               </label>
               <select
+                id="vreg-structure"
                 value={formData.businessStructure}
                 onChange={(e) => setFormData({ ...formData, businessStructure: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               >
                 <option value="CORPORATION">Corporation (C-Corp / S-Corp)</option>
                 <option value="LLC">Limited Liability Company (LLC)</option>
@@ -222,27 +226,29 @@ export const VendorRegistrationView: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+          <div className="row g-3 mb-4">
+            <div className="col-12 col-md-4">
+              <label className="form-label-px" htmlFor="vreg-phone">
                 Contact Phone
               </label>
               <input
+                id="vreg-phone"
                 type="tel"
                 placeholder="+1 555-0199"
                 value={formData.contactPhone}
                 onChange={(e) => setFormData({ ...formData, contactPhone: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               />
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+            <div className="col-12 col-md-4">
+              <label className="form-label-px" htmlFor="vreg-currency">
                 Operating Currency *
               </label>
               <select
+                id="vreg-currency"
                 value={formData.currency}
                 onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               >
                 <option value="USD">USD ($)</option>
                 <option value="EUR">EUR (€)</option>
@@ -250,14 +256,15 @@ export const VendorRegistrationView: React.FC = () => {
                 <option value="CAD">CAD ($)</option>
               </select>
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+            <div className="col-12 col-md-4">
+              <label className="form-label-px" htmlFor="vreg-payment-terms">
                 Payment Terms *
               </label>
               <select
+                id="vreg-payment-terms"
                 value={formData.paymentTerms}
                 onChange={(e) => setFormData({ ...formData, paymentTerms: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               >
                 <option value="NET_30">Net 30 Days</option>
                 <option value="NET_60">Net 60 Days</option>
@@ -267,71 +274,75 @@ export const VendorRegistrationView: React.FC = () => {
             </div>
           </div>
 
-          <h2 style={{ fontSize: '1.15rem', margin: '1.5rem 0 0.5rem', paddingBottom: '0.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <h2 className="h5 pb-2 mb-2 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
             <span>2. Banking & Disbursement Details</span>
-            <span style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--color-text-secondary)', background: 'var(--color-bg-secondary)', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
-              🔒 AES-256-GCM Encrypted (FR-VEN-007)
+            <span className="badge bg-secondary-subtle text-secondary fw-normal">
+              AES-256-GCM Encrypted (FR-VEN-007)
             </span>
           </h2>
-          <p style={{ margin: '0 0 1rem', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+          <p className="small text-secondary mb-3">
             Your account numbers are encrypted at rest using envelope encryption and are accessible only to authorized procurement auditors.
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+          <div className="row g-3 mb-3">
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-bank-name">
                 Financial Institution / Bank Name *
               </label>
               <input
+                id="vreg-bank-name"
                 type="text"
                 required
                 placeholder="e.g., JPMorgan Chase Bank, N.A."
                 value={formData.bankName}
                 onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               />
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-account-holder">
                 Account Holder Registered Name *
               </label>
               <input
+                id="vreg-account-holder"
                 type="text"
                 required
                 placeholder="Matches bank record legal entity"
                 value={formData.accountHolderName}
                 onChange={(e) => setFormData({ ...formData, accountHolderName: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)' }}
+                className="form-control-px"
               />
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '2rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+          <div className="row g-3 mb-4">
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-routing-number">
                 Routing Transit Number (ABA / Sort) *
               </label>
               <input
+                id="vreg-routing-number"
                 type="text"
                 required
                 maxLength={9}
                 placeholder="9-digit Routing Number"
                 value={formData.routingNumber}
                 onChange={(e) => setFormData({ ...formData, routingNumber: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
+                className="form-control-px font-monospace"
               />
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.25rem' }}>
+            <div className="col-12 col-md-6">
+              <label className="form-label-px" htmlFor="vreg-account-number">
                 Account Number *
               </label>
               <input
+                id="vreg-account-number"
                 type="text"
                 required
                 placeholder="Full Disbursement Account Number"
                 value={formData.accountNumber}
                 onChange={(e) => setFormData({ ...formData, accountNumber: e.target.value })}
-                style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--color-border)', fontFamily: 'monospace' }}
+                className="form-control-px font-monospace"
               />
             </div>
           </div>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { vendorApi } from '../../api/vendorApi';
 import { Vendor } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import {
   UserPlus,
@@ -94,9 +95,14 @@ export const VendorDirectoryView: React.FC = () => {
       />
 
       {error && (
-        <div className="alert-px alert-px-danger mb-4" role="alert">
-          <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" />
-          <span>{error}</span>
+        <div className="alert-px alert-px-danger mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+          <div className="d-flex align-items-center">
+            <AlertCircle size={18} className="me-2 text-danger flex-shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <button type="button" className="btn-px btn-px-sm btn-px-secondary" onClick={loadVendors} disabled={loading}>
+            Retry
+          </button>
         </div>
       )}
 
@@ -107,6 +113,7 @@ export const VendorDirectoryView: React.FC = () => {
             <div className="input-group-px">
               <input
                 type="text"
+                aria-label="Search vendors by legal name, code, or tax ID"
                 placeholder="Search by vendor legal name, code, or tax ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -116,6 +123,7 @@ export const VendorDirectoryView: React.FC = () => {
           </div>
           <div className="col-md-3 col-sm-12">
             <select
+              aria-label="Filter vendors by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="form-control-px"
@@ -225,92 +233,99 @@ export const VendorDirectoryView: React.FC = () => {
       )}
 
       {/* Modal: Invite Vendor */}
-      {showInviteModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '520px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Invite commercial vendor</h3>
-              <p className="text-muted small mb-0">
-                Issue a secure, time-limited self-service onboarding token.
+      <ModalDialog
+        isOpen={showInviteModal}
+        title="Invite commercial vendor"
+        subtitle="Issue a secure, time-limited self-service onboarding token."
+        onClose={() => {
+          setShowInviteModal(false);
+          setInviteResult(null);
+        }}
+        closeDisabled={inviting}
+        maxWidth="520px"
+      >
+        {inviteResult ? (
+          <div>
+            <div className="alert-px alert-px-success mb-3">
+              <strong>Vendor invitation created!</strong>
+              <p className="small mb-2 mt-1">
+                Provide this registration link to the vendor representative:
               </p>
+              <input
+                type="text"
+                readOnly
+                aria-label="Generated vendor registration link"
+                value={inviteResult.link}
+                className="form-control-px font-monospace small"
+                onClick={(e) => (e.target as HTMLInputElement).select()}
+              />
+            </div>
+            <div className="d-flex justify-content-end">
+              <button
+                type="button"
+                className="btn-px btn-px-primary"
+                onClick={() => {
+                  setShowInviteModal(false);
+                  setInviteResult(null);
+                }}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleInvite}>
+            <div className="mb-3">
+              <label className="form-label-px" htmlFor="invite-vendor-legal-name">
+                Entity legal registered name *
+              </label>
+              <input
+                id="invite-vendor-legal-name"
+                type="text"
+                required
+                placeholder="e.g., Global Industrial Supplies Inc."
+                value={inviteLegalName}
+                onChange={(e) => setInviteLegalName(e.target.value)}
+                className="form-control-px"
+              />
             </div>
 
-            {inviteResult ? (
-              <div>
-                <div className="alert-px alert-px-success mb-3">
-                  <strong>Vendor invitation created!</strong>
-                  <p className="small mb-2 mt-1">
-                    Provide this registration link to the vendor representative:
-                  </p>
-                  <input
-                    type="text"
-                    readOnly
-                    value={inviteResult.link}
-                    className="form-control-px font-monospace small"
-                    onClick={(e) => (e.target as HTMLInputElement).select()}
-                  />
-                </div>
-                <div className="d-flex justify-content-end">
-                  <button
-                    className="btn-px btn-px-primary"
-                    onClick={() => {
-                      setShowInviteModal(false);
-                      setInviteResult(null);
-                    }}
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleInvite}>
-                <div className="mb-3">
-                  <label className="form-label-px">Entity legal registered name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g., Global Industrial Supplies Inc."
-                    value={inviteLegalName}
-                    onChange={(e) => setInviteLegalName(e.target.value)}
-                    className="form-control-px"
-                  />
-                </div>
+            <div className="mb-4">
+              <label className="form-label-px" htmlFor="invite-vendor-email">
+                Primary commercial contact email *
+              </label>
+              <input
+                id="invite-vendor-email"
+                type="email"
+                required
+                placeholder="procurement@supplier.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                className="form-control-px"
+              />
+            </div>
 
-                <div className="mb-4">
-                  <label className="form-label-px">Primary commercial contact email *</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="procurement@supplier.com"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    className="form-control-px"
-                  />
-                </div>
-
-                <div className="d-flex justify-content-end gap-2">
-                  <button
-                    type="button"
-                    className="btn-px btn-px-ghost"
-                    onClick={() => setShowInviteModal(false)}
-                    disabled={inviting}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-px btn-px-primary"
-                    disabled={inviting}
-                    id="btn-submit-invite"
-                  >
-                    {inviting ? 'Generating invitation...' : 'Send invitation'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn-px btn-px-ghost"
+                onClick={() => setShowInviteModal(false)}
+                disabled={inviting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-px btn-px-primary"
+                disabled={inviting}
+                id="btn-submit-invite"
+              >
+                {inviting ? 'Generating invitation...' : 'Send invitation'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
     </div>
   );
 };

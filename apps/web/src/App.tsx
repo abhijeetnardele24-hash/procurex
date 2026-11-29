@@ -43,6 +43,7 @@ const OrganizationAdminView = React.lazy(() => import('./views/organization/Orga
 const AuditTrailView = React.lazy(() => import('./views/audit/AuditTrailView').then((m) => ({ default: m.AuditTrailView })));
 const AnalyticsDashboardView = React.lazy(() => import('./views/reporting/AnalyticsDashboardView').then((m) => ({ default: m.AnalyticsDashboardView })));
 const NotAuthorizedView = React.lazy(() => import('./views/error/NotAuthorizedView').then((m) => ({ default: m.NotAuthorizedView })));
+const NotFoundView = React.lazy(() => import('./views/error/NotFoundView').then((m) => ({ default: m.NotFoundView })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -334,10 +335,11 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+                <Route path="*" element={<NotFoundView />} />
               </Route>
 
               {/* Fallback */}
-              <Route path="*" element={<RootRedirect />} />
+              <Route path="*" element={<NotFoundView />} />
             </Routes>
           </Suspense>
         </BrowserRouter>

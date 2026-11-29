@@ -12,6 +12,7 @@ export const RequisitionListView: React.FC = () => {
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [totalElements, setTotalElements] = useState<number>(0);
   const [page, setPage] = useState<number>(0);
   const size = 15;
@@ -25,6 +26,7 @@ export const RequisitionListView: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await requisitionApi.search({
         refNumber: refNumber || undefined,
@@ -37,8 +39,8 @@ export const RequisitionListView: React.FC = () => {
       });
       setRequisitions(res.content || []);
       setTotalElements(res.totalElements || 0);
-    } catch (err) {
-      console.error('Failed to load requisitions', err);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load requisitions. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -83,7 +85,15 @@ export const RequisitionListView: React.FC = () => {
         breadcrumbs={[{ label: 'ProcureX' }, { label: 'Requisitions' }]}
       />
 
-      <div className="container-fluid px-4">
+      <div className="container-fluid px-3 px-md-4">
+        {error && (
+          <div className="alert-px alert-px-danger mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+            <span>{error}</span>
+            <button type="button" className="btn-px btn-px-sm btn-px-secondary" onClick={loadData} disabled={loading}>
+              Retry
+            </button>
+          </div>
+        )}
         {/* Search & Filter Bar (FR-REQ-012) */}
         <div className="card surface-card border-0 mb-4 p-3" style={{ background: '#FBFAF7' }}>
           <form onSubmit={handleFilterSubmit} className="row g-2 align-items-center">
@@ -167,19 +177,21 @@ export const RequisitionListView: React.FC = () => {
               <button
                 type="submit"
                 className="btn btn-sm btn-px btn-px-primary flex-grow-1"
+                aria-label="Apply filter"
                 title="Apply filter"
                 style={{ height: '31px', padding: '0 0.5rem' }}
               >
-                <Filter size={14} />
+                <Filter size={14} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-px btn-px-secondary"
                 onClick={handleClearFilters}
+                aria-label="Reset filter"
                 title="Reset filter"
                 style={{ height: '31px', padding: '0 0.5rem' }}
               >
-                <RefreshCw size={14} />
+                <RefreshCw size={14} aria-hidden="true" />
               </button>
             </div>
           </form>

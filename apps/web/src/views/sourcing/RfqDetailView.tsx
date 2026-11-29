@@ -700,6 +700,7 @@ export const RfqDetailView: React.FC = () => {
                     >
                       <input
                         type="checkbox"
+                        aria-label={`Select vendor ${vendor.legalName || vendor.name || vendor.vendorCode}`}
                         className="form-check-input mt-1"
                         checked={checked}
                         onChange={() => handleToggleVendorSelection(vendor.id)}

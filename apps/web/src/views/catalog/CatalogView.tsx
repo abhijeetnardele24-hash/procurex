@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { catalogApi } from '../../api/catalogApi';
 import { Category, UnitOfMeasure } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ControlStrip } from '../../components/layout/ControlStrip';
 import { Plus, Layers, Scale, AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
 
@@ -297,166 +298,185 @@ export const CatalogView: React.FC = () => {
       )}
 
       {/* Modal: Add Category */}
-      {showCategoryModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Add spend category</h3>
-              <p className="text-muted small mb-0">Create a hierarchical procurement spend category.</p>
-            </div>
-            <form onSubmit={handleCreateCategory}>
-              <div className="mb-3">
-                <label className="form-label-px">Parent category (hierarchy)</label>
-                <select
-                  className="form-control-px"
-                  value={newCat.parentId}
-                  onChange={(e) => setNewCat({ ...newCat, parentId: e.target.value })}
-                >
-                  <option value="">Root category (top-level)</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label-px">Category code *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., IT-HW-SRV"
-                  value={newCat.code}
-                  onChange={(e) => setNewCat({ ...newCat, code: e.target.value.toUpperCase() })}
-                  className="form-control-px font-monospace"
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label-px">Category name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Enterprise Server Hardware"
-                  value={newCat.name}
-                  onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-
-              <div className="mb-4">
-                <label className="form-label-px">Description</label>
-                <textarea
-                  rows={2}
-                  value={newCat.description}
-                  onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn-px btn-px-ghost"
-                  onClick={() => setShowCategoryModal(false)}
-                  disabled={savingCategory}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn-px btn-px-primary"
-                  disabled={savingCategory}
-                >
-                  {savingCategory ? 'Saving...' : 'Save category'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showCategoryModal}
+        title="Add spend category"
+        subtitle="Create a hierarchical procurement spend category."
+        onClose={() => setShowCategoryModal(false)}
+        closeDisabled={savingCategory}
+        maxWidth="480px"
+      >
+        <form onSubmit={handleCreateCategory}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="cat-parent-id">
+              Parent category (hierarchy)
+            </label>
+            <select
+              id="cat-parent-id"
+              className="form-control-px"
+              value={newCat.parentId}
+              onChange={(e) => setNewCat({ ...newCat, parentId: e.target.value })}
+            >
+              <option value="">Root category (top-level)</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="cat-code">
+              Category code *
+            </label>
+            <input
+              id="cat-code"
+              type="text"
+              required
+              placeholder="e.g., IT-HW-SRV"
+              value={newCat.code}
+              onChange={(e) => setNewCat({ ...newCat, code: e.target.value.toUpperCase() })}
+              className="form-control-px font-monospace"
+            />
+          </div>
+
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="cat-name">
+              Category name *
+            </label>
+            <input
+              id="cat-name"
+              type="text"
+              required
+              placeholder="e.g., Enterprise Server Hardware"
+              value={newCat.name}
+              onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+
+          <div className="mb-4">
+            <label className="form-label-px" htmlFor="cat-description">
+              Description
+            </label>
+            <textarea
+              id="cat-description"
+              rows={2}
+              value={newCat.description}
+              onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowCategoryModal(false)}
+              disabled={savingCategory}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={savingCategory}
+            >
+              {savingCategory ? 'Saving...' : 'Save category'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Modal: Add Unit of Measure */}
-      {showUomModal && (
-        <div className="modal-backdrop-px">
-          <div className="modal-card-px" style={{ maxWidth: '480px' }}>
-            <div className="modal-header-px mb-3">
-              <h3 className="modal-title-px">Add unit of measure</h3>
-              <p className="text-muted small mb-0">Define mathematical measurement and quantity precision rules.</p>
-            </div>
-            <form onSubmit={handleCreateUom}>
-              <div className="mb-3">
-                <label className="form-label-px">Unit code / symbol *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., EA, KG, LTR, HR"
-                  value={newUom.code}
-                  onChange={(e) => setNewUom({ ...newUom, code: e.target.value.toUpperCase() })}
-                  className="form-control-px font-monospace"
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label-px">Unit display name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Each, Kilogram, Consulting Hours"
-                  value={newUom.name}
-                  onChange={(e) => setNewUom({ ...newUom, name: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label-px">Description</label>
-                <input
-                  type="text"
-                  value={newUom.description}
-                  onChange={(e) => setNewUom({ ...newUom, description: e.target.value })}
-                  className="form-control-px"
-                />
-              </div>
-
-              <div className="mb-4 d-flex align-items-start gap-2 p-2 rounded bg-surface-subtle border">
-                <input
-                  type="checkbox"
-                  id="chk-allow-fractions"
-                  checked={newUom.allowFractions}
-                  onChange={(e) => setNewUom({ ...newUom, allowFractions: e.target.checked })}
-                  className="mt-1"
-                />
-                <label htmlFor="chk-allow-fractions" className="form-label-px mb-0" style={{ cursor: 'pointer' }}>
-                  <div className="fw-semibold">Allow fractional / decimal quantities (FR-CAT-003)</div>
-                  <div className="text-muted small">
-                    Check for continuous goods (weight, volume, duration). Leave unchecked for discrete countable items.
-                  </div>
-                </label>
-              </div>
-
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  type="button"
-                  className="btn-px btn-px-ghost"
-                  onClick={() => setShowUomModal(false)}
-                  disabled={savingUom}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn-px btn-px-primary"
-                  disabled={savingUom}
-                >
-                  {savingUom ? 'Saving...' : 'Save unit of measure'}
-                </button>
-              </div>
-            </form>
+      <ModalDialog
+        isOpen={showUomModal}
+        title="Add unit of measure"
+        subtitle="Define mathematical measurement and quantity precision rules."
+        onClose={() => setShowUomModal(false)}
+        closeDisabled={savingUom}
+        maxWidth="480px"
+      >
+        <form onSubmit={handleCreateUom}>
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="uom-code">
+              Unit code / symbol *
+            </label>
+            <input
+              id="uom-code"
+              type="text"
+              required
+              placeholder="e.g., EA, KG, LTR, HR"
+              value={newUom.code}
+              onChange={(e) => setNewUom({ ...newUom, code: e.target.value.toUpperCase() })}
+              className="form-control-px font-monospace"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="uom-name">
+              Unit display name *
+            </label>
+            <input
+              id="uom-name"
+              type="text"
+              required
+              placeholder="e.g., Each, Kilogram, Consulting Hours"
+              value={newUom.name}
+              onChange={(e) => setNewUom({ ...newUom, name: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+
+          <div className="mb-3">
+            <label className="form-label-px" htmlFor="uom-description">
+              Description
+            </label>
+            <input
+              id="uom-description"
+              type="text"
+              value={newUom.description}
+              onChange={(e) => setNewUom({ ...newUom, description: e.target.value })}
+              className="form-control-px"
+            />
+          </div>
+
+          <div className="mb-4 d-flex align-items-start gap-2 p-2 rounded bg-surface-subtle border">
+            <input
+              type="checkbox"
+              id="chk-allow-fractions"
+              checked={newUom.allowFractions}
+              onChange={(e) => setNewUom({ ...newUom, allowFractions: e.target.checked })}
+              className="mt-1"
+            />
+            <label htmlFor="chk-allow-fractions" className="form-label-px mb-0" style={{ cursor: 'pointer' }}>
+              <div className="fw-semibold">Allow fractional / decimal quantities (FR-CAT-003)</div>
+              <div className="text-muted small">
+                Check for continuous goods (weight, volume, duration). Leave unchecked for discrete countable items.
+              </div>
+            </label>
+          </div>
+
+          <div className="d-flex justify-content-end gap-2">
+            <button
+              type="button"
+              className="btn-px btn-px-ghost"
+              onClick={() => setShowUomModal(false)}
+              disabled={savingUom}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-px btn-px-primary"
+              disabled={savingUom}
+            >
+              {savingUom ? 'Saving...' : 'Save unit of measure'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

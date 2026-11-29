@@ -39,7 +39,12 @@ export const PoPrintView: React.FC = () => {
   if (error || !data) {
     return (
       <div className="container py-4">
-        <div className="alert alert-danger">{error || 'Unable to print order'}</div>
+        <div className="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+          <span>{error || 'Unable to print order'}</span>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={loadPrintable}>
+            Retry
+          </button>
+        </div>
         <Link to="/orders" className="btn btn-secondary">
           Back to Orders
         </Link>
