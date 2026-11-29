@@ -11,13 +11,17 @@ import com.procurex.notification.port.NotificationDeliveryPort;
 import com.procurex.notification.repository.NotificationOutboxRepository;
 import com.procurex.notification.repository.NotificationRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class NotificationService {
@@ -26,15 +30,26 @@ public class NotificationService {
     private final NotificationOutboxRepository outboxRepository;
     private final NotificationDeliveryPort deliveryPort;
     private final AuditService auditService;
+    private final TransactionTemplate transactionTemplate;
+
+    @Autowired
+    public NotificationService(NotificationRepository notificationRepository,
+                               NotificationOutboxRepository outboxRepository,
+                               NotificationDeliveryPort deliveryPort,
+                               AuditService auditService,
+                               PlatformTransactionManager transactionManager) {
+        this.notificationRepository = notificationRepository;
+        this.outboxRepository = outboxRepository;
+        this.deliveryPort = deliveryPort;
+        this.auditService = auditService;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
 
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationOutboxRepository outboxRepository,
                                NotificationDeliveryPort deliveryPort,
                                AuditService auditService) {
-        this.notificationRepository = notificationRepository;
-        this.outboxRepository = outboxRepository;
-        this.deliveryPort = deliveryPort;
-        this.auditService = auditService;
+        this(notificationRepository, outboxRepository, deliveryPort, auditService, null);
     }
 
     private UUID getTenantId() {
@@ -122,70 +137,119 @@ public class NotificationService {
                 .toList();
     }
 
-    // FR-NOT-004, FR-NOT-006: Background Outbox Processing Loop with Exponential Backoff
-    @Transactional
+    // FR-NOT-004, FR-NOT-006: Multi-Worker Crash-Recoverable Outbox Processing Loop
     public OutboxProcessResult processOutbox(int batchSize) {
-        int limit = Math.min(Math.max(1, batchSize), 100);
-        List<NotificationOutbox> pending = outboxRepository.findPendingOutboxItems(Instant.now(), PageRequest.of(0, limit));
+        String workerId = "worker-" + UUID.randomUUID().toString().substring(0, 8);
+        List<NotificationOutbox> claimedItems = claimBatch(workerId, batchSize);
 
-        if (pending.isEmpty()) {
+        if (claimedItems.isEmpty()) {
             return new OutboxProcessResult(0, 0, 0);
         }
-
-        // Concurrency-safe claim before transport delivery
-        for (NotificationOutbox item : pending) {
-            item.claimForProcessing();
-        }
-        outboxRepository.saveAllAndFlush(pending);
 
         int successCount = 0;
         int failureCount = 0;
 
-        for (NotificationOutbox item : pending) {
+        for (NotificationOutbox item : claimedItems) {
             try {
-                // Real delivery adapter executes transport send
+                // Real delivery adapter executes transport send outside database transaction
                 deliveryPort.deliver(item.getRecipientEmail(), item.getSubject(), item.getBodyText());
-
-                // Delivery success
-                item.recordSuccess();
-                outboxRepository.save(item);
+                recordItemSuccess(item.getId());
                 successCount++;
-
-                auditService.recordEvent(
-                        item.getOrgId(),
-                        "NOTIFICATION_DELIVERED",
-                        item.getRecipientUserId(),
-                        item.getRecipientEmail(),
-                        "SYSTEM",
-                        "NOTIFICATION",
-                        item.getId().toString(),
-                        "DELIVER",
-                        "SUCCESS",
-                        "Notification sent via " + item.getChannel() + " to " + item.getRecipientEmail(),
-                        "{}"
-                );
             } catch (Exception e) {
-                item.recordFailure(e.getMessage());
-                outboxRepository.save(item);
+                String safeError = sanitizeError(e.getMessage());
+                recordItemFailure(item.getId(), safeError);
                 failureCount++;
-
-                auditService.recordEvent(
-                        item.getOrgId(),
-                        "NOTIFICATION_DELIVERY_FAILED",
-                        item.getRecipientUserId(),
-                        item.getRecipientEmail(),
-                        "SYSTEM",
-                        "NOTIFICATION",
-                        item.getId().toString(),
-                        "DELIVER",
-                        "FAILURE",
-                        "Delivery attempt failed: " + e.getMessage(),
-                        "{}"
-                );
             }
         }
 
-        return new OutboxProcessResult(pending.size(), successCount, failureCount);
+        return new OutboxProcessResult(claimedItems.size(), successCount, failureCount);
+    }
+
+    public List<NotificationOutbox> claimBatch(String workerId, int batchSize) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> doClaimBatch(workerId, batchSize));
+        }
+        return doClaimBatch(workerId, batchSize);
+    }
+
+    private List<NotificationOutbox> doClaimBatch(String workerId, int batchSize) {
+        int limit = Math.min(Math.max(1, batchSize), 100);
+        Instant now = Instant.now();
+        Instant leaseExpiresAt = now.plus(java.time.Duration.ofMinutes(2));
+        List<NotificationOutbox> candidates = outboxRepository.findPendingOutboxItems(now, PageRequest.of(0, limit));
+        List<NotificationOutbox> claimed = new ArrayList<>();
+        for (NotificationOutbox candidate : candidates) {
+            int updated = outboxRepository.claimLeaseAtomically(candidate.getId(), workerId, now, leaseExpiresAt);
+            if (updated == 1) {
+                candidate.claimLease(workerId, java.time.Duration.ofMinutes(2));
+                claimed.add(candidate);
+            }
+        }
+        return claimed;
+    }
+
+    public void recordItemSuccess(UUID itemId) {
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> doRecordItemSuccess(itemId));
+            return;
+        }
+        doRecordItemSuccess(itemId);
+    }
+
+    private void doRecordItemSuccess(UUID itemId) {
+        outboxRepository.findById(itemId).ifPresent(item -> {
+            item.recordSuccess();
+            outboxRepository.save(item);
+
+            auditService.recordEvent(
+                    item.getOrgId(),
+                    "NOTIFICATION_DELIVERED",
+                    item.getRecipientUserId(),
+                    item.getRecipientEmail(),
+                    "SYSTEM",
+                    "NOTIFICATION",
+                    item.getId().toString(),
+                    "DELIVER",
+                    "SUCCESS",
+                    "Notification sent via " + item.getChannel() + " to " + item.getRecipientEmail(),
+                    "{}"
+            );
+        });
+    }
+
+    public void recordItemFailure(UUID itemId, String errorMessage) {
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> doRecordItemFailure(itemId, errorMessage));
+            return;
+        }
+        doRecordItemFailure(itemId, errorMessage);
+    }
+
+    private void doRecordItemFailure(UUID itemId, String errorMessage) {
+        outboxRepository.findById(itemId).ifPresent(item -> {
+            item.recordFailure(errorMessage);
+            outboxRepository.save(item);
+
+            auditService.recordEvent(
+                    item.getOrgId(),
+                    "NOTIFICATION_DELIVERY_FAILED",
+                    item.getRecipientUserId(),
+                    item.getRecipientEmail(),
+                    "SYSTEM",
+                    "NOTIFICATION",
+                    item.getId().toString(),
+                    "DELIVER",
+                    "FAILURE",
+                    "Delivery attempt failed: " + errorMessage,
+                    "{}"
+            );
+        });
+    }
+
+    private String sanitizeError(String msg) {
+        if (msg == null) return "Unknown delivery error";
+        String redacted = msg.replaceAll("(?i)(?<![?&])\\b(token|secret|password|key)=[^&\\s]+", "$1=[REDACTED]");
+        return redacted.length() > 255 ? redacted.substring(0, 255) : redacted;
     }
 
     private String sanitizeBodyText(String text) {

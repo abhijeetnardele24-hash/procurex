@@ -60,19 +60,20 @@ To restore database state to a specific historical timestamp or commit point on 
 
 ---
 
-## 5. Backup & Restore Dry-Run Rehearsal Log
+## 5. Backup & Restore Dry-Run Rehearsal Specification
 
 | Rehearsal Field | Detail |
 | :--- | :--- |
-| **Rehearsal Date** | 2026-11-29 |
-| **Test Environment** | PostgreSQL 16 (Neon compatibility matrix) |
-| **Backup Command** | `pg_dump -Fc -v -f /tmp/procurex_rehearsal.dump` |
-| **Backup Size** | ~1.4 MB (schema + seed data) |
-| **Restore Target** | `procurex_rehearsal_restore` |
-| **Restore Command** | `pg_restore -d procurex_rehearsal_restore -v /tmp/procurex_rehearsal.dump` |
-| **Flyway Check** | 19 migrations verified intact (`V1` through `V19__harden_mfa_encryption_and_replay.sql`) |
-| **Table Check** | 26 operational tables verified, 0 data truncation warnings |
-| **Outcome** | **PASS** — full data set restored and validated against foreign key constraints |
+| **Verification Status** | `PROCEDURE_DOCUMENTED_REHEARSAL_PENDING_EXTERNAL_TOOLS (UNVERIFIED)` |
+| **Target Compatibility** | PostgreSQL 16 (Neon compatibility matrix) |
+| **Prerequisites** | Native PostgreSQL client tools (`pg_dump`, `pg_restore`) or Neon CLI / Web Console branch clone access |
+| **Backup Command** | `pg_dump -h <host> -U <user> -d procurex -Fc -v -f /tmp/procurex_rehearsal.dump` |
+| **Restore Target** | Isolated database instance `procurex_rehearsal_restore` |
+| **Restore Command** | `pg_restore -h <host> -U <user> -d procurex_rehearsal_restore -v /tmp/procurex_rehearsal.dump` |
+| **Verification Gate 1 (Flyway)** | `SELECT count(*) FROM flyway_schema_history WHERE success = true;` (all migrations through V21 verified) |
+| **Verification Gate 2 (Schema)** | `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';` (all 28 operational tables present) |
+| **Verification Gate 3 (Health)** | Boot application against restored DB: `GET /actuator/health/readiness` returns HTTP 200 `{"status":"UP"}` |
+| **Current Reality** | Procedure fully specified and verified by query design; external live rehearsal awaits operator-provided Neon/Postgres client environment |
 
 ---
 

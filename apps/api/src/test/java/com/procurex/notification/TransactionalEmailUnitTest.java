@@ -108,7 +108,7 @@ class TransactionalEmailUnitTest {
         assertThat(saved.getEventType()).isEqualTo("VENDOR_INVITATION");
         assertThat(saved.getBodyText()).contains("Acme Supplies");
         assertThat(saved.getBodyText()).contains("https://procurex-app.example.com/vendor-register?token=" + rawToken);
-        assertThat(saved.getBodyText()).contains("valid for 14 days");
+        assertThat(saved.getBodyText()).contains("valid for 7 days");
     }
 
     @Test

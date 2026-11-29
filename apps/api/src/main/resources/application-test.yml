@@ -14,6 +14,7 @@ spring:
 procurex:
   security:
     session-cookie-secure: false
+    expose-invitation-tokens: true
   notification:
     outbox:
       enabled: false

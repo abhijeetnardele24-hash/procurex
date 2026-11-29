@@ -19,9 +19,19 @@ import java.util.UUID;
 public class UserController {
 
     private final UserManagementService userManagementService;
+    private final boolean exposeInvitationTokens;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserController(
+            UserManagementService userManagementService,
+            @org.springframework.beans.factory.annotation.Value("${procurex.security.expose-invitation-tokens:false}") boolean exposeInvitationTokens
+    ) {
+        this.userManagementService = userManagementService;
+        this.exposeInvitationTokens = exposeInvitationTokens;
+    }
 
     public UserController(UserManagementService userManagementService) {
-        this.userManagementService = userManagementService;
+        this(userManagementService, false);
     }
 
     @GetMapping("/api/v1/users")
@@ -44,10 +54,13 @@ public class UserController {
         @Valid @RequestBody InviteUserRequest req
     ) {
         InviteResult result = userManagementService.inviteUser(user.getOrganizationId(), req, user.getId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
-            "invitation", result.invitation(),
-            "invitationToken", result.rawToken()
-        ));
+        Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("invitation", result.invitation());
+        resp.put("status", "QUEUED");
+        if (exposeInvitationTokens) {
+            resp.put("invitationToken", result.rawToken());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
     @GetMapping("/api/v1/users/invitations")

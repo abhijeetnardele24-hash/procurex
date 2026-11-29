@@ -27,9 +27,12 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -209,6 +212,24 @@ public class S3CompatibleStorageAdapter implements StoragePort {
             return Optional.of(s3Presigner.presignGetObject(presignRequest).url().toString());
         } catch (SdkException e) {
             throw mapSdkFailure("S3 presigned URL generation failed", e);
+        }
+    }
+
+    @Override
+    public java.util.List<String> listKeys(String prefix) {
+        String safePrefix = (prefix != null && !prefix.isBlank()) ? StoragePort.normalizeSafeKey(prefix) : "";
+        ListObjectsV2Request req = ListObjectsV2Request.builder()
+                .bucket(bucket)
+                .prefix(safePrefix)
+                .maxKeys(1000)
+                .build();
+        try {
+            ListObjectsV2Response resp = s3Client.listObjectsV2(req);
+            return resp.contents().stream().map(S3Object::key).toList();
+        } catch (S3Exception e) {
+            throw mapS3Failure("S3 listObjects failed", e);
+        } catch (SdkException e) {
+            throw mapSdkFailure("S3 listObjects failed", e);
         }
     }
 

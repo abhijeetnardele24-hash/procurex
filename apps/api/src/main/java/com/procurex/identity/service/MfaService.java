@@ -50,40 +50,52 @@ public class MfaService {
         return gAuth.authorize(plainSecret, code);
     }
 
+    public Long getMatchedTotpStep(String secretKey, int code) {
+        if (secretKey == null || secretKey.isBlank()) {
+            return null;
+        }
+        String plainSecret = mfaEncryptionService.decrypt(secretKey);
+        long currentStep = Instant.now().getEpochSecond() / 30;
+        long[] stepsToCheck = new long[] { currentStep, currentStep - 1, currentStep + 1 };
+        for (long step : stepsToCheck) {
+            long timeMs = step * 30000L;
+            if (gAuth.getTotpPassword(plainSecret, timeMs) == code) {
+                return step;
+            }
+        }
+        return null;
+    }
+
     public boolean verifyTotpWithReplayProtection(User user, int code) {
         if (user == null || user.getMfaSecret() == null || user.getMfaSecret().isBlank()) {
             return false;
         }
-        long currentStep = Instant.now().getEpochSecond() / 30;
-        if (user.getMfaLastTotpStep() != null && currentStep <= user.getMfaLastTotpStep()) {
+        Long matchedStep = getMatchedTotpStep(user.getMfaSecret(), code);
+        if (matchedStep == null) {
+            return false;
+        }
+        if (user.getMfaLastTotpStep() != null && matchedStep <= user.getMfaLastTotpStep()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE",
                     "This one-time passcode has already been used. Please wait for the next passcode.");
         }
-        String plainSecret = mfaEncryptionService.decrypt(user.getMfaSecret());
-        boolean valid = gAuth.authorize(plainSecret, code);
-        if (valid) {
-            user.setMfaLastTotpStep(currentStep);
-            return true;
-        }
-        return false;
+        user.setMfaLastTotpStep(matchedStep);
+        return true;
     }
 
     public boolean verifyPendingTotpWithReplayProtection(User user, int code) {
         if (user == null || user.getMfaPendingSecret() == null || user.getMfaPendingSecret().isBlank()) {
             return false;
         }
-        long currentStep = Instant.now().getEpochSecond() / 30;
-        if (user.getMfaLastTotpStep() != null && currentStep <= user.getMfaLastTotpStep()) {
+        Long matchedStep = getMatchedTotpStep(user.getMfaPendingSecret(), code);
+        if (matchedStep == null) {
+            return false;
+        }
+        if (user.getMfaLastTotpStep() != null && matchedStep <= user.getMfaLastTotpStep()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE",
                     "This one-time passcode has already been used. Please wait for the next passcode.");
         }
-        String plainSecret = mfaEncryptionService.decrypt(user.getMfaPendingSecret());
-        boolean valid = gAuth.authorize(plainSecret, code);
-        if (valid) {
-            user.setMfaLastTotpStep(currentStep);
-            return true;
-        }
-        return false;
+        user.setMfaLastTotpStep(matchedStep);
+        return true;
     }
 
     public String getOtpAuthUrl(String appName, String email, String secretKey) {

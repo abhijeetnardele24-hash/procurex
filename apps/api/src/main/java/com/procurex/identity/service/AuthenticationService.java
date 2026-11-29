@@ -2,10 +2,13 @@ package com.procurex.identity.service;
 
 import com.procurex.audit.service.AuditService;
 import com.procurex.common.error.ApiException;
+import com.procurex.identity.domain.MfaPreauthChallenge;
 import com.procurex.identity.domain.PasswordResetToken;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
 import com.procurex.identity.domain.UserSession;
+import com.procurex.identity.dto.AuthDtos.MfaEnrollResponse;
+import com.procurex.identity.repository.MfaPreauthChallengeRepository;
 import com.procurex.identity.repository.PasswordResetTokenRepository;
 import com.procurex.identity.repository.UserRepository;
 import com.procurex.notification.service.TransactionalEmailService;
@@ -33,6 +36,7 @@ public class AuthenticationService {
     private final PasswordResetTokenRepository resetTokenRepository;
     private final AuthRateLimiter rateLimiter;
     private final TransactionalEmailService transactionalEmailService;
+    private final MfaPreauthChallengeRepository mfaPreauthChallengeRepository;
     private boolean enforcePrivilegedMfa;
 
     private final SecureRandom secureRandom = new SecureRandom();
@@ -44,7 +48,7 @@ public class AuthenticationService {
                                  AuditService auditService,
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter) {
-        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null, false);
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null, null, false);
     }
 
     public AuthenticationService(UserRepository userRepository,
@@ -55,7 +59,19 @@ public class AuthenticationService {
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter,
                                  TransactionalEmailService transactionalEmailService) {
-        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, false);
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, null, false);
+    }
+
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter,
+                                 TransactionalEmailService transactionalEmailService,
+                                 boolean enforcePrivilegedMfa) {
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, null, enforcePrivilegedMfa);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -67,6 +83,7 @@ public class AuthenticationService {
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter,
                                  TransactionalEmailService transactionalEmailService,
+                                 MfaPreauthChallengeRepository mfaPreauthChallengeRepository,
                                  @org.springframework.beans.factory.annotation.Value("${procurex.security.enforce-privileged-mfa:false}") boolean enforcePrivilegedMfa) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
@@ -76,6 +93,7 @@ public class AuthenticationService {
         this.resetTokenRepository = resetTokenRepository;
         this.rateLimiter = rateLimiter;
         this.transactionalEmailService = transactionalEmailService;
+        this.mfaPreauthChallengeRepository = mfaPreauthChallengeRepository;
         this.enforcePrivilegedMfa = enforcePrivilegedMfa;
     }
 
@@ -129,7 +147,8 @@ public class AuthenticationService {
 
         // Check MFA
         if (user.isMfaEnabled()) {
-            return new LoginResult(true, null, user.getId(), user.getEmail(), user.getRoles(), "MFA verification required.");
+            String challengeToken = createPreauthChallenge(user.getId(), request.getRemoteAddr(), "MFA_LOGIN");
+            return new LoginResult(true, false, challengeToken, null, null, null, Set.of(), "MFA verification required.");
         }
 
         // Check privileged role MFA policy
@@ -139,7 +158,8 @@ public class AuthenticationService {
                 auditService.recordEvent(user.getOrganizationId(), "AUTH_MFA_MANDATED", user.getId(), user.getEmail(),
                         user.getRoles().stream().findFirst().map(Role::name).orElse(null),
                         "USER", user.getId().toString(), "LOGIN", "DENIED", "Privileged role requires MFA enrollment", null);
-                throw new ApiException(HttpStatus.FORBIDDEN, "MFA_ENROLLMENT_REQUIRED",
+                String challengeToken = createPreauthChallenge(user.getId(), request.getRemoteAddr(), "PRIVILEGED_ENROLLMENT");
+                return new LoginResult(true, true, challengeToken, null, null, null, Set.of(),
                         "Multi-factor authentication is mandatory for privileged accounts (Administrator and Approver). Please enroll in MFA before signing in.");
             }
         }
@@ -152,44 +172,128 @@ public class AuthenticationService {
                 user.getRoles().stream().findFirst().map(Role::name).orElse(null),
                 "USER", user.getId().toString(), "LOGIN", "SUCCESS", "User authenticated successfully", null);
 
-        return new LoginResult(false, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "Login successful.");
+        return new LoginResult(false, false, null, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "Login successful.");
+    }
+
+    public static String hashChallengeToken(String token) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm missing", e);
+        }
+    }
+
+    public String createPreauthChallenge(UUID userId, String ipAddress, String purpose) {
+        byte[] randomBytes = new byte[32];
+        secureRandom.nextBytes(randomBytes);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        String tokenHash = hashChallengeToken(rawToken);
+
+        if (mfaPreauthChallengeRepository != null) {
+            mfaPreauthChallengeRepository.purgeOldChallengesForUser(userId, Instant.now());
+            Instant expiresAt = Instant.now().plus("PRIVILEGED_ENROLLMENT".equals(purpose) ? 15 : 5, ChronoUnit.MINUTES);
+            MfaPreauthChallenge challenge = new MfaPreauthChallenge(userId, tokenHash, expiresAt, ipAddress, purpose);
+            mfaPreauthChallengeRepository.save(challenge);
+        }
+        return rawToken;
     }
 
     @Transactional
-    public LoginResult verifyMfa(UUID userId, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
-        rateLimiter.checkAndRecordMfaAttempt(request, userId);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid session or user."));
+    public LoginResult verifyMfa(String challengeToken, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
+        if (challengeToken == null || challengeToken.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "MFA challenge token is required.");
+        }
+        if (codeOrRecoveryCode == null || codeOrRecoveryCode.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MISSING_CODE", "Verification or recovery code is required.");
+        }
+
+        String challengeHash = hashChallengeToken(challengeToken.trim());
+        MfaPreauthChallenge challenge = mfaPreauthChallengeRepository != null
+                ? mfaPreauthChallengeRepository.findByChallengeHash(challengeHash)
+                    .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "Invalid or expired MFA challenge."))
+                : null;
+
+        if (challenge != null) {
+            if (challenge.isConsumed()) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "CHALLENGE_ALREADY_USED", "MFA challenge has already been used. Please sign in again.");
+            }
+            if (challenge.isExpired()) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "CHALLENGE_EXPIRED", "MFA challenge has expired. Please sign in again.");
+            }
+            if (challenge.getFailedAttempts() >= 5) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "EXCESS_MFA_ATTEMPTS", "Maximum verification attempts exceeded. Please sign in again.");
+            }
+        }
+
+        UUID targetUserId = challenge != null ? challenge.getUserId() : null;
+        if (targetUserId == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "Invalid or expired MFA challenge.");
+        }
+
+        rateLimiter.checkAndRecordMfaAttempt(request, targetUserId);
+
+        User user = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "User not found."));
+
+        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Your account is not active.");
+        }
 
         boolean verified = false;
 
-        // Try numeric TOTP first with replay protection
+        // 1. Try numeric TOTP first with atomic replay protection
         try {
             int totpCode = Integer.parseInt(codeOrRecoveryCode.trim());
-            if (user.getMfaSecret() != null && mfaService.verifyTotpWithReplayProtection(user, totpCode)) {
-                verified = true;
-                userRepository.save(user);
+            if (user.getMfaSecret() != null) {
+                Long matchedStep = mfaService.getMatchedTotpStep(user.getMfaSecret(), totpCode);
+                if (matchedStep != null) {
+                    int updated = userRepository.claimTotpStep(user.getId(), matchedStep);
+                    if (updated == 1) {
+                        verified = true;
+                    } else {
+                        throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE",
+                                "This one-time passcode has already been used. Please wait for the next passcode.");
+                    }
+                }
             }
         } catch (NumberFormatException ignored) {}
 
-        // If not verified, try recovery codes
-        if (!verified && user.getMfaRecoveryCodes() != null) {
+        // 2. If not verified, try recovery codes with row-level pessimistic write lock
+        if (!verified && user.getMfaRecoveryCodes() != null && !user.getMfaRecoveryCodes().isEmpty()) {
+            User lockedUser = userRepository.findByIdForUpdate(user.getId()).orElse(user);
             String trimmedCode = codeOrRecoveryCode.trim().toUpperCase(Locale.ROOT);
-            for (int i = 0; i < user.getMfaRecoveryCodes().size(); i++) {
-                String hashedCode = user.getMfaRecoveryCodes().get(i);
+            int matchIdx = -1;
+            for (int i = 0; i < lockedUser.getMfaRecoveryCodes().size(); i++) {
+                String hashedCode = lockedUser.getMfaRecoveryCodes().get(i);
                 if (passwordService.matches(trimmedCode, hashedCode)) {
-                    verified = true;
-                    user.getMfaRecoveryCodes().remove(i);
-                    userRepository.save(user);
+                    matchIdx = i;
                     break;
                 }
+            }
+            if (matchIdx >= 0) {
+                lockedUser.getMfaRecoveryCodes().remove(matchIdx);
+                userRepository.save(lockedUser);
+                verified = true;
             }
         }
 
         if (!verified) {
+            if (mfaPreauthChallengeRepository != null) {
+                mfaPreauthChallengeRepository.incrementFailedAttempts(challengeHash);
+            }
             auditService.recordEvent(user.getOrganizationId(), "MFA_FAILURE", user.getId(), user.getEmail(),
                     null, "USER", user.getId().toString(), "MFA_CHALLENGE", "FAILURE", "MFA challenge failed", null);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_MFA_CODE", "Invalid verification or recovery code.");
+        }
+
+        // Atomically consume challenge
+        if (mfaPreauthChallengeRepository != null) {
+            int consumed = mfaPreauthChallengeRepository.consumeChallenge(challengeHash, Instant.now(), 5);
+            if (consumed == 0) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "CHALLENGE_ALREADY_USED", "MFA challenge has already been consumed.");
+            }
         }
 
         UserSession session = sessionService.createSession(user.getId(), user.getOrganizationId(),
@@ -199,7 +303,165 @@ public class AuthenticationService {
                 user.getRoles().stream().findFirst().map(Role::name).orElse(null),
                 "USER", user.getId().toString(), "MFA_CHALLENGE", "SUCCESS", "MFA verified successfully", null);
 
-        return new LoginResult(false, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "MFA verified successfully.");
+        return new LoginResult(false, false, null, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "MFA verified successfully.");
+    }
+
+    @Transactional
+    public LoginResult verifyMfa(UUID userId, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
+        String token = createPreauthChallenge(userId, request.getRemoteAddr(), "MFA_LOGIN");
+        return verifyMfa(token, codeOrRecoveryCode, request, response);
+    }
+
+    @Transactional
+    public MfaEnrollResponse enrollWithChallenge(String challengeToken) {
+        if (challengeToken == null || challengeToken.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "MFA challenge token is required.");
+        }
+        String challengeHash = hashChallengeToken(challengeToken.trim());
+        MfaPreauthChallenge challenge = mfaPreauthChallengeRepository.findByChallengeHash(challengeHash)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "Invalid or expired MFA challenge."));
+
+        if (!"PRIVILEGED_ENROLLMENT".equals(challenge.getPurpose())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INVALID_PURPOSE", "Challenge is not authorized for enrollment.");
+        }
+        if (challenge.isConsumed() || challenge.isExpired()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "CHALLENGE_EXPIRED", "Enrollment challenge has expired or been consumed.");
+        }
+
+        User user = userRepository.findById(challenge.getUserId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        String secret = mfaService.generateSecretKey();
+        String otpUrl = mfaService.getOtpAuthUrl("ProcureX", user.getEmail(), secret);
+        List<String> rawRecoveryCodes = mfaService.generateRecoveryCodes(8);
+
+        // Store encrypted pending secret so incomplete enrollment never corrupts existing state
+        user.setMfaPendingSecret(mfaService.encryptSecret(secret));
+        List<String> hashedCodes = rawRecoveryCodes.stream().map(passwordService::hashPassword).toList();
+        user.setMfaPendingRecoveryCodes(hashedCodes);
+        userRepository.save(user);
+
+        return new MfaEnrollResponse(secret, otpUrl, rawRecoveryCodes);
+    }
+
+    @Transactional
+    public LoginResult confirmEnrollmentWithChallenge(String challengeToken, String codeStr, HttpServletRequest request, HttpServletResponse response) {
+        if (challengeToken == null || challengeToken.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "MFA challenge token is required.");
+        }
+        if (codeStr == null || codeStr.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MISSING_CODE", "Verification code is required.");
+        }
+
+        String challengeHash = hashChallengeToken(challengeToken.trim());
+        MfaPreauthChallenge challenge = mfaPreauthChallengeRepository.findByChallengeHash(challengeHash)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CHALLENGE", "Invalid or expired MFA challenge."));
+
+        if (!"PRIVILEGED_ENROLLMENT".equals(challenge.getPurpose())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INVALID_PURPOSE", "Challenge is not authorized for enrollment confirmation.");
+        }
+        if (challenge.isConsumed() || challenge.isExpired()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "CHALLENGE_EXPIRED", "Enrollment challenge has expired or been consumed.");
+        }
+
+        User user = userRepository.findById(challenge.getUserId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (user.getMfaPendingSecret() == null || user.getMfaPendingSecret().isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NO_PENDING_MFA", "No pending MFA enrollment found. Please start enrollment again.");
+        }
+
+        int code;
+        try {
+            code = Integer.parseInt(codeStr.trim());
+        } catch (NumberFormatException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Code must be numeric.");
+        }
+
+        Long matchedStep = mfaService.getMatchedTotpStep(user.getMfaPendingSecret(), code);
+        if (matchedStep == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "Invalid verification code.");
+        }
+
+        int updated = userRepository.claimTotpStep(user.getId(), matchedStep);
+        if (updated != 1) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REPLAYED_TOTP_CODE", "Code already used. Wait for next code.");
+        }
+
+        // Commit enrollment to active state
+        user.setMfaSecret(user.getMfaPendingSecret());
+        user.setMfaPendingSecret(null);
+        if (user.getMfaPendingRecoveryCodes() != null && !user.getMfaPendingRecoveryCodes().isEmpty()) {
+            user.setMfaRecoveryCodes(user.getMfaPendingRecoveryCodes());
+            user.setMfaPendingRecoveryCodes(null);
+        }
+        user.setMfaEnabled(true);
+        userRepository.save(user);
+
+        // Atomically consume challenge
+        mfaPreauthChallengeRepository.consumeChallenge(challengeHash, Instant.now(), 5);
+
+        auditService.recordEvent(user.getOrganizationId(), "MFA_ENROLLED", user.getId(),
+                user.getEmail(), user.getRoles().stream().findFirst().map(Role::name).orElse(null),
+                "USER", user.getId().toString(), "ENROLL_MFA", "SUCCESS", "MFA successfully enrolled via challenge", null);
+
+        UserSession session = sessionService.createSession(user.getId(), user.getOrganizationId(),
+                request.getRemoteAddr(), request.getHeader("User-Agent"), response);
+
+        return new LoginResult(false, false, null, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "MFA successfully enrolled and verified.");
+    }
+
+    @Transactional
+    public void disableMfa(UUID userId, String currentPassword, String codeOrRecoveryCode) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (!user.isMfaEnabled()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MFA_NOT_ENABLED", "MFA is not enabled for this account.");
+        }
+
+        if (!passwordService.matches(currentPassword, user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+
+        // Verify current TOTP or recovery code before allowing disable
+        boolean verified = false;
+        try {
+            int totpCode = Integer.parseInt(codeOrRecoveryCode.trim());
+            Long matchedStep = mfaService.getMatchedTotpStep(user.getMfaSecret(), totpCode);
+            if (matchedStep != null) {
+                int updated = userRepository.claimTotpStep(user.getId(), matchedStep);
+                if (updated == 1) {
+                    verified = true;
+                }
+            }
+        } catch (NumberFormatException ignored) {}
+
+        if (!verified && user.getMfaRecoveryCodes() != null) {
+            String trimmedCode = codeOrRecoveryCode.trim().toUpperCase(Locale.ROOT);
+            for (int i = 0; i < user.getMfaRecoveryCodes().size(); i++) {
+                if (passwordService.matches(trimmedCode, user.getMfaRecoveryCodes().get(i))) {
+                    verified = true;
+                    break;
+                }
+            }
+        }
+
+        if (!verified) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_MFA_CODE", "Verification code or recovery code is incorrect.");
+        }
+
+        user.setMfaEnabled(false);
+        user.setMfaSecret(null);
+        user.setMfaPendingSecret(null);
+        user.setMfaLastTotpStep(null);
+        user.setMfaRecoveryCodes(new ArrayList<>());
+        user.setMfaPendingRecoveryCodes(new ArrayList<>());
+        userRepository.save(user);
+
+        auditService.recordEvent(user.getOrganizationId(), "MFA_DISABLED", user.getId(),
+                user.getEmail(), user.getRoles().stream().findFirst().map(Role::name).orElse(null),
+                "USER", user.getId().toString(), "DISABLE_MFA", "SUCCESS", "MFA disabled by user", null);
     }
 
     @Transactional
@@ -343,5 +605,18 @@ public class AuthenticationService {
         }
     }
 
-    public record LoginResult(boolean mfaRequired, String sessionToken, UUID userId, String email, Set<Role> roles, String message) {}
+    public record LoginResult(
+        boolean mfaRequired,
+        boolean mfaEnrollmentRequired,
+        String challengeToken,
+        String sessionToken,
+        UUID userId,
+        String email,
+        Set<Role> roles,
+        String message
+    ) {
+        public LoginResult(boolean mfaRequired, String sessionToken, UUID userId, String email, Set<Role> roles, String message) {
+            this(mfaRequired, false, null, sessionToken, userId, email, roles, message);
+        }
+    }
 }

@@ -145,8 +145,13 @@ class AuthenticationIntegrationTest {
         testUser.setMfaRecoveryCodes(rawRecoveryCodes.stream().map(passwordService::hashPassword).toList());
         testUser = userRepository.save(testUser);
 
+        // Pre-auth challenge issued upon password validation
+        AuthenticationService.LoginResult loginResult = authService.login(testUser.getEmail(), validPassword, request, response);
+        assertThat(loginResult.mfaRequired()).isTrue();
+        assertThat(loginResult.challengeToken()).isNotNull();
+
         String codeToUse = rawRecoveryCodes.get(0);
-        AuthenticationService.LoginResult result = authService.verifyMfa(testUser.getId(), codeToUse, request, response);
+        AuthenticationService.LoginResult result = authService.verifyMfa(loginResult.challengeToken(), codeToUse, request, response);
 
         assertThat(result.mfaRequired()).isFalse();
         assertThat(response.getCookie(SessionService.SESSION_COOKIE_NAME)).isNotNull();
@@ -155,7 +160,15 @@ class AuthenticationIntegrationTest {
         User updatedUser = userRepository.findById(testUser.getId()).orElseThrow();
         assertThat(updatedUser.getMfaRecoveryCodes()).hasSize(3);
 
-        assertThatThrownBy(() -> authService.verifyMfa(testUser.getId(), codeToUse, request, response))
+        // Reusing the consumed challenge fails
+        assertThatThrownBy(() -> authService.verifyMfa(loginResult.challengeToken(), codeToUse, request, response))
+                .isInstanceOf(ApiException.class);
+
+        // Even with a fresh challenge token, the consumed recovery code cannot be reused
+        MockHttpServletRequest req2 = new MockHttpServletRequest();
+        MockHttpServletResponse res2 = new MockHttpServletResponse();
+        AuthenticationService.LoginResult freshLogin = authService.login(testUser.getEmail(), validPassword, req2, res2);
+        assertThatThrownBy(() -> authService.verifyMfa(freshLogin.challengeToken(), codeToUse, req2, res2))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Invalid verification");
     }

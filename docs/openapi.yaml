@@ -980,6 +980,71 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/mfa/enroll-challenge:
+    post:
+      tags:
+      - identity
+      operationId: identity_enrollMfaChallenge_post_8831
+      summary: AuthController.enrollMfaChallenge (Public)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challengeToken
+              properties:
+                challengeToken:
+                  type: string
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaEnrollResponse'
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/auth/mfa/confirm-challenge:
+    post:
+      tags:
+      - identity
+      operationId: identity_confirmMfaChallenge_post_8832
+      summary: AuthController.confirmMfaChallenge (Public)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challengeToken
+              - code
+              properties:
+                challengeToken:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Validation or business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/auth/mfa/confirm:
     post:
       tags:
@@ -1030,7 +1095,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CurrentPasswordRequest'
+              $ref: '#/components/schemas/MfaDisableRequest'
       responses:
         '200':
           description: Operation succeeded
@@ -8877,13 +8942,12 @@ components:
     MfaChallengeRequest:
       type: object
       properties:
-        userId:
+        challengeToken:
           type: string
-          format: uuid
         code:
           type: string
       required:
-      - userId
+      - challengeToken
       - code
     MfaEnrollResponse:
       type: object
@@ -8931,6 +8995,16 @@ components:
           type: string
       required:
       - currentPassword
+    MfaDisableRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+        code:
+          type: string
+      required:
+      - currentPassword
+      - code
     MfaRecoveryCodesResponse:
       type: object
       properties:

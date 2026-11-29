@@ -25,18 +25,25 @@ public class AuthRateLimiter {
 
     private final int maxAttemptsPerIp;
     private final int maxAttemptsPerAccount;
+    private final boolean trustForwardedHeaders;
     private final ConcurrentHashMap<String, Deque<Instant>> attemptsByKey = new ConcurrentHashMap<>();
 
     public AuthRateLimiter() {
-        this(DEFAULT_MAX_ATTEMPTS_PER_IP, DEFAULT_MAX_ATTEMPTS_PER_ACCOUNT_KEY);
+        this(DEFAULT_MAX_ATTEMPTS_PER_IP, DEFAULT_MAX_ATTEMPTS_PER_ACCOUNT_KEY, false);
+    }
+
+    public AuthRateLimiter(int maxAttemptsPerIp, int maxAttemptsPerAccount) {
+        this(maxAttemptsPerIp, maxAttemptsPerAccount, false);
     }
 
     @Autowired
     public AuthRateLimiter(
             @Value("${procurex.security.rate-limit.max-attempts-per-ip:30}") int maxAttemptsPerIp,
-            @Value("${procurex.security.rate-limit.max-attempts-per-account:12}") int maxAttemptsPerAccount) {
+            @Value("${procurex.security.rate-limit.max-attempts-per-account:12}") int maxAttemptsPerAccount,
+            @Value("${procurex.security.trust-forwarded-headers:false}") boolean trustForwardedHeaders) {
         this.maxAttemptsPerIp = maxAttemptsPerIp;
         this.maxAttemptsPerAccount = maxAttemptsPerAccount;
+        this.trustForwardedHeaders = trustForwardedHeaders;
     }
 
     public void checkAndRecordLoginAttempt(HttpServletRequest request, String normalizedEmail) {
@@ -44,7 +51,7 @@ public class AuthRateLimiter {
         Instant now = Instant.now();
         enforce("login:ip:" + ip, maxAttemptsPerIp, now);
         if (normalizedEmail != null && !normalizedEmail.isBlank()) {
-            enforce("login:acct:" + ip + ":" + normalizedEmail.trim().toLowerCase(Locale.ROOT),
+            enforce("login:acct:" + normalizedEmail.trim().toLowerCase(Locale.ROOT),
                     maxAttemptsPerAccount, now);
         }
     }
@@ -54,7 +61,7 @@ public class AuthRateLimiter {
         Instant now = Instant.now();
         enforce("mfa:ip:" + ip, maxAttemptsPerIp, now);
         if (userId != null) {
-            enforce("mfa:acct:" + ip + ":" + userId, maxAttemptsPerAccount, now);
+            enforce("mfa:acct:" + userId, maxAttemptsPerAccount, now);
         }
     }
 
@@ -66,7 +73,7 @@ public class AuthRateLimiter {
         int resetAcctLimit = Math.min(maxAttemptsPerAccount, 5);
         enforce("reset:ip:" + ip, resetIpLimit, now);
         if (normalizedEmail != null && !normalizedEmail.isBlank()) {
-            enforce("reset:acct:" + ip + ":" + normalizedEmail.trim().toLowerCase(Locale.ROOT),
+            enforce("reset:acct:" + normalizedEmail.trim().toLowerCase(Locale.ROOT),
                     resetAcctLimit, now);
         }
     }
@@ -77,7 +84,7 @@ public class AuthRateLimiter {
         int inviteLimit = Math.min(maxAttemptsPerIp, 20);
         enforce("invite:ip:" + ip, inviteLimit, now);
         if (email != null && !email.isBlank()) {
-            enforce("invite:acct:" + ip + ":" + email.trim().toLowerCase(Locale.ROOT), 5, now);
+            enforce("invite:acct:" + email.trim().toLowerCase(Locale.ROOT), 5, now);
         }
     }
 
@@ -116,14 +123,16 @@ public class AuthRateLimiter {
         }
     }
 
-    private static String extractClientIp(HttpServletRequest request) {
+    private String extractClientIp(HttpServletRequest request) {
         if (request == null) {
             return "unknown";
         }
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+        if (trustForwardedHeaders) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                int comma = forwarded.indexOf(',');
+                return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+            }
         }
         String remote = request.getRemoteAddr();
         return remote != null && !remote.isBlank() ? remote : "unknown";

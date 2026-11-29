@@ -108,7 +108,7 @@ class HostingConfigurationUnitTest {
         ProductionSecurityStartupValidator v3 = new ProductionSecurityStartupValidator(
                 prodEnv,
                 "valid-bank-encryption-key-32bytes",
-                "valid-mfa-encryption-key-32bytes!",
+                "dmFsaWQtcHJvZHVjdGlvbi1tZmEta2V5LTMyYnl0ZXM=",
                 false,
                 "resend",
                 "re_valid_key"
@@ -121,7 +121,7 @@ class HostingConfigurationUnitTest {
         ProductionSecurityStartupValidator v4 = new ProductionSecurityStartupValidator(
                 prodEnv,
                 "valid-bank-encryption-key-32bytes",
-                "valid-mfa-encryption-key-32bytes!",
+                "dmFsaWQtcHJvZHVjdGlvbi1tZmEta2V5LTMyYnl0ZXM=",
                 true,
                 "resend",
                 ""
@@ -148,7 +148,7 @@ class HostingConfigurationUnitTest {
         ProductionSecurityStartupValidator prodValidator = new ProductionSecurityStartupValidator(
                 prodEnv,
                 "valid-production-bank-key-32bytes!!",
-                "valid-production-mfa-key-32bytes!!!",
+                "dmFsaWQtcHJvZHVjdGlvbi1tZmEta2V5LTMyYnl0ZXM=",
                 true,
                 "resend",
                 "re_valid_production_api_key_12345"

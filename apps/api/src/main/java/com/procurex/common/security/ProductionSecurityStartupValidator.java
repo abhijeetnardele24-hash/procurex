@@ -63,6 +63,21 @@ public class ProductionSecurityStartupValidator {
             );
         }
 
+        if ("bWZhLXNlY3JldC1lbmNyeXB0aW9uLWtleS0yMDI2IQ==".equals(mfaEncryptionKey.trim())) {
+            throw new IllegalStateException(
+                    "Production startup failed: PROCUREX_MFA_ENCRYPTION_KEY cannot use the development placeholder key in production."
+            );
+        }
+
+        try {
+            byte[] decoded = java.util.Base64.getDecoder().decode(mfaEncryptionKey.trim());
+            if (decoded.length != 32) {
+                throw new IllegalStateException("Production startup failed: PROCUREX_MFA_ENCRYPTION_KEY must decode to exactly 32 bytes (256 bits). Found: " + decoded.length);
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Production startup failed: PROCUREX_MFA_ENCRYPTION_KEY must be valid Base64.");
+        }
+
         if (!sessionCookieSecure) {
             throw new IllegalStateException(
                     "Production startup failed: SESSION_COOKIE_SECURE must be true in production."

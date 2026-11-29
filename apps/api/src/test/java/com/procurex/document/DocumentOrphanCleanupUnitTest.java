@@ -78,4 +78,46 @@ class DocumentOrphanCleanupUnitTest {
         verify(documentRepository).save(strandedDoc);
         verify(auditService).logEvent(eq(orgId), eq("SYSTEM"), eq("DOCUMENT_PENDING_SCAN_TIMED_OUT"), eq("DOCUMENT"), eq(strandedDoc.getId().toString()), eq("WARNING"), any());
     }
+
+    @Test
+    @DisplayName("Marks active document as MISSING_PHYSICAL if storage object does not exist")
+    void testDetectAndMarkMissingPhysicalObjects() {
+        UUID docId = UUID.randomUUID();
+        UUID orgId = UUID.randomUUID();
+        Document activeDoc = new Document(
+                orgId, "REQUISITION", UUID.randomUUID(), "contract.pdf", "contract.pdf",
+                "application/pdf", 4096L, "checksum", "org/req/missing.bin", UUID.randomUUID()
+        );
+        activeDoc.setStatus("CLEAN");
+
+        when(documentRepository.findByStatus("CLEAN")).thenReturn(List.of(activeDoc));
+        when(storagePort.exists("org/req/missing.bin")).thenReturn(false);
+
+        DocumentOrphanCleanupService.CleanupSummary summary = cleanupService.performCleanup(Duration.ofDays(7), Duration.ofHours(2));
+
+        assertThat(summary.missingPhysicalMarked()).isEqualTo(1);
+        assertThat(activeDoc.getStatus()).isEqualTo("MISSING_PHYSICAL");
+        verify(documentRepository).save(activeDoc);
+        verify(auditService).logEvent(eq(orgId), eq("SYSTEM"), eq("DOCUMENT_PHYSICAL_PAYLOAD_MISSING"), eq("DOCUMENT"), eq(activeDoc.getId().toString()), eq("ERROR"), any());
+    }
+
+    @Test
+    @DisplayName("Detects and audits orphaned storage objects without DB record")
+    void testDetectOrphanedStorageObjects() {
+        when(storagePort.listKeys("documents/")).thenReturn(List.of("documents/known.bin", "documents/orphan.bin"));
+        when(documentRepository.existsByStoragePath("documents/known.bin")).thenReturn(true);
+        when(documentRepository.existsByStoragePath("documents/orphan.bin")).thenReturn(false);
+
+        cleanupService.performCleanup(Duration.ofDays(7), Duration.ofHours(2));
+
+        verify(auditService).logEvent(
+                isNull(),
+                eq("SYSTEM"),
+                eq("STORAGE_ORPHAN_OBJECT_DETECTED"),
+                eq("STORAGE"),
+                eq("documents/orphan.bin"),
+                eq("WARNING"),
+                any()
+        );
+    }
 }

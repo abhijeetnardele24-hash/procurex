@@ -19,14 +19,46 @@ public class AuthDtos {
 
     public record LoginResponse(
         boolean mfaRequired,
+        boolean mfaEnrollmentRequired,
+        String challengeToken,
         UUID userId,
         String email,
         Set<Role> roles,
         String message
-    ) {}
+    ) {
+        public LoginResponse(boolean mfaRequired, UUID userId, String email, Set<Role> roles, String message) {
+            this(mfaRequired, false, null, userId, email, roles, message);
+        }
+
+        public static LoginResponse mfaChallenge(String challengeToken) {
+            return new LoginResponse(true, false, challengeToken, null, null, Set.of(), "MFA verification required.");
+        }
+
+        public static LoginResponse mfaEnrollmentRequired(String challengeToken) {
+            return new LoginResponse(true, true, challengeToken, null, null, Set.of(), "Privileged role requires MFA enrollment before signing in.");
+        }
+
+        public static LoginResponse success(UUID userId, String email, Set<Role> roles, String message) {
+            return new LoginResponse(false, false, null, userId, email, roles, message);
+        }
+    }
 
     public record MfaChallengeRequest(
-        @NotNull UUID userId,
+        @NotBlank String challengeToken,
+        @NotBlank String code
+    ) {}
+
+    public record MfaEnrollChallengeRequest(
+        @NotBlank String challengeToken
+    ) {}
+
+    public record MfaConfirmChallengeRequest(
+        @NotBlank String challengeToken,
+        @NotBlank String code
+    ) {}
+
+    public record MfaDisableRequest(
+        @NotBlank String currentPassword,
         @NotBlank String code
     ) {}
 
