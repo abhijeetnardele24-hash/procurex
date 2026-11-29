@@ -134,7 +134,7 @@ export async function apiFetch<T>(endpoint: string, options: ApiRequestOptions =
   }
 
   if (response.status === 204) {
-    return {} as T;
+    return (null as unknown) as T;
   }
 
   let data: any;

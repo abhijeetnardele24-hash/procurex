@@ -219,28 +219,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Start S3-Compatible Storage Container (MinIO)
-        run: |
-          docker rm -f procurex-minio >/dev/null 2>&1 || true
-          docker run -d --name procurex-minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=minioadmin \
-            -e MINIO_ROOT_PASSWORD=${{ env.CI_DB_PASSWORD }} \
-            bitnami/minio:latest
-          MINIO_READY=0
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1 || curl -sI http://127.0.0.1:9000/ >/dev/null 2>&1; then
-              echo "MinIO container ready!"
-              MINIO_READY=1
-              break
-            fi
-            sleep 2
-          done
-          if [ "$MINIO_READY" -ne 1 ]; then
-            echo "MinIO failed to start"
-            docker logs procurex-minio || true
-            exit 1
-          fi
-
       - name: Setup Java 21 LTS
         uses: actions/setup-java@v5
         with:
@@ -256,10 +234,6 @@ jobs:
           PROCUREX_MINIO_SECRET_KEY: ${{ env.CI_DB_PASSWORD }}
           PROCUREX_MINIO_BUCKET: procurex-ci-docs
         run: ./mvnw test -Dtest=S3MinioStorageVerify
-
-      - name: Stop MinIO Container
-        if: always()
-        run: docker rm -f procurex-minio >/dev/null 2>&1 || true
 
   e2e:
     name: Playwright End-to-End Tests

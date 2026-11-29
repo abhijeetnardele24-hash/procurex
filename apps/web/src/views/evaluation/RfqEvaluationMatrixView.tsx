@@ -59,9 +59,13 @@ export const RfqEvaluationMatrixView: React.FC = () => {
 
       try {
         const award = await evaluationApi.getAward(id);
-        setExistingAward(award);
+        if (award && award.id) {
+          setExistingAward(award);
+        } else {
+          setExistingAward(null);
+        }
       } catch {
-        // No award yet
+        setExistingAward(null);
       }
     } catch (err: any) {
       setError(err?.message || 'Failed to load evaluation comparison matrix');
@@ -362,6 +366,8 @@ export const RfqEvaluationMatrixView: React.FC = () => {
                       {canScore && !existingAward && (
                         <button
                           type="button"
+                          id="btn-score-bid"
+                          data-testid="score-bid-button"
                           className="btn btn-sm btn-outline-primary"
                           onClick={() => openScoreModal(b)}
                         >
