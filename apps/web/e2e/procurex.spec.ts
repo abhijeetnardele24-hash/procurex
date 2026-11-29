@@ -666,26 +666,17 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     const timeline = await timelineResp.json();
     const activeStepId = timeline.steps[0].id;
 
-    const selfApproveResult = await page.evaluate(async (stepId) => {
-      const xsrfMatch = document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('XSRF-TOKEN='));
-      const xsrf = xsrfMatch ? decodeURIComponent(xsrfMatch.split('=')[1]) : '';
-      const orgId = localStorage.getItem('px_tenant_id') || '';
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
-      if (orgId) headers['X-Organization-Id'] = orgId;
-      const resp = await fetch(`/api/v1/approval-tasks/${stepId}/decision`, {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify({ decision: 'APPROVE', comment: 'Self-approval attempt' }),
-      });
-      const body = await resp.json().catch(() => ({}));
-      return { status: resp.status, body };
-    }, activeStepId);
-    expect(selfApproveResult.status).toBe(403);
-    expect(selfApproveResult.body.message).toContain('Self-approval is prohibited');
+    const xsrf = await getXsrfHeaders(page);
+    const selfApproveResp = await page.request.post(`${BASE_URL}/api/v1/approval-tasks/${activeStepId}/decision`, {
+      headers: {
+        ...xsrf,
+        'Content-Type': 'application/json',
+      },
+      data: { decision: 'APPROVE', comment: 'Self-approval attempt' },
+    });
+    expect(selfApproveResp.status()).toBe(403);
+    const selfApproveBody = await selfApproveResp.json();
+    expect(selfApproveBody.message).toContain('Self-approval is prohibited');
     await logout(page);
 
     // Authorized administrator audit lookup confirms SELF_APPROVAL_ATTEMPT_BLOCKED was recorded
