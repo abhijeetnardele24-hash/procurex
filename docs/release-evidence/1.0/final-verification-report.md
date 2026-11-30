@@ -1,11 +1,11 @@
 # ProcureX 1.0 — Final Verification & Release Operations Report
 
 **Branch:** `main`
-**Merge History:** PR #2 at `be38f7e`, PR #3 at `165d943`, and final security PR #4 at `e53a9b5`
+**Merge History:** PR #2 at `be38f7e`, PR #3 at `165d943`, final security PR #4 at `e53a9b5`, and local-presentation finalization at `875420b`
 **Working Pull Request:** None; release work is consolidated on `main`
 **Specification:** `docs/SRS-WT.pdf`
 **Canonical Roles Enforced:** `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`
-**Latest verified green main CI commit:** `e53a9b5bc9b908661eb9d6312eba8ac559573424` ([CI run 46299450227](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46299450227))
+**Verified release-code CI commit:** `875420bd349020bf959cf584624b4b65fa093b7e` ([CI run 46351757526](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46351757526))
 
 ---
 
@@ -24,14 +24,14 @@
 | **Traceability Matrix Release Gate** | `python scripts/validate_traceability.py --release` | **SUCCESS (134/134)** | Enforces OpenAPI endpoints, real React `.tsx` screens, Java test classes/methods, Playwright `@covers FR-...` metadata + substantive action/assertion checks, and Git commit ancestry |
 | **CodeQL SAST Gates (CI)** | GitHub CodeQL action (Java/Kotlin + JavaScript/TypeScript) | **0 error-level findings** (CI Jobs: `CodeQL SAST (java-kotlin)` & `CodeQL SAST (javascript-typescript)`) | Deep semantic security analysis with local SARIF evaluation |
 | **Security & Vulnerability Gates (CI)** | Trivy FS scanner + npm audit `--omit=dev` | **0 critical/high CVEs** (CI Job: `Security & Vulnerability Gates`) | Upgraded `tika.version` (3.2.2) and `bouncycastle.version` (1.85) |
-| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Passed in CI run `46255786217`** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
+| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Passed in CI run `46351757526`** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
 | **Playwright Full-Stack E2E (CI)** | Connected Playwright journey suite (`apps/web/e2e/procurex.spec.ts`) | **26 journeys verified across 4 demonstration personas** | Live connected journeys test complete SRS workflows with persistent IDs, negative authorization, anti-collusion, and accessibility |
-| **Container Build & Health Gate (CI)** | Production Docker image build and readiness probe | **Passed in CI run `46255786217`** | Confirms the combined React + Spring Boot image builds and starts with the configured health boundary before credential-dependent hosting |
+| **Container Build & Health Gate (CI)** | Production Docker image build and readiness probe | **Passed in CI run `46351757526`** | Confirms the combined React + Spring Boot image builds and starts with the configured health boundary before credential-dependent hosting |
 | **Diff Formatting Check** | `git diff --check` | **exit 0** | Zero conflict markers or trailing whitespace regressions |
 
 ---
 
-## 2. Explicit Pending CI / `BLOCKED_EXTERNAL` Items & Dev Risk Acceptance
+## 2. Remaining `BLOCKED_EXTERNAL` Items & Dev Risk Acceptance
 
 1. **Local PostgreSQL Spring Boot Integration Suite & Live Full-Stack E2E (`BLOCKED_EXTERNAL` Locally)**:
    - **Blocker**: The current local PostgreSQL credential is not available to this workspace (`password authentication failed`), and Docker is unavailable locally.
