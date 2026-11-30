@@ -62,12 +62,6 @@ public class EvaluationService {
         this.notificationService = notificationService;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.procurex.notification.service.NotificationService notificationService;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.procurex.vendor.repository.VendorUserRepository vendorUserRepository;
-
     public EvaluationService(
             RfqRepository rfqRepository,
             QuotationRepository quotationRepository,

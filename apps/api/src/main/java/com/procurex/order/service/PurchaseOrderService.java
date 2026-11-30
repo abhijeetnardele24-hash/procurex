@@ -85,9 +85,6 @@ public class PurchaseOrderService {
         this.notificationService = notificationService;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.procurex.notification.service.NotificationService notificationService;
-
     public PurchaseOrderService(
             PurchaseOrderRepository poRepository,
             PurchaseOrderLineRepository poLineRepository,
