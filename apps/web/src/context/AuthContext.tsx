@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { User, Organization } from '../types';
 import { authApi } from '../api/authApi';
 import { organizationApi } from '../api/organizationApi';
-import { isServiceUnavailableError } from '../api/client';
+import { ApiException, isServiceUnavailableError } from '../api/client';
 
 interface AuthContextType {
   user: User | null;
@@ -30,7 +30,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [serviceUnavailable, setServiceUnavailable] = useState<boolean>(false);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
 
-  const initAuth = useCallback(async () => {
+  const initAuth = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     try {
       const profile = await authApi.getMe();
@@ -47,6 +47,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setServiceUnavailable(false);
       setSessionExpired(false);
+      return true;
     } catch (err: unknown) {
       setUser(null);
       setOrganizations([]);
@@ -57,6 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setServiceUnavailable(false);
         localStorage.removeItem('px_tenant_id');
       }
+      return false;
     } finally {
       setLoading(false);
     }
@@ -85,7 +87,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.mfaRequired) {
       return { mfaRequired: true, mfaEnrollmentRequired: res.mfaEnrollmentRequired, challengeToken: res.challengeToken, userId: res.userId, roles: [] };
     }
-    await initAuth();
+    const hydrated = await initAuth();
+    if (!hydrated) {
+      throw new ApiException(401, 'Session could not be established after sign-in.', 'SESSION_ERROR');
+    }
     return { mfaRequired: false, userId: res.userId, roles: res.roles || [] };
   };
 
@@ -93,7 +98,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setServiceUnavailable(false);
     setSessionExpired(false);
     await authApi.verifyMfa(challengeToken, code);
-    await initAuth();
+    const hydrated = await initAuth();
+    if (!hydrated) {
+      throw new ApiException(401, 'Session could not be established after MFA verification.', 'SESSION_ERROR');
+    }
   };
 
   const logout = async () => {
@@ -132,7 +140,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         verifyMfa,
         logout,
-        retryAuth: initAuth,
+        retryAuth: async () => {
+          await initAuth();
+        },
         clearSessionExpired,
         selectOrganization,
         hasRole,

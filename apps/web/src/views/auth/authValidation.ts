@@ -47,7 +47,10 @@ export function validatePasswordPolicy(password: string): string | null {
 }
 
 /**
- * Returns a non-enumerating error message safe to display on the login screen.
+ * Returns a safe, accurate error message to display on the login screen.
+ * Distinguishes credential failures (401) from CORS/CSRF/403, server (5xx),
+ * session establishment, and network errors so infrastructure issues are not
+ * misreported as bad passwords.
  */
 export function getSafeLoginErrorMessage(err: unknown): string {
   const apiErr = asApiError(err);
@@ -55,18 +58,30 @@ export function getSafeLoginErrorMessage(err: unknown): string {
     if (apiErr.status === 429 || apiErr.code === 'ACCOUNT_LOCKED') {
       return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     }
-    if (apiErr.status === 401 || apiErr.status === 403 || apiErr.code === 'INVALID_CREDENTIALS') {
+    if (apiErr.code === 'SESSION_ERROR') {
+      return 'Sign-in succeeded, but your session could not be established. Please ensure cookies are enabled and try again.';
+    }
+    if (apiErr.status === 401 || apiErr.code === 'INVALID_CREDENTIALS') {
       return 'Invalid email or password. Please check your credentials and try again.';
+    }
+    if (apiErr.status === 403) {
+      if (apiErr.code === 'ACCOUNT_INACTIVE') {
+        return 'Invalid email or password. Please check your credentials and try again.';
+      }
+      return 'Sign-in request was blocked (403 Forbidden — check CORS/CSRF or origin configuration).';
     }
     if (apiErr.status === 0 || apiErr.status === 502 || apiErr.status === 503 || apiErr.status === 504) {
       return 'Service temporarily unavailable. If the server is starting up, please retry in a moment.';
+    }
+    if (apiErr.status >= 500) {
+      return 'Server error occurred while signing in. Please try again shortly.';
     }
   }
   const msg = err instanceof Error ? err.message : '';
   if (msg.toLowerCase().includes('fetch') || msg.toLowerCase().includes('network') || msg.toLowerCase().includes('timed out')) {
     return 'Unable to reach authentication service. Please check your connection and try again.';
   }
-  return 'Invalid email or password. Please check your credentials and try again.';
+  return 'Unable to sign in right now. Please try again.';
 }
 
 /**
