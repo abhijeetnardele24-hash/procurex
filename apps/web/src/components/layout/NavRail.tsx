@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   FileText,
@@ -13,6 +13,8 @@ import {
   ShoppingCart,
   TrendingUp,
   Database,
+  ChevronDown,
+  ChevronRight,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -23,9 +25,23 @@ export interface NavRailProps {
   onClose?: () => void;
 }
 
+type GroupKey = 'procurement' | 'suppliers' | 'insights' | 'admin';
+
 export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose }) => {
   const { user, logout, hasRole } = useAuth();
   const isVendor = user?.roles?.includes('VENDOR_USER');
+  const isAdmin = user?.roles?.includes('ADMINISTRATOR');
+
+  const [openGroups, setOpenGroups] = useState<Record<GroupKey, boolean>>({
+    procurement: true,
+    suppliers: true,
+    insights: true,
+    admin: true,
+  });
+
+  const toggleGroup = (key: GroupKey) => {
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   // Handle Escape key to close mobile drawer
   useEffect(() => {
@@ -43,6 +59,23 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
     if (mobileOpen && onClose) {
       onClose();
     }
+  };
+
+  const renderGroupHeader = (key: GroupKey, label: string) => {
+    const expanded = openGroups[key];
+    return (
+      <button
+        type="button"
+        onClick={() => toggleGroup(key)}
+        aria-expanded={expanded}
+        aria-controls={`nav-group-${key}`}
+        className="btn btn-link text-uppercase text-muted px-3 py-2 w-100 d-flex align-items-center justify-content-between text-decoration-none fw-bold"
+        style={{ fontSize: '0.7rem', letterSpacing: '0.05em' }}
+      >
+        <span>{label}</span>
+        {expanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+      </button>
+    );
   };
 
   return (
@@ -77,141 +110,156 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
           )}
         </div>
 
-      <nav className="nav-menu">
-        <div className="text-uppercase text-muted px-3 py-2 small fw-bold" style={{ fontSize: '0.7rem' }}>
-          Core Procurement
-        </div>
-        <ul className="list-unstyled mb-3">
-          {!isVendor && (
-            <li className="nav-item">
-              <NavLink to="/requisitions" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <FileText size={18} />
-                <span>Requisitions</span>
-              </NavLink>
-            </li>
-          )}
+        <nav className="nav-menu">
+          {/* Procurement Group */}
+          {renderGroupHeader('procurement', 'Procurement')}
+          {openGroups.procurement && (
+            <ul id="nav-group-procurement" className="list-unstyled mb-2">
+              {!isVendor && (
+                <li className="nav-item">
+                  <NavLink to="/requisitions" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <FileText size={18} />
+                    <span>Requisitions</span>
+                  </NavLink>
+                </li>
+              )}
 
-          <li className="nav-item">
-            <NavLink to="/rfqs" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <Compass size={18} />
-              <span>Sourcing & RFQ</span>
-            </NavLink>
-          </li>
-
-          <li className="nav-item">
-            <NavLink to="/orders" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <ShoppingCart size={18} />
-              <span>Purchase Orders</span>
-            </NavLink>
-          </li>
-
-          <li className="nav-item">
-            <NavLink to="/reports" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <TrendingUp size={18} />
-              <span>Analytics & Reports</span>
-            </NavLink>
-          </li>
-
-          {(hasRole('APPROVER') || hasRole('ADMINISTRATOR')) && (
-            <li className="nav-item">
-              <NavLink to="/approvals" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <CheckSquare size={18} />
-                <span>Approvals</span>
-              </NavLink>
-            </li>
-          )}
-
-          {user?.roles?.includes('ADMINISTRATOR') && (
-            <li className="nav-item">
-              <NavLink to="/approvals/rules" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <Layers size={18} />
-                <span>Approval Matrix</span>
-              </NavLink>
-            </li>
-          )}
-
-          {isVendor ? (
-            <>
               <li className="nav-item">
-                <NavLink to="/vendors/me" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <Building2 size={18} />
-                  <span>Vendor Profile</span>
+                <NavLink to="/rfqs" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <Compass size={18} />
+                  <span>Sourcing & RFQ</span>
                 </NavLink>
               </li>
-              <li className="nav-item">
-                <NavLink to="/vendors/my-scorecard" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <TrendingUp size={18} />
-                  <span>Performance Scorecard</span>
-                </NavLink>
-              </li>
-            </>
-          ) : (hasRole('ADMINISTRATOR') || hasRole('APPROVER') || hasRole('REQUESTER')) && (
-            <li className="nav-item">
-              <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <Building2 size={18} />
-                <span>Vendors</span>
-              </NavLink>
-            </li>
-          )}
 
-          {(hasRole('ADMINISTRATOR') || hasRole('REQUESTER')) && !isVendor && (
-            <li className="nav-item">
-              <NavLink to="/catalog" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <FolderTree size={18} />
-                <span>Catalog Master</span>
-              </NavLink>
-            </li>
-          )}
-        </ul>
+              <li className="nav-item">
+                <NavLink to="/orders" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <ShoppingCart size={18} />
+                  <span>Purchase Orders</span>
+                </NavLink>
+              </li>
 
-        {hasRole('ADMINISTRATOR') && (
-          <>
-            <div className="text-uppercase text-muted px-3 py-2 small fw-bold" style={{ fontSize: '0.7rem' }}>
-              Governance & Admin
-            </div>
-            <ul className="list-unstyled">
-              <li className="nav-item">
-                <NavLink to="/organization" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <Users size={18} />
-                  <span>Org & Users</span>
-                </NavLink>
-              </li>
-              <li className="nav-item">
-                <NavLink to="/audit" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <ShieldCheck size={18} />
-                  <span>Audit Trail</span>
-                </NavLink>
-              </li>
-              <li className="nav-item">
-                <NavLink to="/admin/data" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <Database size={18} />
-                  <span>Data Center</span>
-                </NavLink>
-              </li>
+              {(hasRole('APPROVER') || hasRole('ADMINISTRATOR')) && (
+                <li className="nav-item">
+                  <NavLink to="/approvals" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <CheckSquare size={18} />
+                    <span>Approval Inbox</span>
+                  </NavLink>
+                </li>
+              )}
             </ul>
-          </>
-        )}
-      </nav>
+          )}
 
-      <div className="nav-footer d-flex align-items-center justify-content-between">
-        <div className="text-truncate me-2" style={{ maxWidth: '140px' }}>
-          <div className="fw-semibold text-white small text-truncate">
-            {user ? `${user.firstName} ${user.lastName}` : 'User'}
+          {/* Suppliers & Masters Group */}
+          {renderGroupHeader('suppliers', 'Suppliers & Masters')}
+          {openGroups.suppliers && (
+            <ul id="nav-group-suppliers" className="list-unstyled mb-2">
+              {isVendor ? (
+                <>
+                  <li className="nav-item">
+                    <NavLink to="/vendors/me" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                      <Building2 size={18} />
+                      <span>Vendor Profile</span>
+                    </NavLink>
+                  </li>
+                  <li className="nav-item">
+                    <NavLink to="/vendors/my-scorecard" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                      <TrendingUp size={18} />
+                      <span>Performance Scorecard</span>
+                    </NavLink>
+                  </li>
+                </>
+              ) : (hasRole('ADMINISTRATOR') || hasRole('APPROVER') || hasRole('REQUESTER')) && (
+                <li className="nav-item">
+                  <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <Building2 size={18} />
+                    <span>Vendors</span>
+                  </NavLink>
+                </li>
+              )}
+
+              {(hasRole('ADMINISTRATOR') || hasRole('REQUESTER')) && !isVendor && (
+                <li className="nav-item">
+                  <NavLink to="/catalog" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <FolderTree size={18} />
+                    <span>Catalog Master</span>
+                  </NavLink>
+                </li>
+              )}
+            </ul>
+          )}
+
+          {/* Insights & Compliance Group */}
+          {renderGroupHeader('insights', 'Insights & Compliance')}
+          {openGroups.insights && (
+            <ul id="nav-group-insights" className="list-unstyled mb-2">
+              <li className="nav-item">
+                <NavLink to="/reports" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <TrendingUp size={18} />
+                  <span>Analytics & Reports</span>
+                </NavLink>
+              </li>
+
+              {hasRole('ADMINISTRATOR') && (
+                <li className="nav-item">
+                  <NavLink to="/audit" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <ShieldCheck size={18} />
+                    <span>Audit Trail</span>
+                  </NavLink>
+                </li>
+              )}
+            </ul>
+          )}
+
+          {/* Administration Group */}
+          {isAdmin && (
+            <>
+              {renderGroupHeader('admin', 'Administration')}
+              {openGroups.admin && (
+                <ul id="nav-group-admin" className="list-unstyled">
+                  <li className="nav-item">
+                    <NavLink to="/approvals/rules" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                      <Layers size={18} />
+                      <span>Approval Rules</span>
+                    </NavLink>
+                  </li>
+                  <li className="nav-item">
+                    <NavLink to="/organization" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                      <Users size={18} />
+                      <span>Organization & Users</span>
+                    </NavLink>
+                  </li>
+                  <li className="nav-item">
+                    <NavLink to="/admin/data" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                      <Database size={18} />
+                      <span>Data Explorer</span>
+                    </NavLink>
+                  </li>
+                </ul>
+              )}
+            </>
+          )}
+        </nav>
+
+        <div className="nav-footer d-flex align-items-center justify-content-between">
+          <div className="text-truncate me-2" style={{ maxWidth: '140px' }}>
+            <div className="fw-semibold text-white small text-truncate">
+              {user ? `${user.firstName} ${user.lastName}` : 'User'}
+            </div>
+            <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+              {getPrimaryRoleLabel(user?.roles)}
+            </div>
           </div>
-          <div className="text-muted" style={{ fontSize: '0.75rem' }}>
-            {getPrimaryRoleLabel(user?.roles)}
-          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="btn btn-link text-muted p-1"
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut size={18} />
+          </button>
         </div>
-        <button
-          onClick={logout}
-          className="btn btn-sm btn-outline-secondary text-white border-0 p-1"
-          title="Sign out"
-          aria-label="Sign out"
-        >
-          <LogOut size={16} />
-        </button>
-      </div>
-    </aside>
+      </aside>
     </>
   );
 };

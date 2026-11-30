@@ -70,8 +70,8 @@ export const ApprovalInboxView: React.FC = () => {
   return (
     <div>
       <ControlStrip
-        title="Approvals Task Inbox"
-        subtitle="Review, approve, return, or reject assigned requisitions"
+        title="Approval Inbox"
+        subtitle="Tasks assigned to you — review, approve, return, or reject assigned requisitions"
         badge={
           <span
             className="badge px-2 py-1"
@@ -151,7 +151,7 @@ export const ApprovalInboxView: React.FC = () => {
                   <tr>
                     <td colSpan={8} className="text-center py-5 text-muted">
                       <div className="spinner-border spinner-border-sm text-primary me-2" role="status" />
-                      Loading approval tasks...
+                      Loading approval tasks…
                     </td>
                   </tr>
                 ) : displayedList.length === 0 ? (

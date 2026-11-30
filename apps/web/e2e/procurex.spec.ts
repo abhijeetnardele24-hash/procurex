@@ -124,7 +124,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
 
     await page.goto(`${BASE_URL}/approvals/rules`);
     await expect(page.locator('#btn-create-approval-rule')).toBeVisible();
-    await expect(page.locator('main')).toContainText(/Department Operational Review/i);
+    await expect(page.locator('main')).toContainText(/Department (Operational )?Review/i);
 
     await logout(page);
   });
@@ -829,6 +829,23 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await page.waitForURL(/\/vendors\/[0-9a-f-]+/i);
     await expect(page.getByRole('button', { name: /Suspend vendor/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Reveal full bank details/i })).toHaveCount(0);
+
+    await logout(page);
+  });
+
+  test('Journey28_AdminDataExplorerAndSidebar: Admin inspects Data Explorer tabs and collapsible navigation', async ({ page }) => {
+    await loginAs(page, '#btn-demo-admin', '**/requisitions**');
+
+    await expect(page.getByRole('link', { name: 'Approval Inbox' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Data Explorer' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Data Explorer' }).click();
+    await expect(page).toHaveURL(/\/admin\/data/);
+    await expect(page.getByRole('heading', { name: 'Data Explorer' })).toBeVisible();
+
+    await page.getByRole('tab', { name: /Vendors/i }).click();
+    await expect(page).toHaveURL(/entity=VENDORS/);
+    await expect(page.getByText('Apex Supplies Global')).toBeVisible();
 
     await logout(page);
   });

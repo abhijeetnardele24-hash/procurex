@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Database, Download, RefreshCw, Search } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Database, Download, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { adminDataApi, AdminDataPageResponse, AdminEntitySummary } from '../../api/adminDataApi';
 import { StatusBadge } from '../../components/common/StatusBadge';
+
+const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 function sanitizeCsvCell(value: string): string {
   const safe = value ?? '';
@@ -10,14 +19,36 @@ function sanitizeCsvCell(value: string): string {
 }
 
 export const AdminDataCenterView: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialEntity = searchParams.get('entity') || 'USERS';
+  const initialQuery = searchParams.get('q') || '';
+  const initialPage = Math.max(0, Number.parseInt(searchParams.get('page') || '0', 10) || 0);
+
   const [summaries, setSummaries] = useState<AdminEntitySummary[]>([]);
-  const [selectedEntity, setSelectedEntity] = useState('USERS');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [appliedQuery, setAppliedQuery] = useState('');
-  const [page, setPage] = useState(0);
+  const [selectedEntity, setSelectedEntity] = useState(initialEntity);
+  const [searchTerm, setSearchTerm] = useState(initialQuery);
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery);
+  const [page, setPage] = useState(initialPage);
   const [pageData, setPageData] = useState<AdminDataPageResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const syncUrlParams = useCallback(
+    (nextEntity: string, nextQuery: string, nextPage: number) => {
+      const next = new URLSearchParams();
+      next.set('entity', nextEntity);
+      if (nextQuery.trim()) {
+        next.set('q', nextQuery.trim());
+      }
+      if (nextPage > 0) {
+        next.set('page', String(nextPage));
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -30,7 +61,7 @@ export const AdminDataCenterView: React.FC = () => {
       setSummaries(summaryRes.entities);
       setPageData(recordsRes);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load tenant data center.');
+      setError(err instanceof Error ? err.message : 'Unable to load tenant data explorer.');
     } finally {
       setLoading(false);
     }
@@ -40,10 +71,38 @@ export const AdminDataCenterView: React.FC = () => {
     loadData();
   }, [loadData]);
 
+  const handleSelectEntity = (entity: string) => {
+    setSelectedEntity(entity);
+    setPage(0);
+    setFeedback('');
+    syncUrlParams(entity, appliedQuery, 0);
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(0);
     setAppliedQuery(searchTerm);
+    syncUrlParams(selectedEntity, searchTerm, 0);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    syncUrlParams(selectedEntity, appliedQuery, nextPage);
+  };
+
+  const handleRetryOutbox = async (id: string) => {
+    setRetryingId(id);
+    setError('');
+    setFeedback('');
+    try {
+      await adminDataApi.retryOutboxItem(id);
+      setFeedback('Email outbox item queued for immediate retry.');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to retry email outbox item.');
+    } finally {
+      setRetryingId(null);
+    }
   };
 
   const handleExportCsv = () => {
@@ -54,7 +113,7 @@ export const AdminDataCenterView: React.FC = () => {
       ...pageData.content.map((row) =>
         [row.id, row.code, row.title, row.subtitle, row.status, row.createdAt]
           .map((cell) => sanitizeCsvCell(String(cell ?? '')))
-          .join(',')
+          .join(','),
       ),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -71,8 +130,8 @@ export const AdminDataCenterView: React.FC = () => {
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
           <div className="d-flex align-items-center gap-2">
-            <Database size={20} style={{ color: 'var(--px-pine-primary)' }} />
-            <h1 className="h4 fw-bold mb-0">Administrator Data Center</h1>
+            <Database size={20} style={{ color: 'var(--px-pine-primary)' }} aria-hidden="true" />
+            <h1 className="h4 fw-bold mb-0">Data Explorer</h1>
           </div>
           <p className="text-muted small mb-0 mt-1">
             Read-only, tenant-scoped inspection across ProcureX operational records with sensitive credentials redacted.
@@ -86,7 +145,7 @@ export const AdminDataCenterView: React.FC = () => {
             onClick={loadData}
             disabled={loading}
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} aria-hidden="true" />
             <span>Refresh</span>
           </button>
           <button
@@ -95,26 +154,30 @@ export const AdminDataCenterView: React.FC = () => {
             onClick={handleExportCsv}
             disabled={!pageData || pageData.content.length === 0}
           >
-            <Download size={14} />
+            <Download size={14} aria-hidden="true" />
             <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {/* Entity Summary Cards */}
-      <div className="row g-2 mb-4">
+      {/* Accessible Entity Summary Tabs */}
+      <div
+        className="row g-2 mb-4"
+        role="tablist"
+        aria-label="Data Explorer Entities"
+      >
         {summaries.map((item) => {
           const active = item.entity === selectedEntity;
           return (
             <div key={item.entity} className="col-6 col-sm-4 col-lg">
               <button
                 type="button"
+                role="tab"
+                id={`tab-${item.entity}`}
+                aria-selected={active}
+                aria-controls="admin-data-tabpanel"
                 className={`card w-100 text-start border shadow-sm p-3 ${active ? 'border-primary bg-light' : ''}`}
-                onClick={() => {
-                  setSelectedEntity(item.entity);
-                  setPage(0);
-                }}
-                aria-pressed={active}
+                onClick={() => handleSelectEntity(item.entity)}
               >
                 <div className="small text-muted fw-semibold text-truncate">{item.label}</div>
                 <div className="h5 fw-bold mb-0 mt-1">{item.totalCount}</div>
@@ -124,8 +187,19 @@ export const AdminDataCenterView: React.FC = () => {
         })}
       </div>
 
+      {feedback && (
+        <div className="alert alert-success py-2 small" role="status">
+          {feedback}
+        </div>
+      )}
+
       {/* Search & Filter Toolbar */}
-      <div className="card border shadow-sm">
+      <div
+        id="admin-data-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`tab-${selectedEntity}`}
+        className="card border shadow-sm"
+      >
         <div className="card-header bg-white py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
           <form onSubmit={handleSearch} className="d-flex gap-2 flex-grow-1" style={{ maxWidth: '420px' }}>
             <label htmlFor="admin-data-search" className="visually-hidden">
@@ -133,13 +207,13 @@ export const AdminDataCenterView: React.FC = () => {
             </label>
             <div className="input-group input-group-sm">
               <span className="input-group-text bg-white">
-                <Search size={14} />
+                <Search size={14} aria-hidden="true" />
               </span>
               <input
                 id="admin-data-search"
                 type="search"
                 className="form-control"
-                placeholder={`Search ${selectedEntity.toLowerCase().replace('_', ' ')}...`}
+                placeholder={`Search ${selectedEntity.toLowerCase().replace('_', ' ')}…`}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -167,7 +241,7 @@ export const AdminDataCenterView: React.FC = () => {
           )}
 
           {loading ? (
-            <div className="p-4 text-center text-muted small">Loading tenant records...</div>
+            <div className="p-4 text-center text-muted small">Loading tenant records…</div>
           ) : !pageData || pageData.content.length === 0 ? (
             <div className="p-4 text-center text-muted small">No records match the current filter.</div>
           ) : (
@@ -175,11 +249,12 @@ export const AdminDataCenterView: React.FC = () => {
               <table className="table table-hover align-middle mb-0">
                 <thead>
                   <tr>
-                    <th>Identifier</th>
-                    <th>Title / Name</th>
-                    <th>Details</th>
-                    <th>Status</th>
-                    <th>Created</th>
+                    <th scope="col">Identifier</th>
+                    <th scope="col">Title / Name</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Created</th>
+                    {selectedEntity === 'NOTIFICATION_OUTBOX' && <th scope="col">Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -192,8 +267,24 @@ export const AdminDataCenterView: React.FC = () => {
                         <StatusBadge status={row.status} />
                       </td>
                       <td className="small text-muted text-nowrap">
-                        {row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}
+                        {row.createdAt ? dateTimeFormatter.format(new Date(row.createdAt)) : '—'}
                       </td>
+                      {selectedEntity === 'NOTIFICATION_OUTBOX' && (
+                        <td className="text-nowrap">
+                          {(row.status === 'FAILED_PERMANENT' || row.status === 'RETRYING') && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                              onClick={() => handleRetryOutbox(row.id)}
+                              disabled={retryingId === row.id}
+                              aria-label={`Retry email delivery for ${row.title}`}
+                            >
+                              <RotateCcw size={13} aria-hidden="true" />
+                              <span>{retryingId === row.id ? 'Retrying…' : 'Retry'}</span>
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -208,7 +299,7 @@ export const AdminDataCenterView: React.FC = () => {
               type="button"
               className="btn btn-sm btn-outline-secondary"
               disabled={page <= 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              onClick={() => handlePageChange(Math.max(0, page - 1))}
             >
               Previous
             </button>
@@ -219,7 +310,7 @@ export const AdminDataCenterView: React.FC = () => {
               type="button"
               className="btn btn-sm btn-outline-secondary"
               disabled={page + 1 >= pageData.totalPages}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => handlePageChange(page + 1)}
             >
               Next
             </button>

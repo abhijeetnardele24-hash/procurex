@@ -35,7 +35,7 @@ interface ActiveSession {
 }
 
 export const AccountSecurityView: React.FC = () => {
-  const { user, retryAuth, logout } = useAuth();
+  const { user, retryAuth } = useAuth();
 
   // Change password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -222,12 +222,14 @@ export const AccountSecurityView: React.FC = () => {
 
   const handleRevokeAllSessions = async () => {
     setRevokingAll(true);
+    setSessionsError('');
     try {
-      await authApi.revokeAllSessions();
+      await authApi.revokeOtherSessions();
       setShowRevokeAllModal(false);
-      await logout();
+      setSessions((prev) => prev.filter((s) => s.isCurrent));
     } catch (err) {
-      setSessionsError(err instanceof ApiException ? err.message : 'Unable to revoke all sessions.');
+      setSessionsError(err instanceof ApiException ? err.message : 'Unable to revoke other sessions.');
+    } finally {
       setRevokingAll(false);
     }
   };
@@ -526,9 +528,9 @@ export const AccountSecurityView: React.FC = () => {
                     type="button"
                     className="btn btn-sm btn-outline-danger"
                     onClick={() => setShowRevokeAllModal(true)}
-                    disabled={sessions.length === 0}
+                    disabled={sessions.filter((s) => !s.isCurrent).length === 0}
                   >
-                    Revoke All Sessions
+                    Revoke Other Sessions
                   </button>
                 </div>
               </div>
@@ -674,21 +676,21 @@ export const AccountSecurityView: React.FC = () => {
         </form>
       </ModalDialog>
 
-      {/* Revoke All Sessions Modal */}
+      {/* Revoke Other Sessions Modal */}
       <ModalDialog
         isOpen={showRevokeAllModal}
-        title="Revoke All Active Sessions"
+        title="Revoke Other Active Sessions"
         onClose={() => setShowRevokeAllModal(false)}
       >
         <p className="small text-muted">
-          This signs out every device, including your current browser session. You will be redirected to sign in again.
+          This signs out all other devices and browser sessions while keeping your current session active.
         </p>
         <div className="d-flex justify-content-end gap-2">
           <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setShowRevokeAllModal(false)}>
             Cancel
           </button>
           <button type="button" className="btn btn-sm btn-danger" onClick={handleRevokeAllSessions} disabled={revokingAll}>
-            {revokingAll ? 'Revoking...' : 'Revoke All & Sign Out'}
+            {revokingAll ? 'Revoking…' : 'Revoke Other Sessions'}
           </button>
         </div>
       </ModalDialog>

@@ -49,12 +49,13 @@ describe('NavRail (4-Role Navigation Permissions)', () => {
 
     expect(screen.getByText('Procurement Administrator')).toBeDefined();
     expect(screen.getByText('Requisitions')).toBeDefined();
-    expect(screen.getByText('Approvals')).toBeDefined();
-    expect(screen.getByText('Approval Matrix')).toBeDefined();
+    expect(screen.getByText('Approval Inbox')).toBeDefined();
+    expect(screen.getByText('Approval Rules')).toBeDefined();
     expect(screen.getByText('Vendors')).toBeDefined();
     expect(screen.getByText('Catalog Master')).toBeDefined();
-    expect(screen.getByText('Org & Users')).toBeDefined();
+    expect(screen.getByText('Organization & Users')).toBeDefined();
     expect(screen.getByText('Audit Trail')).toBeDefined();
+    expect(screen.getByText('Data Explorer')).toBeDefined();
   });
 
   it('renders requester navigation and conceals administrative/governance routes', () => {
@@ -64,8 +65,8 @@ describe('NavRail (4-Role Navigation Permissions)', () => {
     expect(screen.getByText('Requisitions')).toBeDefined();
     expect(screen.getByText('Catalog Master')).toBeDefined();
 
-    expect(screen.queryByText('Approvals')).toBeNull();
-    expect(screen.queryByText('Org & Users')).toBeNull();
+    expect(screen.queryByText('Approval Inbox')).toBeNull();
+    expect(screen.queryByText('Organization & Users')).toBeNull();
     expect(screen.queryByText('Audit Trail')).toBeNull();
   });
 
@@ -74,10 +75,10 @@ describe('NavRail (4-Role Navigation Permissions)', () => {
 
     expect(screen.getByText('Approver')).toBeDefined();
     expect(screen.getByText('Requisitions')).toBeDefined();
-    expect(screen.getByText('Approvals')).toBeDefined();
-    expect(screen.queryByText('Approval Matrix')).toBeNull();
+    expect(screen.getByText('Approval Inbox')).toBeDefined();
+    expect(screen.queryByText('Approval Rules')).toBeNull();
 
-    expect(screen.queryByText('Org & Users')).toBeNull();
+    expect(screen.queryByText('Organization & Users')).toBeNull();
     expect(screen.queryByText('Audit Trail')).toBeNull();
   });
 
@@ -91,9 +92,9 @@ describe('NavRail (4-Role Navigation Permissions)', () => {
     expect(scorecardLink?.getAttribute('href')).toBe('/vendors/my-scorecard');
 
     expect(screen.queryByText('Requisitions')).toBeNull();
-    expect(screen.queryByText('Approvals')).toBeNull();
+    expect(screen.queryByText('Approval Inbox')).toBeNull();
     expect(screen.queryByText('Catalog Master')).toBeNull();
-    expect(screen.queryByText('Org & Users')).toBeNull();
+    expect(screen.queryByText('Organization & Users')).toBeNull();
     expect(screen.queryByText('Audit Trail')).toBeNull();
   });
 });

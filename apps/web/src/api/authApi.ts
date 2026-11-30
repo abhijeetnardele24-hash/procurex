@@ -101,4 +101,9 @@ export const authApi = {
     apiFetch<{ message: string }>('/api/v1/auth/sessions/revoke-all', {
       method: 'POST',
     }),
+
+  revokeOtherSessions: () =>
+    apiFetch<{ message: string }>('/api/v1/auth/sessions/revoke-others', {
+      method: 'POST',
+    }),
 };

@@ -1263,6 +1263,19 @@ paths:
             application/json:
               schema:
                 type: object
+  /api/v1/auth/sessions/revoke-others:
+    post:
+      tags:
+      - identity
+      operationId: identity_revokeOtherSessions_post_9913
+      summary: SessionController.revokeOtherSessions (Authenticated)
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                type: object
                 additionalProperties: true
         '400':
           description: Validation or business rule failure
@@ -2611,6 +2624,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+  /api/v1/notifications/outbox/{id}/retry:
+    post:
+      tags:
+      - notification
+      operationId: notification_retryOutboxItem_post_5348
+      summary: NotificationController.retryOutboxItem (hasRole('ADMINISTRATOR'))
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Operation succeeded
+          content:
+            application/json:
+              schema:
+                type: object
   /api/v1/notifications/outbox/process-retries:
     post:
       tags:

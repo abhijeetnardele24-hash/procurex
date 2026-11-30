@@ -40,4 +40,9 @@ export const adminDataApi = {
     }
     return apiFetch<AdminDataPageResponse>(`/api/v1/admin/data/records?${params.toString()}`);
   },
+
+  retryOutboxItem: (id: string) =>
+    apiFetch<unknown>(`/api/v1/notifications/outbox/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+    }),
 };
