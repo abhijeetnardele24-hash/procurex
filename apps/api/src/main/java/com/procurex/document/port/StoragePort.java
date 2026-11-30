@@ -22,9 +22,7 @@ public interface StoragePort {
 
     Optional<String> getSignedUrl(String key, Duration expiry);
 
-    default java.util.List<String> listKeys(String prefix) {
-        return java.util.List.of();
-    }
+    java.util.List<String> listKeys(String prefix);
 
     /**
      * Normalizes an object key and blocks any path traversal or unsafe control characters.

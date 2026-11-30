@@ -46,7 +46,7 @@ export const OrganizationAdminView: React.FC = () => {
     roles: ['REQUESTER'],
     departmentId: '',
   });
-  const [inviteResult, setInviteResult] = useState<{ token: string; link: string } | null>(null);
+  const [inviteResult, setInviteResult] = useState<{ email: string; link?: string } | null>(null);
 
   const [newDelegation, setNewDelegation] = useState({
     delegateUserId: '',
@@ -137,8 +137,10 @@ export const OrganizationAdminView: React.FC = () => {
         roles: newInvite.roles,
         departmentId: newInvite.departmentId || undefined,
       });
-      const link = `${window.location.origin}/accept-invitation?token=${res.token}`;
-      setInviteResult({ token: res.token, link });
+      const link = res.token
+        ? `${window.location.origin}/accept-invitation?token=${encodeURIComponent(res.token)}`
+        : undefined;
+      setInviteResult({ email: newInvite.email, link });
       loadData();
     } catch (err: any) {
       setError(err.message || 'Failed to send user invitation');
@@ -475,18 +477,23 @@ export const OrganizationAdminView: React.FC = () => {
         {inviteResult ? (
           <div>
             <div className="alert-px alert-px-success mb-3">
-              <strong>User invitation created!</strong>
+              <strong>Invitation email queued.</strong>
               <p className="small mb-2 mt-1">
-                Share this activation link with the team member:
+                A secure activation link is being sent to {inviteResult.email}.
               </p>
-              <input
-                type="text"
-                readOnly
-                aria-label="Generated user invitation link"
-                value={inviteResult.link}
-                className="form-control-px font-monospace small"
-                onClick={(e) => (e.target as HTMLInputElement).select()}
-              />
+              {inviteResult.link && (
+                <>
+                  <p className="small mb-2">Demo token exposure is enabled. You may also copy this activation link:</p>
+                  <input
+                    type="text"
+                    readOnly
+                    aria-label="Generated user invitation link"
+                    value={inviteResult.link}
+                    className="form-control-px font-monospace small"
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                  />
+                </>
+              )}
             </div>
             <div className="d-flex justify-content-end">
               <button

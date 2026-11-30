@@ -25,7 +25,7 @@ export const VendorDirectoryView: React.FC = () => {
   const [inviting, setInviting] = useState(false);
   const [inviteLegalName, setInviteLegalName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteResult, setInviteResult] = useState<{ token: string; link: string } | null>(null);
+  const [inviteResult, setInviteResult] = useState<{ email: string; link?: string } | null>(null);
 
   const loadVendors = async () => {
     setLoading(true);
@@ -51,9 +51,11 @@ export const VendorDirectoryView: React.FC = () => {
 
     try {
       const res = await vendorApi.inviteVendor(inviteLegalName, inviteEmail);
-      const regUrl = `${window.location.origin}/vendor-register?token=${res.token}`;
+      const regUrl = res.token
+        ? `${window.location.origin}/vendor-register?token=${encodeURIComponent(res.token)}`
+        : undefined;
       setInviteResult({
-        token: res.token,
+        email: inviteEmail,
         link: regUrl,
       });
       loadVendors();
@@ -247,18 +249,23 @@ export const VendorDirectoryView: React.FC = () => {
         {inviteResult ? (
           <div>
             <div className="alert-px alert-px-success mb-3">
-              <strong>Vendor invitation created!</strong>
+              <strong>Invitation email queued.</strong>
               <p className="small mb-2 mt-1">
-                Provide this registration link to the vendor representative:
+                A secure registration link is being sent to {inviteResult.email}.
               </p>
-              <input
-                type="text"
-                readOnly
-                aria-label="Generated vendor registration link"
-                value={inviteResult.link}
-                className="form-control-px font-monospace small"
-                onClick={(e) => (e.target as HTMLInputElement).select()}
-              />
+              {inviteResult.link && (
+                <>
+                  <p className="small mb-2">Demo token exposure is enabled. You may also copy this registration link:</p>
+                  <input
+                    type="text"
+                    readOnly
+                    aria-label="Generated vendor registration link"
+                    value={inviteResult.link}
+                    className="form-control-px font-monospace small"
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                  />
+                </>
+              )}
             </div>
             <div className="d-flex justify-content-end">
               <button

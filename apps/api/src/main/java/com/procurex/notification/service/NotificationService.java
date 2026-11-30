@@ -153,12 +153,14 @@ public class NotificationService {
             try {
                 // Real delivery adapter executes transport send outside database transaction
                 deliveryPort.deliver(item.getRecipientEmail(), item.getSubject(), item.getBodyText());
-                recordItemSuccess(item.getId());
-                successCount++;
+                if (recordItemSuccess(item.getId(), workerId)) {
+                    successCount++;
+                }
             } catch (Exception e) {
                 String safeError = sanitizeError(e.getMessage());
-                recordItemFailure(item.getId(), safeError);
-                failureCount++;
+                if (recordItemFailure(item.getId(), workerId, safeError)) {
+                    failureCount++;
+                }
             }
         }
 
@@ -188,16 +190,15 @@ public class NotificationService {
         return claimed;
     }
 
-    public void recordItemSuccess(UUID itemId) {
+    public boolean recordItemSuccess(UUID itemId, String workerId) {
         if (transactionTemplate != null) {
-            transactionTemplate.executeWithoutResult(status -> doRecordItemSuccess(itemId));
-            return;
+            return Boolean.TRUE.equals(transactionTemplate.execute(status -> doRecordItemSuccess(itemId, workerId)));
         }
-        doRecordItemSuccess(itemId);
+        return doRecordItemSuccess(itemId, workerId);
     }
 
-    private void doRecordItemSuccess(UUID itemId) {
-        outboxRepository.findById(itemId).ifPresent(item -> {
+    private boolean doRecordItemSuccess(UUID itemId, String workerId) {
+        return outboxRepository.findByIdForWorkerUpdate(itemId, workerId).map(item -> {
             item.recordSuccess();
             outboxRepository.save(item);
 
@@ -214,19 +215,20 @@ public class NotificationService {
                     "Notification sent via " + item.getChannel() + " to " + item.getRecipientEmail(),
                     "{}"
             );
-        });
+            return true;
+        }).orElse(false);
     }
 
-    public void recordItemFailure(UUID itemId, String errorMessage) {
+    public boolean recordItemFailure(UUID itemId, String workerId, String errorMessage) {
         if (transactionTemplate != null) {
-            transactionTemplate.executeWithoutResult(status -> doRecordItemFailure(itemId, errorMessage));
-            return;
+            return Boolean.TRUE.equals(transactionTemplate.execute(
+                    status -> doRecordItemFailure(itemId, workerId, errorMessage)));
         }
-        doRecordItemFailure(itemId, errorMessage);
+        return doRecordItemFailure(itemId, workerId, errorMessage);
     }
 
-    private void doRecordItemFailure(UUID itemId, String errorMessage) {
-        outboxRepository.findById(itemId).ifPresent(item -> {
+    private boolean doRecordItemFailure(UUID itemId, String workerId, String errorMessage) {
+        return outboxRepository.findByIdForWorkerUpdate(itemId, workerId).map(item -> {
             item.recordFailure(errorMessage);
             outboxRepository.save(item);
 
@@ -243,7 +245,8 @@ public class NotificationService {
                     "Delivery attempt failed: " + errorMessage,
                     "{}"
             );
-        });
+            return true;
+        }).orElse(false);
     }
 
     private String sanitizeError(String msg) {

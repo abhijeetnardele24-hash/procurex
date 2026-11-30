@@ -22,11 +22,23 @@ export const organizationApi = {
 
   listUsers: () => apiFetch<User[]>('/api/v1/users'),
 
-  inviteUser: (payload: { email: string; firstName: string; lastName: string; roles: string[]; departmentId?: string }) =>
-    apiFetch<{ invitationId: string; token: string }>('/api/v1/users/invite', {
+  inviteUser: async (payload: { email: string; firstName: string; lastName: string; roles: string[]; departmentId?: string }) => {
+    const res = await apiFetch<{
+      invitation?: { id: string };
+      invitationId?: string;
+      invitationToken?: string;
+      token?: string;
+      status?: string;
+    }>('/api/v1/users/invite', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+    return {
+      invitationId: res.invitation?.id ?? res.invitationId ?? '',
+      status: res.status ?? 'QUEUED',
+      token: res.invitationToken ?? res.token,
+    };
+  },
 
   listDelegations: () => apiFetch<Delegation[]>('/api/v1/delegations'),
 

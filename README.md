@@ -469,7 +469,7 @@ This structure is a target, not a statement that every path already exists.
 
 ## Local development
 
-Bootstrap commands will be finalized when the frontend and backend build files are committed. The intended developer experience is:
+The supported local presentation stack is PostgreSQL + Mailpit + the Spring Boot API + the React/Vite client:
 
 ```bash
 # Clone the repository
@@ -489,7 +489,9 @@ npm ci
 npm run dev
 ```
 
-No sample credentials, secrets, or production data should be committed. A future `.env.example` will document required non-secret configuration keys.
+On Windows PowerShell, run `mvn spring-boot:run "-Dspring-boot.run.profiles=dev"` from `apps/api` when Maven is installed globally, or use `.\mvnw.cmd`. The UI is available at `http://localhost:5173`, the API health check at `http://localhost:8080/actuator/health`, Mailpit at `http://localhost:8025`, and the administrator's tenant-safe database viewer at `http://localhost:5173/admin/data`.
+
+Copy `.env.example` only when local overrides are required and keep real secrets out of Git. Complete setup, demo personas, native PostgreSQL instructions, and database-inspection guidance are in [the local development runbook](docs/runbooks/local-development.md).
 
 ## Delivery roadmap
 

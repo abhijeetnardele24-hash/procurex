@@ -4,6 +4,7 @@ import com.procurex.common.error.ApiException;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
 import com.procurex.identity.repository.UserRepository;
+import com.procurex.identity.repository.MfaPreauthChallengeRepository;
 import com.procurex.identity.service.AuthenticationService;
 import com.procurex.identity.service.MfaService;
 import com.procurex.identity.service.PasswordService;
@@ -48,6 +49,9 @@ class AuthenticationIntegrationTest {
 
     @Autowired
     private MfaService mfaService;
+
+    @Autowired
+    private MfaPreauthChallengeRepository mfaPreauthChallengeRepository;
 
     private Organization testOrg;
     private User testUser;
@@ -171,5 +175,31 @@ class AuthenticationIntegrationTest {
         assertThatThrownBy(() -> authService.verifyMfa(freshLogin.challengeToken(), codeToUse, req2, res2))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Invalid verification");
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-005: Invalid MFA attempts persist and lock the password-bound challenge")
+    void testMfaChallengeAttemptLimitPersistsAcrossFailedTransactions() {
+        testUser.setMfaEnabled(true);
+        testUser.setMfaSecret(mfaService.encryptSecret(mfaService.generateSecretKey()));
+        testUser = userRepository.save(testUser);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AuthenticationService.LoginResult loginResult = authService.login(testUser.getEmail(), validPassword, request, response);
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> authService.verifyMfa(loginResult.challengeToken(), "NOT-A-VALID-CODE", request, response))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("Invalid verification");
+        }
+
+        String challengeHash = AuthenticationService.hashChallengeToken(loginResult.challengeToken());
+        assertThat(mfaPreauthChallengeRepository.findByChallengeHash(challengeHash).orElseThrow().getFailedAttempts())
+                .isEqualTo(5);
+
+        assertThatThrownBy(() -> authService.verifyMfa(loginResult.challengeToken(), "NOT-A-VALID-CODE", request, response))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Maximum verification attempts exceeded");
     }
 }

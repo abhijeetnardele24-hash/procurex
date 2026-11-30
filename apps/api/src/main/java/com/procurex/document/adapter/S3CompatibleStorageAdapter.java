@@ -218,14 +218,21 @@ public class S3CompatibleStorageAdapter implements StoragePort {
     @Override
     public java.util.List<String> listKeys(String prefix) {
         String safePrefix = (prefix != null && !prefix.isBlank()) ? StoragePort.normalizeSafeKey(prefix) : "";
-        ListObjectsV2Request req = ListObjectsV2Request.builder()
-                .bucket(bucket)
-                .prefix(safePrefix)
-                .maxKeys(1000)
-                .build();
         try {
-            ListObjectsV2Response resp = s3Client.listObjectsV2(req);
-            return resp.contents().stream().map(S3Object::key).toList();
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            String continuationToken = null;
+            do {
+                ListObjectsV2Request req = ListObjectsV2Request.builder()
+                        .bucket(bucket)
+                        .prefix(safePrefix)
+                        .maxKeys(1000)
+                        .continuationToken(continuationToken)
+                        .build();
+                ListObjectsV2Response resp = s3Client.listObjectsV2(req);
+                keys.addAll(resp.contents().stream().map(S3Object::key).toList());
+                continuationToken = Boolean.TRUE.equals(resp.isTruncated()) ? resp.nextContinuationToken() : null;
+            } while (continuationToken != null && !continuationToken.isBlank());
+            return java.util.List.copyOf(keys);
         } catch (S3Exception e) {
             throw mapS3Failure("S3 listObjects failed", e);
         } catch (SdkException e) {

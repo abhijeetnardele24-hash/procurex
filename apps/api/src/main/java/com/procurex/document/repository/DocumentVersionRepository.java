@@ -11,4 +11,5 @@ import org.springframework.stereotype.Repository;
 public interface DocumentVersionRepository extends JpaRepository<DocumentVersion, UUID> {
     List<DocumentVersion> findByDocumentIdOrderByVersionNumberDesc(UUID documentId);
     Optional<DocumentVersion> findByDocumentIdAndVersionNumber(UUID documentId, int versionNumber);
+    boolean existsByStoragePath(String storagePath);
 }

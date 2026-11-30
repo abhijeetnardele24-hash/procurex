@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -77,6 +78,9 @@ public class NotificationOutboxIntegrationTest {
 
     @Autowired
     private NotificationService notificationService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private TestNotificationDeliveryAdapter deliveryAdapter;
@@ -266,5 +270,32 @@ public class NotificationOutboxIntegrationTest {
                         .cookie(new Cookie("px_session", requesterSessionId))
                         .with(csrf()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("FR-NOT-006: A stale worker cannot finalize a lease reclaimed by another worker")
+    void staleWorkerCannotFinalizeReclaimedLease() {
+        NotificationOutbox item = outboxRepository.save(new NotificationOutbox(
+                org.getId(), "supplier@apex.com", null,
+                "LEASE_FENCE_TEST", "Lease fence", "Body", "{}"));
+        Instant now = Instant.now();
+
+        assertThat(outboxRepository.claimLeaseAtomically(
+                item.getId(), "worker-a", now, now.plusSeconds(120))).isEqualTo(1);
+        jdbcTemplate.update(
+                "UPDATE notification_outbox SET lease_expires_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(now.minusSeconds(1)), item.getId());
+        assertThat(outboxRepository.claimLeaseAtomically(
+                item.getId(), "worker-b", now, now.plusSeconds(120))).isEqualTo(1);
+
+        assertThat(notificationService.recordItemSuccess(item.getId(), "worker-a")).isFalse();
+        NotificationOutbox stillOwnedByB = outboxRepository.findById(item.getId()).orElseThrow();
+        assertThat(stillOwnedByB.getStatus()).isEqualTo("PROCESSING");
+        assertThat(stillOwnedByB.getLeaseWorkerId()).isEqualTo("worker-b");
+
+        assertThat(notificationService.recordItemSuccess(item.getId(), "worker-b")).isTrue();
+        NotificationOutbox sent = outboxRepository.findById(item.getId()).orElseThrow();
+        assertThat(sent.getStatus()).isEqualTo("SENT");
+        assertThat(sent.getLeaseWorkerId()).isNull();
     }
 }

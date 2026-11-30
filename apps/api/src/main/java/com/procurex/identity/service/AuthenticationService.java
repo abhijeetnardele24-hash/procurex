@@ -37,6 +37,7 @@ public class AuthenticationService {
     private final AuthRateLimiter rateLimiter;
     private final TransactionalEmailService transactionalEmailService;
     private final MfaPreauthChallengeRepository mfaPreauthChallengeRepository;
+    private final MfaChallengeFailureRecorder mfaChallengeFailureRecorder;
     private boolean enforcePrivilegedMfa;
 
     private final SecureRandom secureRandom = new SecureRandom();
@@ -48,7 +49,7 @@ public class AuthenticationService {
                                  AuditService auditService,
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter) {
-        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null, null, false);
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, null, null, null, false);
     }
 
     public AuthenticationService(UserRepository userRepository,
@@ -59,7 +60,7 @@ public class AuthenticationService {
                                  PasswordResetTokenRepository resetTokenRepository,
                                  AuthRateLimiter rateLimiter,
                                  TransactionalEmailService transactionalEmailService) {
-        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, null, false);
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, null, null, false);
     }
 
     public AuthenticationService(UserRepository userRepository,
@@ -71,7 +72,21 @@ public class AuthenticationService {
                                  AuthRateLimiter rateLimiter,
                                  TransactionalEmailService transactionalEmailService,
                                  boolean enforcePrivilegedMfa) {
-        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, null, enforcePrivilegedMfa);
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository, rateLimiter, transactionalEmailService, null, null, enforcePrivilegedMfa);
+    }
+
+    public AuthenticationService(UserRepository userRepository,
+                                 PasswordService passwordService,
+                                 SessionService sessionService,
+                                 MfaService mfaService,
+                                 AuditService auditService,
+                                 PasswordResetTokenRepository resetTokenRepository,
+                                 AuthRateLimiter rateLimiter,
+                                 TransactionalEmailService transactionalEmailService,
+                                 MfaPreauthChallengeRepository mfaPreauthChallengeRepository,
+                                 boolean enforcePrivilegedMfa) {
+        this(userRepository, passwordService, sessionService, mfaService, auditService, resetTokenRepository,
+                rateLimiter, transactionalEmailService, mfaPreauthChallengeRepository, null, enforcePrivilegedMfa);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -84,6 +99,7 @@ public class AuthenticationService {
                                  AuthRateLimiter rateLimiter,
                                  TransactionalEmailService transactionalEmailService,
                                  MfaPreauthChallengeRepository mfaPreauthChallengeRepository,
+                                 MfaChallengeFailureRecorder mfaChallengeFailureRecorder,
                                  @org.springframework.beans.factory.annotation.Value("${procurex.security.enforce-privileged-mfa:false}") boolean enforcePrivilegedMfa) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
@@ -94,6 +110,7 @@ public class AuthenticationService {
         this.rateLimiter = rateLimiter;
         this.transactionalEmailService = transactionalEmailService;
         this.mfaPreauthChallengeRepository = mfaPreauthChallengeRepository;
+        this.mfaChallengeFailureRecorder = mfaChallengeFailureRecorder;
         this.enforcePrivilegedMfa = enforcePrivilegedMfa;
     }
 
@@ -280,11 +297,15 @@ public class AuthenticationService {
         }
 
         if (!verified) {
-            if (mfaPreauthChallengeRepository != null) {
-                mfaPreauthChallengeRepository.incrementFailedAttempts(challengeHash);
+            if (mfaChallengeFailureRecorder != null) {
+                mfaChallengeFailureRecorder.recordFailure(challengeHash, user);
+            } else {
+                if (mfaPreauthChallengeRepository != null) {
+                    mfaPreauthChallengeRepository.incrementFailedAttempts(challengeHash);
+                }
+                auditService.recordEvent(user.getOrganizationId(), "MFA_FAILURE", user.getId(), user.getEmail(),
+                        null, "USER", user.getId().toString(), "MFA_CHALLENGE", "FAILURE", "MFA challenge failed", null);
             }
-            auditService.recordEvent(user.getOrganizationId(), "MFA_FAILURE", user.getId(), user.getEmail(),
-                    null, "USER", user.getId().toString(), "MFA_CHALLENGE", "FAILURE", "MFA challenge failed", null);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_MFA_CODE", "Invalid verification or recovery code.");
         }
 
@@ -304,12 +325,6 @@ public class AuthenticationService {
                 "USER", user.getId().toString(), "MFA_CHALLENGE", "SUCCESS", "MFA verified successfully", null);
 
         return new LoginResult(false, false, null, session.getSessionToken(), user.getId(), user.getEmail(), user.getRoles(), "MFA verified successfully.");
-    }
-
-    @Transactional
-    public LoginResult verifyMfa(UUID userId, String codeOrRecoveryCode, HttpServletRequest request, HttpServletResponse response) {
-        String token = createPreauthChallenge(userId, request.getRemoteAddr(), "MFA_LOGIN");
-        return verifyMfa(token, codeOrRecoveryCode, request, response);
     }
 
     @Transactional

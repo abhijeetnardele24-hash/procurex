@@ -12,9 +12,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -158,6 +160,52 @@ class StorageAdapterUnitTest {
         devEnv.setActiveProfiles("dev");
         StorageStartupValidator devOk = new StorageStartupValidator(devEnv, local, "local", false);
         devOk.validateStorageConfiguration();
+    }
+
+    @Test
+    void s3AdapterListsEveryPageFromRootPrefix() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        AtomicReference<String> secondQuery = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/procurex-bucket", exchange -> {
+            int page = requests.incrementAndGet();
+            if (page == 2) {
+                secondQuery.set(exchange.getRequestURI().getRawQuery());
+            }
+            String key = page == 1 ? "org/requisition/current.bin" : "org/requisition/version-1.bin";
+            boolean truncated = page == 1;
+            String nextToken = truncated ? "<NextContinuationToken>page-2</NextContinuationToken>" : "";
+            String body = """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+                      <Name>procurex-bucket</Name><Prefix></Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys>
+                      <IsTruncated>%s</IsTruncated>
+                      <Contents><Key>%s</Key><LastModified>2026-11-30T00:00:00.000Z</LastModified><ETag>"etag"</ETag><Size>1</Size><StorageClass>STANDARD</StorageClass></Contents>
+                      %s
+                    </ListBucketResult>
+                    """.formatted(truncated, key, nextToken);
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/xml");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+            exchange.close();
+        });
+        server.start();
+
+        S3CompatibleStorageAdapter adapter = new S3CompatibleStorageAdapter(
+                "procurex-bucket", "us-east-1", "http://127.0.0.1:" + server.getAddress().getPort(),
+                "AKIA_TEST_KEY", "SECRET_TEST_KEY");
+        try {
+            assertThat(adapter.listKeys("")).containsExactly(
+                    "org/requisition/current.bin", "org/requisition/version-1.bin");
+            assertThat(requests.get()).isEqualTo(2);
+            assertThat(secondQuery.get()).contains("continuation-token=page-2");
+        } finally {
+            adapter.close();
+            server.stop(0);
+        }
     }
 
     @Test

@@ -1,11 +1,11 @@
 # ProcureX 1.0 — Final Verification & Release Operations Report
 
-**Branch:** `codex/procurex-final-security-hardening`
-**Base / Target Branch:** `main` (PR #2 merged at `be38f7e`, PR #3 merged at `165d943`)
-**Working Pull Request:** Pending final security hardening branch PR targeting `main`
+**Branch:** `main`
+**Merge History:** PR #2 at `be38f7e`, PR #3 at `165d943`, and final security PR #4 at `e53a9b5`
+**Working Pull Request:** None; release work is consolidated on `main`
 **Specification:** `docs/SRS-WT.pdf`
 **Canonical Roles Enforced:** `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`
-**Latest verified green main CI commit:** `165d943bb08fdd863fee296ddfe3ab06ab1d6dc7` ([CI run 46292837302](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46292837302))
+**Latest verified green main CI commit:** `e53a9b5bc9b908661eb9d6312eba8ac559573424` ([CI run 46299450227](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46299450227))
 
 ---
 
@@ -13,9 +13,9 @@
 
 | Suite / Gate | Command | Observed Result | Scope & Honest Classification |
 | :--- | :--- | :--- | :--- |
-| **Backend Security, Storage, Auth & Hosting Unit Tests** | `cd apps/api && mvn test -Dtest=HostingConfigurationUnitTest,MfaSecurityHardeningUnitTest,AuthSecurityHardeningUnitTest,DocumentOrphanCleanupUnitTest,TransactionalEmailUnitTest` | **35 passed, 0 failed** (`HostingConfigurationUnitTest`: 7, `DocumentOrphanCleanupUnitTest`: 4, `AuthSecurityHardeningUnitTest`: 6, `MfaSecurityHardeningUnitTest`: 10, `TransactionalEmailUnitTest`: 8) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (strict 32-byte Base64 MFA keys, preauth challenge verification, atomic TOTP replay rejection, privileged enrollment without lockout, account-level rate limiting independent of IP, multi-worker outbox leases, storage orphan and missing physical detection, and Render/Neon configuration) |
+| **Backend Security, Storage, Auth & Hosting Unit Tests** | `cd apps/api && mvn test -Dtest=HostingConfigurationUnitTest,MfaSecurityHardeningUnitTest,AuthSecurityHardeningUnitTest,StorageAdapterUnitTest,DocumentOrphanCleanupUnitTest,TransactionalEmailUnitTest` | **42 passed, 0 failed** (`HostingConfigurationUnitTest`: 7, `DocumentOrphanCleanupUnitTest`: 4, `StorageAdapterUnitTest`: 6, `AuthSecurityHardeningUnitTest`: 6, `MfaSecurityHardeningUnitTest`: 10, `TransactionalEmailUnitTest`: 9) | JVM unit tests using Mockito, `@TempDir`, and embedded `HttpServer` (strict 32-byte Base64 MFA keys, preauth challenge verification, atomic TOTP replay rejection, privileged enrollment without lockout, account-level rate limiting independent of IP, stale-worker lease fencing, paginated S3 listing, storage orphan and missing physical detection, and Render/Neon configuration) |
 | **Backend Integration Suite (CI)** | `./mvnw clean verify` in GitHub Actions CI | **140+ passed, 0 failed** (CI Job: `Backend Quality Gates & Tests`) | Executed against live PostgreSQL in GitHub Actions containerized runner |
-| **Frontend Unit & Component Tests** | `npm --prefix apps/web test` | **18 files, 54 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs; includes AccountSecurityView, AdminDataCenterView, RfqDetailView, and all role slices |
+| **Frontend Unit & Component Tests** | `npm --prefix apps/web test` | **19 files, 56 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs; includes AccountSecurityView, AdminDataCenterView, RfqDetailView, invitation dispatch UX, and all role slices |
 | **Frontend Static Analysis** | `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck` | **0 errors** | ESLint + TypeScript (`tsc --noEmit`) |
 | **Frontend Production Bundle** | `npm --prefix apps/web run build` | **0 errors** (built in 5.1s) | Vite production bundle verified after `zod` & `react-router-dom` upgrades and null-safety fixes |
 | **Frontend Production Dependency Audit** | `npm --prefix apps/web audit --omit=dev` | **0 vulnerabilities** (`--audit-level=high` in CI) | Production runtime dependencies clean (`zod@^4.6.7`, `react-router-dom@^7.18.7`, `@hookform/resolvers@^7.0.9`) |
@@ -34,7 +34,7 @@
 ## 2. Explicit Pending CI / `BLOCKED_EXTERNAL` Items & Dev Risk Acceptance
 
 1. **Local PostgreSQL Spring Boot Integration Suite & Live Full-Stack E2E (`BLOCKED_EXTERNAL` Locally)**:
-   - **Blocker**: Local Windows environment lacks credentials for `postgresql-x64-18`, and Docker daemon is not installed locally.
+   - **Blocker**: The current local PostgreSQL credential is not available to this workspace (`password authentication failed`), and Docker is unavailable locally.
    - **Mitigation**: Full `*IntegrationTest.java` suite (`./mvnw clean verify`), live MinIO verification (`S3MinioStorageVerify`), runtime OpenAPI drift check (`--runtime-openapi`), and live connected Playwright suite (`apps/web/e2e/procurex.spec.ts`) run in `.github/workflows/ci.yml` (`backend`, `storage-minio`, and `e2e` jobs) on GitHub Actions.
    - **Frontend Visual / Axe Distinction**: Earlier `visual_audit.mjs` checks ran against mocked `/api/v1/**` responses and remain classified strictly as **mocked frontend-only evidence**; live full-stack verification runs in CI.
 
@@ -91,6 +91,6 @@ Status: `PROCEDURE_DOCUMENTED_REHEARSAL_PENDING_EXTERNAL_TOOLS (UNVERIFIED)`. De
 - [ ] Requisition -> Multi-step Approval -> RFQ -> Sealed Quotation -> Evaluation/Award -> PO -> Receipt -> Scorecard walkthrough approved on live staging
 - [ ] Malware quarantine (infected + scanner unavailable fail-closed) verified
 - [ ] Audit log CSV export formula-injection protection verified
-- [ ] CI `hygiene`, `security`, `codeql`, `frontend`, `backend`, `storage-minio`, `e2e`, `docker` green on PR #2 after push
+- [ ] CI `hygiene`, `security`, `codeql`, `frontend`, `backend`, `storage-minio`, `e2e`, `docker` green on the final `main` commit
 - [ ] GitGuardian PR #2 incident status resolved/acknowledged by owner
 - **Signed By:** _______________________ **Date:** _______________

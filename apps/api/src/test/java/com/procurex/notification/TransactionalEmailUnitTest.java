@@ -17,6 +17,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.UUID;
+import java.util.List;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -183,5 +185,30 @@ class TransactionalEmailUnitTest {
         assertThatThrownBy(() -> limiter.checkAndRecordPasswordResetAttempt(request, "target@example.com"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Too many authentication attempts");
+    }
+
+    @Test
+    void staleOutboxWorkerCannotFinalizeLeaseReclaimedByAnotherWorker() {
+        NotificationOutbox item = new NotificationOutbox(
+                UUID.randomUUID(), "recipient@example.com", null,
+                "TEST", "Subject", "Body", "{}");
+
+        when(outboxRepository.findPendingOutboxItems(any(), any())).thenReturn(List.of(item));
+        when(outboxRepository.claimLeaseAtomically(eq(item.getId()), any(), any(), any())).thenReturn(1);
+        when(outboxRepository.findByIdForWorkerUpdate(eq(item.getId()), any())).thenAnswer(invocation ->
+                Objects.equals(item.getLeaseWorkerId(), invocation.getArgument(1))
+                        ? java.util.Optional.of(item)
+                        : java.util.Optional.empty());
+        doAnswer(invocation -> {
+            item.claimLease("replacement-worker", java.time.Duration.ofMinutes(2));
+            return null;
+        }).when(deliveryPort).deliver(any(), any(), any());
+
+        OutboxProcessResult result = notificationService.processOutbox(10);
+
+        assertThat(result.successCount()).isZero();
+        assertThat(item.getStatus()).isEqualTo("PROCESSING");
+        assertThat(item.getLeaseWorkerId()).isEqualTo("replacement-worker");
+        verify(outboxRepository, never()).save(item);
     }
 }

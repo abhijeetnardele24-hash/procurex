@@ -77,6 +77,22 @@ The API starts on `http://localhost:8080`.
 - Swagger / OpenAPI UI: `http://localhost:8080/swagger-ui.html`
 - Document storage in `dev`/`test` uses `STORAGE_TYPE=local` (`./data/attachments`). Production (`prod` profile) fails closed unless `STORAGE_TYPE=s3` with `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` configured.
 
+### Windows PowerShell presentation command
+
+When PostgreSQL is installed natively, set the password only in the current terminal and start the API:
+
+```powershell
+$env:DATABASE_URL = 'jdbc:postgresql://localhost:5432/procurex'
+$env:DATABASE_USERNAME = 'postgres'
+$env:DATABASE_PASSWORD = '<your-local-postgres-password>'
+$env:SPRING_PROFILES_ACTIVE = 'dev'
+$env:SPRING_MAIL_HOST = 'localhost'
+$env:SPRING_MAIL_PORT = '1025'
+mvn spring-boot:run
+```
+
+Do not paste the password into source files or commit it. If Docker is available, `docker compose up -d` supplies PostgreSQL (`postgres` / `postgres`) and Mailpit automatically.
+
 ---
 
 ## 5. Starting the Web Client (React + Vite)
@@ -92,6 +108,13 @@ npm run dev
 ```
 The web application is accessible at `http://localhost:5173`.
 Vite is pre-configured to proxy `/api` calls to `http://localhost:8080`.
+
+For the presentation, verify these URLs before the audience arrives:
+
+1. `http://localhost:8080/actuator/health` returns `UP`.
+2. `http://localhost:5173/login` loads and the four development personas can sign in.
+3. `http://localhost:8025` opens Mailpit when invitation/password-reset email delivery is being demonstrated.
+4. `http://localhost:5173/admin/data` shows tenant-scoped application data after administrator login.
 
 ---
 

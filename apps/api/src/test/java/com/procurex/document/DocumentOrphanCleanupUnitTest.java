@@ -4,6 +4,7 @@ import com.procurex.audit.service.AuditService;
 import com.procurex.document.domain.Document;
 import com.procurex.document.port.StoragePort;
 import com.procurex.document.repository.DocumentRepository;
+import com.procurex.document.repository.DocumentVersionRepository;
 import com.procurex.document.service.DocumentOrphanCleanupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.*;
 class DocumentOrphanCleanupUnitTest {
 
     private DocumentRepository documentRepository;
+    private DocumentVersionRepository documentVersionRepository;
     private StoragePort storagePort;
     private AuditService auditService;
     private DocumentOrphanCleanupService cleanupService;
@@ -28,9 +30,11 @@ class DocumentOrphanCleanupUnitTest {
     @BeforeEach
     void setUp() {
         documentRepository = Mockito.mock(DocumentRepository.class);
+        documentVersionRepository = Mockito.mock(DocumentVersionRepository.class);
         storagePort = Mockito.mock(StoragePort.class);
         auditService = Mockito.mock(AuditService.class);
-        cleanupService = new DocumentOrphanCleanupService(documentRepository, storagePort, auditService, true);
+        cleanupService = new DocumentOrphanCleanupService(
+                documentRepository, documentVersionRepository, storagePort, auditService, true);
     }
 
     @Test
@@ -80,7 +84,7 @@ class DocumentOrphanCleanupUnitTest {
     }
 
     @Test
-    @DisplayName("Marks active document as MISSING_PHYSICAL if storage object does not exist")
+    @DisplayName("Marks ACTIVE document as MISSING_PHYSICAL if storage object does not exist")
     void testDetectAndMarkMissingPhysicalObjects() {
         UUID docId = UUID.randomUUID();
         UUID orgId = UUID.randomUUID();
@@ -88,9 +92,9 @@ class DocumentOrphanCleanupUnitTest {
                 orgId, "REQUISITION", UUID.randomUUID(), "contract.pdf", "contract.pdf",
                 "application/pdf", 4096L, "checksum", "org/req/missing.bin", UUID.randomUUID()
         );
-        activeDoc.setStatus("CLEAN");
+        activeDoc.setStatus("ACTIVE");
 
-        when(documentRepository.findByStatus("CLEAN")).thenReturn(List.of(activeDoc));
+        when(documentRepository.findByStatus("ACTIVE")).thenReturn(List.of(activeDoc));
         when(storagePort.exists("org/req/missing.bin")).thenReturn(false);
 
         DocumentOrphanCleanupService.CleanupSummary summary = cleanupService.performCleanup(Duration.ofDays(7), Duration.ofHours(2));
@@ -104,18 +108,24 @@ class DocumentOrphanCleanupUnitTest {
     @Test
     @DisplayName("Detects and audits orphaned storage objects without DB record")
     void testDetectOrphanedStorageObjects() {
-        when(storagePort.listKeys("documents/")).thenReturn(List.of("documents/known.bin", "documents/orphan.bin"));
-        when(documentRepository.existsByStoragePath("documents/known.bin")).thenReturn(true);
-        when(documentRepository.existsByStoragePath("documents/orphan.bin")).thenReturn(false);
+        when(storagePort.listKeys("")).thenReturn(List.of(
+                "org/requisition/known.bin",
+                "org/requisition/historical-version.bin",
+                "org/requisition/orphan.bin"));
+        when(documentRepository.existsByStoragePath("org/requisition/known.bin")).thenReturn(true);
+        when(documentVersionRepository.existsByStoragePath("org/requisition/historical-version.bin")).thenReturn(true);
+        when(documentRepository.existsByStoragePath("org/requisition/orphan.bin")).thenReturn(false);
 
-        cleanupService.performCleanup(Duration.ofDays(7), Duration.ofHours(2));
+        DocumentOrphanCleanupService.CleanupSummary summary = cleanupService.performCleanup(Duration.ofDays(7), Duration.ofHours(2));
+
+        assertThat(summary.orphanObjectsDetected()).isEqualTo(1);
 
         verify(auditService).logEvent(
                 isNull(),
                 eq("SYSTEM"),
                 eq("STORAGE_ORPHAN_OBJECT_DETECTED"),
                 eq("STORAGE"),
-                eq("documents/orphan.bin"),
+                eq("org/requisition/orphan.bin"),
                 eq("WARNING"),
                 any()
         );

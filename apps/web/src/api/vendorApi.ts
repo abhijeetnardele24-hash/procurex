@@ -8,7 +8,7 @@ export const vendorApi = {
   getVendor: (id: string) => apiFetch<Vendor>(`/api/v1/vendors/${id}`),
 
   inviteVendor: async (legalName: string, contactEmail: string) => {
-    const res = await apiFetch<{ invitation?: { id: string }; invitationToken?: string; invitationId?: string; token?: string }>(
+    const res = await apiFetch<{ invitation?: { id: string }; invitationToken?: string; invitationId?: string; token?: string; status?: string }>(
       '/api/v1/vendors/invite',
       {
         method: 'POST',
@@ -17,7 +17,8 @@ export const vendorApi = {
     );
     return {
       invitationId: res.invitation?.id ?? res.invitationId ?? '',
-      token: res.invitationToken ?? res.token ?? '',
+      status: res.status ?? 'QUEUED',
+      token: res.invitationToken ?? res.token,
     };
   },
 
