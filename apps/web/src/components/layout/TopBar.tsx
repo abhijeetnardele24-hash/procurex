@@ -1,6 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { Building, Shield, KeyRound, ChevronDown, Menu } from 'lucide-react';
+import { Building, Shield, ChevronDown, Menu } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getPrimaryRoleLabel } from '../../utils/roles';
 import { NotificationDropdown } from './NotificationDropdown';
@@ -92,20 +91,6 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileNav, isMobileNavOp
         >
           Base: {currentOrg?.baseCurrency || 'USD'}
         </div>
-
-        {/* Account Security & Sessions Link */}
-        {user && (
-          <Link
-            to="/security"
-            className="btn btn-sm border d-inline-flex align-items-center gap-1 px-2 text-dark flex-shrink-0"
-            aria-label="Account security and sessions"
-            title="Account security and sessions"
-            style={{ background: 'var(--px-surface-content, #FBFAF7)', borderColor: 'var(--px-border, rgba(51,55,49,0.14))', fontSize: '0.78rem' }}
-          >
-            <KeyRound size={14} className="text-secondary" />
-            <span className="d-none d-lg-inline">Security</span>
-          </Link>
-        )}
       </div>
     </header>
   );
