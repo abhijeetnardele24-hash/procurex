@@ -1,11 +1,11 @@
 # ProcureX 1.0 — Final Verification & Release Operations Report
 
 **Branch:** `main`
-**Merge History:** PR #2 at `be38f7e`, PR #3 at `165d943`, final security PR #4 at `e53a9b5`, and local-presentation finalization at `875420b`
+**Merge History:** PR #2 at `be38f7e`, PR #3 at `165d943`, final security PR #4 at `e53a9b5`, local-presentation finalization at `875420b`, and zero-advisory toolchain finalization at `f45977a`
 **Working Pull Request:** None; release work is consolidated on `main`
 **Specification:** `docs/SRS-WT.pdf`
 **Canonical Roles Enforced:** `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER`
-**Verified release-code CI commit:** `875420bd349020bf959cf584624b4b65fa093b7e` ([CI run 46351757526](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46351757526))
+**Verified release-code CI commit:** `f45977ae30e1df9f75a7a71f11e2a78e7b66b407` ([CI run 46359702516](https://github.com/abhijeetnardele24-hash/procurex/actions/runs/46359702516))
 
 ---
 
@@ -18,15 +18,15 @@
 | **Frontend Unit & Component Tests** | `npm --prefix apps/web test` | **19 files, 56 tests passed, 0 failed** | React Testing Library unit/component tests with mocked APIs; includes AccountSecurityView, AdminDataCenterView, RfqDetailView, invitation dispatch UX, and all role slices |
 | **Frontend Static Analysis** | `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck` | **0 errors** | ESLint + TypeScript (`tsc --noEmit`) |
 | **Frontend Production Bundle** | `npm --prefix apps/web run build` | **0 errors** (built in 5.1s) | Vite production bundle verified after `zod` & `react-router-dom` upgrades and null-safety fixes |
-| **Frontend Full Dependency Audit** | `npm --prefix apps/web audit` | **0 vulnerabilities locally; final main CI pending** | Runtime and development toolchains are clean after the Node 24 LTS, Vite 8, Vitest 5, and TypeScript ESLint refresh; CI now fails on any audit severity |
+| **Frontend Full Dependency Audit** | `npm --prefix apps/web audit` | **0 vulnerabilities locally and in main CI** | Runtime and development toolchains are clean after the Node 24 LTS, Vite 8, Vitest 5, and TypeScript ESLint refresh; CI fails on any audit severity |
 | **4-Role Architecture Check** | `python scripts/check_four_roles.py` | **SUCCESS** | Enforces active use of only the 4 canonical roles: `ADMINISTRATOR`, `REQUESTER`, `APPROVER`, `VENDOR_USER` |
 | **OpenAPI 3.0.3 Drift Gate** | `python scripts/check_openapi_sync.py` | **SUCCESS (198 operations, 178 schemas)** | Verifies Java controller/DTO extraction, public endpoint `security: []`, multipart schema, `201`/`204` responses, Admin Data Center endpoints, and frontend `apiFetch` alignment |
 | **Traceability Matrix Release Gate** | `python scripts/validate_traceability.py --release` | **SUCCESS (134/134)** | Enforces OpenAPI endpoints, real React `.tsx` screens, Java test classes/methods, Playwright `@covers FR-...` metadata + substantive action/assertion checks, and Git commit ancestry |
 | **CodeQL SAST Gates (CI)** | GitHub CodeQL action (Java/Kotlin + JavaScript/TypeScript) | **0 error-level findings** (CI Jobs: `CodeQL SAST (java-kotlin)` & `CodeQL SAST (javascript-typescript)`) | Deep semantic security analysis with local SARIF evaluation |
-| **Security & Vulnerability Gates (CI)** | Trivy FS scanner + npm audit | **Prior release CI green; upgraded full-graph audit pending final main CI** | Run `46351757526` verified the production-only audit and Trivy gate; the current change strengthens npm enforcement to every severity and adds the development graph |
-| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Passed in CI run `46351757526`** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
+| **Security & Vulnerability Gates (CI)** | Trivy FS scanner + npm audit | **Passed in CI run `46359702516`** | Full runtime/development npm graph is enforced at every severity; Gitleaks and Trivy filesystem gates also passed |
+| **S3 Storage Gate (CI)** | Live Quay MinIO container (`S3MinioStorageVerify`) | **Passed in CI run `46359702516`** | Verifies S3Client PUT, HEAD, GET, Presigned URL download, DELETE, and 502/504 error mapping against live MinIO container |
 | **Playwright Full-Stack E2E (CI)** | Connected Playwright journey suite (`apps/web/e2e/procurex.spec.ts`) | **26 journeys verified across 4 demonstration personas** | Live connected journeys test complete SRS workflows with persistent IDs, negative authorization, anti-collusion, and accessibility |
-| **Container Build & Health Gate (CI)** | Production Docker image build and readiness probe | **Prior Node 20 builder passed in CI run `46351757526`; Node 24 builder pending final main CI** | Confirms the combined React + Spring Boot image build/health boundary while accurately separating the new builder-runtime verification |
+| **Container Build & Health Gate (CI)** | Production Docker image build and readiness probe | **Node 24 builder passed in CI run `46359702516`** | Confirms the combined React + Spring Boot image builds, passes the Trivy image scan, and reaches the configured health boundary before credential-dependent hosting |
 | **Diff Formatting Check** | `git diff --check` | **exit 0** | Zero conflict markers or trailing whitespace regressions |
 
 ---
