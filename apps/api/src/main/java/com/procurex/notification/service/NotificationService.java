@@ -14,11 +14,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class NotificationService {
@@ -27,15 +30,26 @@ public class NotificationService {
     private final NotificationOutboxRepository outboxRepository;
     private final NotificationDeliveryPort deliveryPort;
     private final AuditService auditService;
+    private final TransactionTemplate transactionTemplate;
 
+    @Autowired
     public NotificationService(NotificationRepository notificationRepository,
-            NotificationOutboxRepository outboxRepository,
-            NotificationDeliveryPort deliveryPort,
-            AuditService auditService) {
+                               NotificationOutboxRepository outboxRepository,
+                               NotificationDeliveryPort deliveryPort,
+                               AuditService auditService,
+                               PlatformTransactionManager transactionManager) {
         this.notificationRepository = notificationRepository;
         this.outboxRepository = outboxRepository;
         this.deliveryPort = deliveryPort;
         this.auditService = auditService;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
+    public NotificationService(NotificationRepository notificationRepository,
+                               NotificationOutboxRepository outboxRepository,
+                               NotificationDeliveryPort deliveryPort,
+                               AuditService auditService) {
+        this(notificationRepository, outboxRepository, deliveryPort, auditService, null);
     }
 
     private UUID getTenantId() {
@@ -49,8 +63,8 @@ public class NotificationService {
     // FR-NOT-001: Deliver In-App Notification
     @Transactional
     public NotificationResponse sendInAppNotification(UUID orgId, UUID userId, String title,
-            String message, String eventType,
-            String referenceType, String referenceId) {
+                                                     String message, String eventType,
+                                                     String referenceType, String referenceId) {
         Notification notification = new Notification(
                 orgId,
                 userId,
@@ -58,32 +72,32 @@ public class NotificationService {
                 message,
                 eventType,
                 referenceType,
-                referenceId);
+                referenceId
+        );
         Notification saved = notificationRepository.save(notification);
         return mapNotification(saved);
     }
 
     @Transactional
     public void sendInAppNotificationIdempotent(UUID orgId, UUID userId, String title,
-            String message, String eventType,
-            String referenceType, String referenceId) {
-        if (orgId == null || userId == null) {
+                                                String message, String eventType,
+                                                String referenceType, String referenceId) {
+        if (orgId == null || userId == null || eventType == null) {
             return;
         }
-        if (referenceType != null && referenceId != null
-                && notificationRepository.existsByOrgIdAndUserIdAndEventTypeAndReferenceTypeAndReferenceId(
+        if (referenceType != null && referenceId != null &&
+                notificationRepository.existsByOrgIdAndUserIdAndEventTypeAndReferenceTypeAndReferenceId(
                         orgId, userId, eventType, referenceType, referenceId)) {
             return;
         }
         sendInAppNotification(orgId, userId, title, message, eventType, referenceType, referenceId);
     }
 
-    // FR-NOT-002, FR-NOT-003: Transactional Outbox Queue with Non-Confidential
-    // Content
+    // FR-NOT-002, FR-NOT-003: Transactional Outbox Queue with Non-Confidential Content
     @Transactional
     public NotificationOutboxResponse queueEmail(UUID orgId, String recipientEmail, UUID recipientUserId,
-            String eventType, String subject, String bodyText,
-            String metadataJson) {
+                                                String eventType, String subject, String bodyText,
+                                                String metadataJson) {
         // Sanitize body to avoid leaking raw tokens or secret hashes (FR-NOT-003)
         String sanitizedBody = sanitizeBodyText(bodyText);
 
@@ -94,7 +108,8 @@ public class NotificationService {
                 eventType,
                 subject,
                 sanitizedBody,
-                metadataJson);
+                metadataJson
+        );
         NotificationOutbox saved = outboxRepository.save(outbox);
         return mapOutbox(saved);
     }
@@ -153,20 +168,28 @@ public class NotificationService {
             try {
                 // Real delivery adapter executes transport send outside database transaction
                 deliveryPort.deliver(item.getRecipientEmail(), item.getSubject(), item.getBodyText());
-                recordItemSuccess(item.getId());
-                successCount++;
+                if (recordItemSuccess(item.getId(), workerId)) {
+                    successCount++;
+                }
             } catch (Exception e) {
                 String safeError = sanitizeError(e.getMessage());
-                recordItemFailure(item.getId(), safeError);
-                failureCount++;
+                if (recordItemFailure(item.getId(), workerId, safeError)) {
+                    failureCount++;
+                }
             }
         }
 
         return new OutboxProcessResult(claimedItems.size(), successCount, failureCount);
     }
 
-    @Transactional
     public List<NotificationOutbox> claimBatch(String workerId, int batchSize) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> doClaimBatch(workerId, batchSize));
+        }
+        return doClaimBatch(workerId, batchSize);
+    }
+
+    private List<NotificationOutbox> doClaimBatch(String workerId, int batchSize) {
         int limit = Math.min(Math.max(1, batchSize), 100);
         Instant now = Instant.now();
         Instant leaseExpiresAt = now.plus(java.time.Duration.ofMinutes(2));
@@ -182,9 +205,15 @@ public class NotificationService {
         return claimed;
     }
 
-    @Transactional
-    public void recordItemSuccess(UUID itemId) {
-        outboxRepository.findById(itemId).ifPresent(item -> {
+    public boolean recordItemSuccess(UUID itemId, String workerId) {
+        if (transactionTemplate != null) {
+            return Boolean.TRUE.equals(transactionTemplate.execute(status -> doRecordItemSuccess(itemId, workerId)));
+        }
+        return doRecordItemSuccess(itemId, workerId);
+    }
+
+    private boolean doRecordItemSuccess(UUID itemId, String workerId) {
+        return outboxRepository.findByIdForWorkerUpdate(itemId, workerId).map(item -> {
             item.recordSuccess();
             outboxRepository.save(item);
 
@@ -199,13 +228,22 @@ public class NotificationService {
                     "DELIVER",
                     "SUCCESS",
                     "Notification sent via " + item.getChannel() + " to " + item.getRecipientEmail(),
-                    "{}");
-        });
+                    "{}"
+            );
+            return true;
+        }).orElse(false);
     }
 
-    @Transactional
-    public void recordItemFailure(UUID itemId, String errorMessage) {
-        outboxRepository.findById(itemId).ifPresent(item -> {
+    public boolean recordItemFailure(UUID itemId, String workerId, String errorMessage) {
+        if (transactionTemplate != null) {
+            return Boolean.TRUE.equals(transactionTemplate.execute(
+                    status -> doRecordItemFailure(itemId, workerId, errorMessage)));
+        }
+        return doRecordItemFailure(itemId, workerId, errorMessage);
+    }
+
+    private boolean doRecordItemFailure(UUID itemId, String workerId, String errorMessage) {
+        return outboxRepository.findByIdForWorkerUpdate(itemId, workerId).map(item -> {
             item.recordFailure(errorMessage);
             outboxRepository.save(item);
 
@@ -220,26 +258,24 @@ public class NotificationService {
                     "DELIVER",
                     "FAILURE",
                     "Delivery attempt failed: " + errorMessage,
-                    "{}");
-        });
+                    "{}"
+            );
+            return true;
+        }).orElse(false);
     }
 
     private String sanitizeError(String msg) {
-        if (msg == null)
-            return "Unknown delivery error";
+        if (msg == null) return "Unknown delivery error";
         String redacted = msg.replaceAll("(?i)(?<![?&])\\b(token|secret|password|key)=[^&\\s]+", "$1=[REDACTED]");
         return redacted.length() > 255 ? redacted.substring(0, 255) : redacted;
     }
 
     private String sanitizeBodyText(String text) {
-        if (text == null)
-            return "";
-        // Strip sensitive authorization tokens or passwords if mistakenly passed as
-        // standalone key-value pairs
-        // Preserve URL query parameters (?token=... or &token=...) required for
-        // one-time verification links
+        if (text == null) return "";
+        // Strip sensitive authorization tokens or passwords if mistakenly passed as standalone key-value pairs
+        // Preserve URL query parameters (?token=... or &token=...) required for one-time verification links
         return text.replaceAll("(?i)password=[^&\\s]+", "password=[REDACTED]")
-                .replaceAll("(?i)(?<![?&])\\btoken=[^&\\s]+", "token=[REDACTED]");
+                   .replaceAll("(?i)(?<![?&])\\btoken=[^&\\s]+", "token=[REDACTED]");
     }
 
     private NotificationResponse mapNotification(Notification n) {
@@ -255,18 +291,19 @@ public class NotificationService {
                 resolveFrontendLink(n.getReferenceType(), n.getReferenceId()),
                 n.isRead(),
                 n.getReadAt(),
-                n.getCreatedAt());
+                n.getCreatedAt()
+        );
     }
 
     private String resolveFrontendLink(String referenceType, String referenceId) {
-        if (referenceType == null) {
+        if (referenceType == null || referenceId == null || referenceId.isBlank()) {
             return "/";
         }
-        return switch (referenceType.toUpperCase()) {
-            case "APPROVAL_STEP", "APPROVAL_TASK" -> "/approvals";
-            case "REQUISITION" -> referenceId != null ? "/requisitions/" + referenceId : "/requisitions";
-            case "PURCHASE_ORDER" -> referenceId != null ? "/orders/" + referenceId : "/orders";
-            case "RFQ" -> referenceId != null ? "/rfqs/" + referenceId : "/rfqs";
+        return switch (referenceType.trim().toUpperCase()) {
+            case "REQUISITION" -> "/requisitions/" + referenceId;
+            case "APPROVAL_STEP" -> "/approvals";
+            case "PURCHASE_ORDER" -> "/orders/" + referenceId;
+            case "RFQ" -> "/rfqs/" + referenceId;
             case "VENDOR_PERFORMANCE" -> "/vendors/my-scorecard";
             default -> "/";
         };
@@ -287,6 +324,7 @@ public class NotificationService {
                 o.getNextRetryAt(),
                 o.getLastError(),
                 o.getSentAt(),
-                o.getCreatedAt());
+                o.getCreatedAt()
+        );
     }
 }
