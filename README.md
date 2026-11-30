@@ -255,20 +255,20 @@ Cross-module access should occur through approved application services or publis
 
 | Layer | Baseline | Purpose |
 | --- | --- | --- |
-| Web client | React + TypeScript | Accessible, component-based user interface with compile-time type safety |
+| Web client | React 18 + TypeScript 5 + Vite 8 | Accessible, component-based user interface with compile-time type safety |
 | UI system | Bootstrap | Responsive layout and consistent standard controls |
 | Backend | Java LTS + Spring Boot | REST endpoints, validation, security, transactions, and modular business logic |
 | Security | Spring Security | Authentication, sessions/tokens, authorization, and security headers |
 | Persistence | Spring Data JPA + Hibernate | Transactional relational persistence |
 | Database | PostgreSQL | Integrity, fixed-precision finance data, reporting, JSONB, and indexing |
-| Migrations | Flyway or Liquibase - decision pending | Version-controlled schema evolution |
+| Migrations | Flyway | Version-controlled schema evolution |
 | API contract | OpenAPI | Machine-readable API documentation and client/test generation |
 | Files | Protected object storage | Private attachments with metadata, checksums, and short-lived access |
 | Delivery | Docker containers | Reproducible development, test, staging, and production packaging |
-| CI/CD | GitHub Actions - proposed | Quality gates, security checks, image build, and deployment automation |
+| CI | GitHub Actions | Quality gates, security checks, and reproducible container image builds |
 | Observability | Structured logs, metrics, traces, health endpoints | Incident diagnosis, capacity management, and alerting |
 
-Versions will be pinned after the supported Java, Node.js, PostgreSQL, and deployment platforms are approved.
+The supported local and CI baseline is Java 21 LTS, Node.js 24 LTS, PostgreSQL 16, Flyway migrations, and the repository-pinned Maven/npm dependency graphs.
 
 ## Data architecture
 

@@ -7,7 +7,7 @@ This runbook guides developers on bootstrapping and running the ProcureX full-st
 ## 1. Prerequisites
 
 - **Java**: Java 21 LTS (Temurin / OpenJDK 21). Verify with `java -version`.
-- **Node.js**: Node.js 20+ and npm 10+. Verify with `node -v` and `npm -v`.
+- **Node.js**: Node.js 24 LTS and npm 11+. Verify with `node -v` and `npm -v`.
 - **Database**: PostgreSQL 16+.
   - Either run via Docker Compose: `docker compose up -d`
   - Or run native PostgreSQL: Start cluster and verify port 5432 is listening.

@@ -61,6 +61,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node.js 24 LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
       - name: Run Gitleaks Secret Scanner
         run: |
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz
@@ -70,7 +77,7 @@ jobs:
         working-directory: apps/web
         run: |
           npm ci
-          npm audit --omit=dev --audit-level=high
+          npm audit
 
       - name: Trivy Filesystem & Dependency Vulnerability Scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -148,10 +155,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 20 LTS
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
@@ -263,10 +270,10 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Setup Node.js 20 LTS
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 

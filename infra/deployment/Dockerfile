@@ -3,7 +3,7 @@
 # ==============================================================================
 
 # Stage 1: Build Frontend Assets
-FROM node:20-alpine AS web-builder
+FROM node:24-alpine AS web-builder
 WORKDIR /build/web
 
 COPY apps/web/package*.json ./
