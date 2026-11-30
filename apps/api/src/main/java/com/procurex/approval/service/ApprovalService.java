@@ -459,11 +459,12 @@ public class ApprovalService {
         }
         Role targetRole = Role.APPROVER;
         if (step.getApproverRole() != null) {
-            try {
-                targetRole = Role.valueOf(step.getApproverRole().trim().toUpperCase());
-            } catch (IllegalArgumentException ignored) {
-                targetRole = Role.APPROVER;
-            }
+            targetRole = switch (step.getApproverRole().trim().toUpperCase()) {
+                case "ADMINISTRATOR" -> Role.ADMINISTRATOR;
+                case "REQUESTER" -> Role.REQUESTER;
+                case "VENDOR_USER" -> Role.VENDOR_USER;
+                default -> Role.APPROVER;
+            };
         }
         List<User> recipients = userRepository.findByOrganizationIdAndRolesContainingAndStatus(orgId, targetRole, "ACTIVE");
         for (User recipient : recipients) {

@@ -65,8 +65,8 @@ public class NotificationService {
 
     @Transactional
     public void sendInAppNotificationIdempotent(UUID orgId, UUID userId, String title,
-                                                String message, String eventType,
-                                                String referenceType, String referenceId) {
+            String message, String eventType,
+            String referenceType, String referenceId) {
         if (orgId == null || userId == null) {
             return;
         }
