@@ -9,6 +9,7 @@ export interface NotificationItem {
   eventType: string;
   referenceType?: string;
   referenceId?: string;
+  link?: string;
   isRead: boolean;
   readAt?: string;
   createdAt: string;

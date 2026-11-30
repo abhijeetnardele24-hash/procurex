@@ -789,4 +789,47 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
 
     await logout(page);
   });
+
+  test('TC-APPROVER-HARDEN-01: Approver RBAC UI, 403 route guard, inbox-dashboard sync, and notifications', async ({ page }) => {
+    await loginAs(page, '#btn-demo-approver', '**/requisitions**');
+
+    // Inbox count
+    await page.locator('.nav-rail a[href="/approvals"]').click();
+    await page.waitForURL('**/approvals**');
+    await page.waitForSelector('table tbody tr, .empty-state', { timeout: 10000 }).catch(() => {});
+    const inboxRows = await page.locator('table tbody tr').count();
+
+    // Dashboard pendingReviewsCount must equal inbox count
+    await page.locator('.nav-rail a[href="/reports"]').click();
+    await page.waitForURL('**/reports');
+    await expect(page.getByText('Pending Approval Queue')).toBeVisible();
+    const pendingCard = page.locator('.surface-card', { hasText: 'Pending Approval Queue' }).first();
+    await expect(pendingCard).toContainText(String(inboxRows));
+
+    // Notifications dropdown has real approver notification with link
+    const bellBtn = page.getByRole('button', { name: /Notifications/i });
+    await bellBtn.click();
+    await expect(page.getByRole('region', { name: 'Procurement Notifications' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Open/i }).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Requisitions list hides Create Requisition
+    await page.locator('.nav-rail a[href="/requisitions"]').click();
+    await page.waitForURL('**/requisitions');
+    await expect(page.getByText(/Create Requisition/i)).toHaveCount(0);
+
+    // Direct navigation to /requisitions/new renders 403
+    await page.goto(`${BASE_URL}/requisitions/new`);
+    await expect(page.getByText(/403|Access Denied|Not Authorized/i).first()).toBeVisible();
+
+    // Vendors directory hides Invite new vendor; detail hides Suspend / Reveal bank details
+    await page.goto(`${BASE_URL}/vendors`);
+    await expect(page.getByText(/Invite new vendor/i)).toHaveCount(0);
+    await page.locator('tr:has-text("VND-000101")').locator('button:has-text("Details")').click();
+    await page.waitForURL(/\/vendors\/[0-9a-f-]+/i);
+    await expect(page.getByRole('button', { name: /Suspend vendor/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Reveal full bank details/i })).toHaveCount(0);
+
+    await logout(page);
+  });
 });

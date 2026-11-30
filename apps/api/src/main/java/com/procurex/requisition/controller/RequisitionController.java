@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +37,7 @@ public class RequisitionController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('REQUESTER', 'ADMINISTRATOR')")
     public ResponseEntity<RequisitionDetailResponse> createDraftRequisition(@Valid @RequestBody RequisitionCreateRequest request,
                                                                            @AuthenticationPrincipal User user) {
         ensureAuthenticated(user);
@@ -44,6 +46,7 @@ public class RequisitionController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('REQUESTER', 'APPROVER', 'ADMINISTRATOR')")
     public ResponseEntity<Page<RequisitionResponse>> searchRequisitions(
             @RequestParam(required = false) String refNumber,
             @RequestParam(required = false) String status,
@@ -67,11 +70,13 @@ public class RequisitionController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('REQUESTER', 'APPROVER', 'ADMINISTRATOR')")
     public ResponseEntity<RequisitionDetailResponse> getRequisition(@PathVariable UUID id) {
         return ResponseEntity.ok(requisitionService.getRequisition(id));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('REQUESTER', 'ADMINISTRATOR')")
     public ResponseEntity<RequisitionDetailResponse> updateDraftRequisition(@PathVariable UUID id,
                                                                            @Valid @RequestBody RequisitionUpdateRequest request,
                                                                            @AuthenticationPrincipal User user) {
@@ -80,22 +85,26 @@ public class RequisitionController {
     }
 
     @PostMapping("/calculate-totals")
+    @PreAuthorize("hasAnyRole('REQUESTER', 'ADMINISTRATOR')")
     public ResponseEntity<CalculateTotalsResponse> calculateTotals(@Valid @RequestBody CalculateTotalsRequest request) {
         return ResponseEntity.ok(requisitionService.calculateTotals(request));
     }
 
     @PostMapping("/{id}/validate")
+    @PreAuthorize("hasAnyRole('REQUESTER', 'ADMINISTRATOR')")
     public ResponseEntity<ValidationResultResponse> validateRequisition(@PathVariable UUID id) {
         return ResponseEntity.ok(requisitionService.validateRequisition(id));
     }
 
     @PostMapping("/{id}/submit")
+    @PreAuthorize("hasAnyRole('REQUESTER', 'ADMINISTRATOR')")
     public ResponseEntity<RequisitionDetailResponse> submitRequisition(@PathVariable UUID id, @AuthenticationPrincipal User user) {
         ensureAuthenticated(user);
         return ResponseEntity.ok(requisitionService.submitRequisition(id, user.getId()));
     }
 
     @PostMapping("/{id}/return")
+    @PreAuthorize("hasAnyRole('APPROVER', 'ADMINISTRATOR')")
     public ResponseEntity<RequisitionDetailResponse> returnRequisition(@PathVariable UUID id,
                                                                        @Valid @RequestBody RequisitionReturnRequest request,
                                                                        @AuthenticationPrincipal User user) {
@@ -104,6 +113,7 @@ public class RequisitionController {
     }
 
     @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAnyRole('REQUESTER', 'ADMINISTRATOR')")
     public ResponseEntity<RequisitionDetailResponse> cancelRequisition(@PathVariable UUID id,
                                                                        @Valid @RequestBody RequisitionCancelRequest request,
                                                                        @AuthenticationPrincipal User user) {

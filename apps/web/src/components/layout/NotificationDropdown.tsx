@@ -208,9 +208,20 @@ export const NotificationDropdown: React.FC = () => {
                   <p className="small text-muted mb-1" style={{ fontSize: '0.8rem' }}>
                     {n.message}
                   </p>
-                  <div className="d-flex align-items-center gap-1 text-muted tabular-nums" style={{ fontSize: '0.72rem' }}>
-                    <Clock size={12} />
-                    <span>{new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <div className="d-flex align-items-center justify-content-between gap-2 text-muted tabular-nums" style={{ fontSize: '0.72rem' }}>
+                    <span className="d-flex align-items-center gap-1">
+                      <Clock size={12} />
+                      <span>{new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </span>
+                    {n.link && n.link !== '/' && (
+                      <a
+                        href={n.link}
+                        className="text-primary text-decoration-none fw-semibold"
+                        onClick={() => setIsOpen(false)}
+                      >
+                        Open →
+                      </a>
+                    )}
                   </div>
                 </div>
               ))

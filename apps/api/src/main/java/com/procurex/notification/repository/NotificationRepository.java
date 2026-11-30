@@ -21,6 +21,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     Optional<Notification> findByIdAndUserId(UUID id, UUID userId);
 
+    boolean existsByOrgIdAndUserIdAndEventTypeAndReferenceTypeAndReferenceId(
+            UUID orgId, UUID userId, String eventType, String referenceType, String referenceId);
+
     @Modifying
     @Query("UPDATE Notification n SET n.isRead = true, n.readAt = CURRENT_TIMESTAMP WHERE n.orgId = :orgId AND n.userId = :userId AND n.isRead = false")
     int markAllReadForUser(@Param("orgId") UUID orgId, @Param("userId") UUID userId);

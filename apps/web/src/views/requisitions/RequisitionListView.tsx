@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { requisitionApi } from '../../api/requisitionApi';
 import { organizationApi } from '../../api/organizationApi';
 import { Requisition, Department } from '../../types';
@@ -8,6 +9,11 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { Plus, Search, Filter, RefreshCw, Eye, Edit2 } from 'lucide-react';
 
 export const RequisitionListView: React.FC = () => {
+  const { hasRole, user } = useAuth();
+  const canCreateOrEdit =
+    typeof hasRole === 'function'
+      ? hasRole('REQUESTER') || hasRole('ADMINISTRATOR')
+      : Boolean(user?.roles?.some((r) => r === 'REQUESTER' || r === 'ADMINISTRATOR'));
 
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -77,10 +83,12 @@ export const RequisitionListView: React.FC = () => {
         subtitle="Manage and track procurement requests across department workflows"
         badge={<span className="badge bg-secondary-subtle text-secondary">{totalElements} Total</span>}
         actions={
-          <Link to="/requisitions/new" className="btn btn-primary d-flex align-items-center gap-2">
-            <Plus size={16} />
-            <span>Create Requisition</span>
-          </Link>
+          canCreateOrEdit ? (
+            <Link to="/requisitions/new" className="btn btn-primary d-flex align-items-center gap-2">
+              <Plus size={16} />
+              <span>Create Requisition</span>
+            </Link>
+          ) : undefined
         }
         breadcrumbs={[{ label: 'ProcureX' }, { label: 'Requisitions' }]}
       />
@@ -267,7 +275,7 @@ export const RequisitionListView: React.FC = () => {
                           >
                             <Eye size={13} />
                           </Link>
-                          {(req.status === 'DRAFT' || req.status === 'RETURNED_FOR_CORRECTION') && (
+                          {canCreateOrEdit && (req.status === 'DRAFT' || req.status === 'RETURNED_FOR_CORRECTION') && (
                             <Link
                               to={`/requisitions/${req.id}/edit`}
                               className="btn btn-sm btn-px btn-px-primary"

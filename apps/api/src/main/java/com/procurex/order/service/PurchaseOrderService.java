@@ -51,6 +51,39 @@ public class PurchaseOrderService {
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final com.procurex.identity.repository.UserRepository userRepository;
+    private final com.procurex.notification.service.NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PurchaseOrderService(
+            PurchaseOrderRepository poRepository,
+            PurchaseOrderLineRepository poLineRepository,
+            PurchaseOrderRevisionRepository poRevisionRepository,
+            RfqRepository rfqRepository,
+            SourcingAwardRepository awardRepository,
+            VendorRepository vendorRepository,
+            VendorUserRepository vendorUserRepository,
+            OrganizationRepository organizationRepository,
+            NumberingSequenceService numberingSequenceService,
+            AuditService auditService,
+            ObjectMapper objectMapper,
+            com.procurex.identity.repository.UserRepository userRepository,
+            com.procurex.notification.service.NotificationService notificationService
+    ) {
+        this.poRepository = poRepository;
+        this.poLineRepository = poLineRepository;
+        this.poRevisionRepository = poRevisionRepository;
+        this.rfqRepository = rfqRepository;
+        this.awardRepository = awardRepository;
+        this.vendorRepository = vendorRepository;
+        this.vendorUserRepository = vendorUserRepository;
+        this.organizationRepository = organizationRepository;
+        this.numberingSequenceService = numberingSequenceService;
+        this.auditService = auditService;
+        this.objectMapper = objectMapper;
+        this.userRepository = userRepository;
+        this.notificationService = notificationService;
+    }
 
     public PurchaseOrderService(
             PurchaseOrderRepository poRepository,
@@ -65,17 +98,9 @@ public class PurchaseOrderService {
             AuditService auditService,
             ObjectMapper objectMapper
     ) {
-        this.poRepository = poRepository;
-        this.poLineRepository = poLineRepository;
-        this.poRevisionRepository = poRevisionRepository;
-        this.rfqRepository = rfqRepository;
-        this.awardRepository = awardRepository;
-        this.vendorRepository = vendorRepository;
-        this.vendorUserRepository = vendorUserRepository;
-        this.organizationRepository = organizationRepository;
-        this.numberingSequenceService = numberingSequenceService;
-        this.auditService = auditService;
-        this.objectMapper = objectMapper;
+        this(poRepository, poLineRepository, poRevisionRepository, rfqRepository, awardRepository,
+                vendorRepository, vendorUserRepository, organizationRepository, numberingSequenceService,
+                auditService, objectMapper, null, null);
     }
 
     // FR-PO-001, FR-PO-002, FR-PO-003, FR-PO-004: Create PO from Sourcing Award
@@ -234,6 +259,34 @@ public class PurchaseOrderService {
         }
         PurchaseOrder saved = poRepository.save(po);
 
+        if (notificationService != null) {
+            if (saved.getAssignedApproverId() != null) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId,
+                        saved.getAssignedApproverId(),
+                        "PO Approval Required: " + saved.getPoNumber(),
+                        "Purchase order " + saved.getPoNumber() + " has been submitted for your approval.",
+                        "PO_APPROVAL_REQUIRED",
+                        "PURCHASE_ORDER",
+                        saved.getId().toString()
+                );
+            } else if (userRepository != null) {
+                for (User approver : userRepository.findByOrganizationIdAndRolesContainingAndStatus(orgId, Role.APPROVER, "ACTIVE")) {
+                    if (!approver.getId().equals(user.getId())) {
+                        notificationService.sendInAppNotificationIdempotent(
+                                orgId,
+                                approver.getId(),
+                                "PO Approval Required: " + saved.getPoNumber(),
+                                "Purchase order " + saved.getPoNumber() + " has been submitted for approval.",
+                                "PO_APPROVAL_REQUIRED",
+                                "PURCHASE_ORDER",
+                                saved.getId().toString()
+                        );
+                    }
+                }
+            }
+        }
+
         auditService.recordEvent(
                 orgId,
                 "PO_SUBMITTED_FOR_APPROVAL",
@@ -277,6 +330,35 @@ public class PurchaseOrderService {
         po.setApprovedBy(user.getId());
         PurchaseOrder saved = poRepository.save(po);
 
+        if (notificationService != null) {
+            if (saved.getCreatedBy() != null && !saved.getCreatedBy().equals(user.getId())) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId,
+                        saved.getCreatedBy(),
+                        "PO Approved: " + saved.getPoNumber(),
+                        "Purchase order " + saved.getPoNumber() + " has been approved and is ready for issuance.",
+                        "PO_APPROVED",
+                        "PURCHASE_ORDER",
+                        saved.getId().toString()
+                );
+            }
+            if (userRepository != null) {
+                for (User admin : userRepository.findByOrganizationIdAndRolesContainingAndStatus(orgId, Role.ADMINISTRATOR, "ACTIVE")) {
+                    if (!admin.getId().equals(user.getId())) {
+                        notificationService.sendInAppNotificationIdempotent(
+                                orgId,
+                                admin.getId(),
+                                "PO Ready to Issue: " + saved.getPoNumber(),
+                                "Purchase order " + saved.getPoNumber() + " has been approved and is ready to issue.",
+                                "PO_APPROVED",
+                                "PURCHASE_ORDER",
+                                saved.getId().toString()
+                        );
+                    }
+                }
+            }
+        }
+
         auditService.recordEvent(
                 orgId,
                 "PO_APPROVED",
@@ -318,6 +400,20 @@ public class PurchaseOrderService {
         po.setStatus(PoStatus.ISSUED);
         po.setIssuedAt(Instant.now());
         PurchaseOrder saved = poRepository.save(po);
+
+        if (notificationService != null && saved.getVendor() != null) {
+            for (VendorUser vu : vendorUserRepository.findByVendorId(saved.getVendor().getId())) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId,
+                        vu.getUserId(),
+                        "Purchase Order Issued: " + saved.getPoNumber(),
+                        "Purchase order " + saved.getPoNumber() + " has been issued and is awaiting acknowledgement.",
+                        "PO_ISSUED",
+                        "PURCHASE_ORDER",
+                        saved.getId().toString()
+                );
+            }
+        }
 
         auditService.recordEvent(
                 orgId,

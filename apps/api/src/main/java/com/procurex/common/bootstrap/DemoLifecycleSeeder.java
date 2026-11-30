@@ -1,5 +1,7 @@
 package com.procurex.common.bootstrap;
 
+import com.procurex.approval.domain.ApprovalStep;
+import com.procurex.approval.repository.ApprovalStepRepository;
 import com.procurex.audit.service.AuditService;
 import com.procurex.catalog.domain.Category;
 import com.procurex.catalog.domain.UnitOfMeasure;
@@ -63,6 +65,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -111,6 +114,8 @@ public class DemoLifecycleSeeder {
     private final VendorPerformanceService vendorPerformanceService;
     private final NotificationService notificationService;
     private final AuditService auditService;
+    private final ApprovalStepRepository approvalStepRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public DemoLifecycleSeeder(
             Environment environment,
@@ -134,7 +139,9 @@ public class DemoLifecycleSeeder {
             VendorPerformanceReviewRepository reviewRepository,
             VendorPerformanceService vendorPerformanceService,
             NotificationService notificationService,
-            AuditService auditService
+            AuditService auditService,
+            ApprovalStepRepository approvalStepRepository,
+            JdbcTemplate jdbcTemplate
     ) {
         this.environment = environment;
         this.userRepository = userRepository;
@@ -158,8 +165,11 @@ public class DemoLifecycleSeeder {
         this.vendorPerformanceService = vendorPerformanceService;
         this.notificationService = notificationService;
         this.auditService = auditService;
+        this.approvalStepRepository = approvalStepRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
+    @Transactional
     public void seedLifecycleIfMissing(UUID orgId) {
         if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
             log.error("CRITICAL SECURITY VIOLATION: DemoLifecycleSeeder attempted to run in production profile!");
@@ -179,6 +189,7 @@ public class DemoLifecycleSeeder {
 
         TenantContext.setCurrentTenant(orgId);
         try {
+            cleanupE2eArtifactsIfPresent(orgId);
             ensureVendorProfileDetails(vendor, admin);
 
             Category serverCat = categoryRepository.findByOrgIdAndCode(orgId, "SUB_SERVER")
@@ -199,6 +210,7 @@ public class DemoLifecycleSeeder {
 
             seedAdditionalPurchaseOrders(orgId, admin, approver, vendorUser, vendor, laptopCat, serverCat);
             seedPerformanceReviews(orgId, admin, vendorUser, vendor);
+            ensureApproverPendingNotifications(orgId, approver);
 
             log.info("Demo lifecycle seeding verified/completed for org {}", orgId);
         } finally {
@@ -719,6 +731,101 @@ public class DemoLifecycleSeeder {
                 "Verified deterministic development/demo procurement lifecycle dataset",
                 "{\"vendorCode\":\"VND-000101\"}"
         );
+    }
+
+    private void ensureApproverPendingNotifications(UUID orgId, User approver) {
+        List<ApprovalStep> pendingSteps = approvalStepRepository.findPendingStepsForUser(
+                orgId,
+                approver.getId(),
+                List.of("APPROVER")
+        );
+        for (ApprovalStep step : pendingSteps) {
+            if (step.getInstance() == null || step.getInstance().getRequisitionId() == null) {
+                continue;
+            }
+            UUID reqId = step.getInstance().getRequisitionId();
+            requisitionRepository.findByOrgIdAndId(orgId, reqId).ifPresent(req ->
+                    notificationService.sendInAppNotificationIdempotent(
+                            orgId,
+                            approver.getId(),
+                            "Approval Task Assigned: " + req.getRequisitionNumber(),
+                            "Requisition " + req.getRequisitionNumber() + " (" + req.getTitle() + ") requires your approval.",
+                            "APPROVAL_TASK_ASSIGNED",
+                            "REQUISITION",
+                            req.getId().toString()
+                    )
+            );
+        }
+    }
+
+    /**
+     * Dev/demo-only cleanup for E2E-prefixed records accidentally created against the dev database.
+     * Strictly forbidden in production and skipped in automated test profile.
+     */
+    public void cleanupE2eArtifactsIfPresent(UUID orgId) {
+        if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
+            throw new IllegalStateException("E2E artifact cleanup is strictly forbidden in prod profile.");
+        }
+        if (environment == null || environment.acceptsProfiles(Profiles.of("test"))) {
+            return;
+        }
+
+        List<UUID> e2eReqIds = jdbcTemplate.queryForList(
+                "SELECT id FROM requisitions WHERE org_id = ? AND (title LIKE 'E2E %' OR title LIKE 'SelfApprove Audit Req %' OR title LIKE 'Playwright %')",
+                UUID.class,
+                orgId
+        );
+        List<UUID> e2eRfqIds = jdbcTemplate.queryForList(
+                "SELECT id FROM rfqs WHERE org_id = ? AND (title LIKE 'E2E %' OR title LIKE 'Playwright %')",
+                UUID.class,
+                orgId
+        );
+
+        if (e2eReqIds.isEmpty() && e2eRfqIds.isEmpty()) {
+            return;
+        }
+
+        if (!e2eRfqIds.isEmpty()) {
+            String rfqIn = String.join(",", e2eRfqIds.stream().map(id -> "'" + id + "'").toList());
+            List<UUID> e2ePoIds = jdbcTemplate.queryForList(
+                    "SELECT id FROM purchase_orders WHERE org_id = ? AND rfq_id IN (" + rfqIn + ")",
+                    UUID.class,
+                    orgId
+            );
+            if (!e2ePoIds.isEmpty()) {
+                String poIn = String.join(",", e2ePoIds.stream().map(id -> "'" + id + "'").toList());
+                jdbcTemplate.update("DELETE FROM receipt_discrepancies WHERE receipt_id IN (SELECT id FROM receipts WHERE purchase_order_id IN (" + poIn + "))");
+                jdbcTemplate.update("DELETE FROM receipt_lines WHERE receipt_id IN (SELECT id FROM receipts WHERE purchase_order_id IN (" + poIn + "))");
+                jdbcTemplate.update("DELETE FROM receipts WHERE purchase_order_id IN (" + poIn + ")");
+                jdbcTemplate.update("DELETE FROM purchase_order_revisions WHERE purchase_order_id IN (" + poIn + ")");
+                jdbcTemplate.update("DELETE FROM purchase_order_lines WHERE purchase_order_id IN (" + poIn + ")");
+                jdbcTemplate.update("DELETE FROM purchase_orders WHERE id IN (" + poIn + ")");
+            }
+            jdbcTemplate.update("DELETE FROM sourcing_awards WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM quotation_evaluations WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM quotation_versions WHERE quotation_id IN (SELECT id FROM quotations WHERE rfq_id IN (" + rfqIn + "))");
+            jdbcTemplate.update("DELETE FROM quotation_attachments WHERE quotation_id IN (SELECT id FROM quotations WHERE rfq_id IN (" + rfqIn + "))");
+            jdbcTemplate.update("DELETE FROM quotation_lines WHERE quotation_id IN (SELECT id FROM quotations WHERE rfq_id IN (" + rfqIn + "))");
+            jdbcTemplate.update("DELETE FROM quotations WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM rfq_clarifications WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM rfq_deadline_extensions WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM rfq_vendor_invitations WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM rfq_lines WHERE rfq_id IN (" + rfqIn + ")");
+            jdbcTemplate.update("DELETE FROM rfqs WHERE id IN (" + rfqIn + ")");
+        }
+
+        if (!e2eReqIds.isEmpty()) {
+            String reqIn = String.join(",", e2eReqIds.stream().map(id -> "'" + id + "'").toList());
+            jdbcTemplate.update("DELETE FROM approval_decisions WHERE step_id IN (SELECT id FROM approval_steps WHERE instance_id IN (SELECT id FROM approval_instances WHERE requisition_id IN (" + reqIn + ")))");
+            jdbcTemplate.update("DELETE FROM approval_steps WHERE instance_id IN (SELECT id FROM approval_instances WHERE requisition_id IN (" + reqIn + "))");
+            jdbcTemplate.update("DELETE FROM approval_instances WHERE requisition_id IN (" + reqIn + ")");
+            jdbcTemplate.update("DELETE FROM requisition_attachments WHERE requisition_id IN (" + reqIn + ")");
+            jdbcTemplate.update("DELETE FROM requisition_versions WHERE requisition_id IN (" + reqIn + ")");
+            jdbcTemplate.update("DELETE FROM requisition_lines WHERE requisition_id IN (" + reqIn + ")");
+            jdbcTemplate.update("DELETE FROM requisitions WHERE id IN (" + reqIn + ")");
+        }
+
+        log.info("Cleaned {} E2E requisitions and {} E2E RFQs from dev org {}", e2eReqIds.size(), e2eRfqIds.size(), orgId);
     }
 
     private String sha256(String input) {

@@ -42,6 +42,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -178,6 +180,7 @@ public class RequisitionService {
         if (!"DRAFT".equals(req.getStatus()) && !"RETURNED_FOR_CORRECTION".equals(req.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only DRAFT or RETURNED requisitions can be edited. Current status: " + req.getStatus());
         }
+        assertRequesterOrAdmin(req, requesterId, "edit");
 
         Department department = departmentRepository.findByIdAndOrganizationId(request.departmentId(), orgId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Department not found: " + request.departmentId()));
@@ -305,6 +308,7 @@ public class RequisitionService {
         if (!"DRAFT".equals(req.getStatus()) && !"RETURNED_FOR_CORRECTION".equals(req.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot submit requisition in status: " + req.getStatus());
         }
+        assertRequesterOrAdmin(req, requesterId, "submit");
 
         // Run validation
         ValidationResultResponse validation = validateRequisition(id);
@@ -410,6 +414,8 @@ public class RequisitionService {
             if (!isManager) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "Only authorized managers can cancel an approved or under-approval requisition");
             }
+        } else if (!isManager) {
+            assertRequesterOrAdmin(req, actorId, "cancel");
         }
 
         req.setStatus("CANCELLED");
@@ -583,5 +589,16 @@ public class RequisitionService {
                 req.getCancellationReason(), req.getReturnComment(),
                 lineOutputs, attOutputs, req.getCreatedAt(), req.getUpdatedAt()
         );
+    }
+
+    private void assertRequesterOrAdmin(Requisition req, UUID actorId, String action) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMINISTRATOR".equals(a.getAuthority()))) {
+            return;
+        }
+        if (actorId != null && req.getRequesterId() != null && !req.getRequesterId().equals(actorId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only the originating requester or an administrator can " + action + " this requisition");
+        }
     }
 }

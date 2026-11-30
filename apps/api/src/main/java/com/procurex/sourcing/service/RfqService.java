@@ -36,6 +36,37 @@ public class RfqService {
     private final UnitOfMeasureRepository unitOfMeasureRepository;
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
+    private final com.procurex.identity.repository.UserRepository userRepository;
+    private final com.procurex.notification.service.NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RfqService(
+            RfqRepository rfqRepository,
+            RfqLineRepository rfqLineRepository,
+            RfqVendorInvitationRepository invitationRepository,
+            RfqClarificationRepository clarificationRepository,
+            RfqDeadlineExtensionRepository deadlineExtensionRepository,
+            VendorRepository vendorRepository,
+            RequisitionRepository requisitionRepository,
+            UnitOfMeasureRepository unitOfMeasureRepository,
+            NumberingSequenceService numberingSequenceService,
+            AuditService auditService,
+            com.procurex.identity.repository.UserRepository userRepository,
+            com.procurex.notification.service.NotificationService notificationService
+    ) {
+        this.rfqRepository = rfqRepository;
+        this.rfqLineRepository = rfqLineRepository;
+        this.invitationRepository = invitationRepository;
+        this.clarificationRepository = clarificationRepository;
+        this.deadlineExtensionRepository = deadlineExtensionRepository;
+        this.vendorRepository = vendorRepository;
+        this.requisitionRepository = requisitionRepository;
+        this.unitOfMeasureRepository = unitOfMeasureRepository;
+        this.numberingSequenceService = numberingSequenceService;
+        this.auditService = auditService;
+        this.userRepository = userRepository;
+        this.notificationService = notificationService;
+    }
 
     public RfqService(
             RfqRepository rfqRepository,
@@ -49,16 +80,9 @@ public class RfqService {
             NumberingSequenceService numberingSequenceService,
             AuditService auditService
     ) {
-        this.rfqRepository = rfqRepository;
-        this.rfqLineRepository = rfqLineRepository;
-        this.invitationRepository = invitationRepository;
-        this.clarificationRepository = clarificationRepository;
-        this.deadlineExtensionRepository = deadlineExtensionRepository;
-        this.vendorRepository = vendorRepository;
-        this.requisitionRepository = requisitionRepository;
-        this.unitOfMeasureRepository = unitOfMeasureRepository;
-        this.numberingSequenceService = numberingSequenceService;
-        this.auditService = auditService;
+        this(rfqRepository, rfqLineRepository, invitationRepository, clarificationRepository,
+                deadlineExtensionRepository, vendorRepository, requisitionRepository,
+                unitOfMeasureRepository, numberingSequenceService, auditService, null, null);
     }
 
     @Transactional
@@ -550,6 +574,21 @@ public class RfqService {
         rfq.setBidsUnsealedBy(adminUser.getId());
         rfq.setUpdatedAt(Instant.now());
         rfq = rfqRepository.save(rfq);
+
+        if (notificationService != null && userRepository != null) {
+            for (User approver : userRepository.findByOrganizationIdAndRolesContainingAndStatus(
+                    orgId, com.procurex.identity.domain.Role.APPROVER, "ACTIVE")) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId,
+                        approver.getId(),
+                        "RFQ Evaluation Ready: " + rfq.getRfqNumber(),
+                        "Sealed bids for RFQ " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ") have been unsealed for evaluation.",
+                        "RFQ_EVALUATION_ASSIGNED",
+                        "RFQ",
+                        rfq.getId().toString()
+                );
+            }
+        }
 
         auditService.recordEvent(
                 orgId,

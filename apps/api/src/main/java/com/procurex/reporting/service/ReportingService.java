@@ -1,6 +1,10 @@
 package com.procurex.reporting.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procurex.approval.domain.ApprovalDecision;
+import com.procurex.approval.domain.ApprovalStep;
+import com.procurex.approval.repository.ApprovalDecisionRepository;
+import com.procurex.approval.repository.ApprovalStepRepository;
 import com.procurex.audit.service.AuditService;
 import com.procurex.common.context.TenantContext;
 import com.procurex.common.error.ApiException;
@@ -16,12 +20,16 @@ import com.procurex.requisition.domain.Requisition;
 import com.procurex.requisition.repository.RequisitionRepository;
 import com.procurex.vendor.domain.VendorUser;
 import com.procurex.vendor.repository.VendorUserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -35,6 +43,27 @@ public class ReportingService {
     private final VendorUserRepository vendorUserRepository;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final ApprovalStepRepository approvalStepRepository;
+    private final ApprovalDecisionRepository approvalDecisionRepository;
+
+    @Autowired
+    public ReportingService(ReportExportRepository exportRepository,
+                            PurchaseOrderRepository poRepository,
+                            RequisitionRepository requisitionRepository,
+                            VendorUserRepository vendorUserRepository,
+                            AuditService auditService,
+                            ObjectMapper objectMapper,
+                            ApprovalStepRepository approvalStepRepository,
+                            ApprovalDecisionRepository approvalDecisionRepository) {
+        this.exportRepository = exportRepository;
+        this.poRepository = poRepository;
+        this.requisitionRepository = requisitionRepository;
+        this.vendorUserRepository = vendorUserRepository;
+        this.auditService = auditService;
+        this.objectMapper = objectMapper;
+        this.approvalStepRepository = approvalStepRepository;
+        this.approvalDecisionRepository = approvalDecisionRepository;
+    }
 
     public ReportingService(ReportExportRepository exportRepository,
                             PurchaseOrderRepository poRepository,
@@ -42,12 +71,7 @@ public class ReportingService {
                             VendorUserRepository vendorUserRepository,
                             AuditService auditService,
                             ObjectMapper objectMapper) {
-        this.exportRepository = exportRepository;
-        this.poRepository = poRepository;
-        this.requisitionRepository = requisitionRepository;
-        this.vendorUserRepository = vendorUserRepository;
-        this.auditService = auditService;
-        this.objectMapper = objectMapper;
+        this(exportRepository, poRepository, requisitionRepository, vendorUserRepository, auditService, objectMapper, null, null);
     }
 
     private UUID getTenantId() {
@@ -146,23 +170,47 @@ public class ReportingService {
             }
 
         } else if ("APPROVER".equals(primaryRole)) {
-            List<PurchaseOrder> pendingPos = poRepository.findByOrgIdAndStatusOrderByCreatedAtDesc(orgId, PoStatus.PENDING_APPROVAL);
-            summary.put("pendingReviewsCount", pendingPos.size());
-            // FR-RPT-004: compute real average aging from actual PO timestamps, do not hardcode
-            OptionalDouble avgAgingDays = pendingPos.stream()
-                    .filter(po -> po.getCreatedAt() != null)
-                    .mapToDouble(po -> (double) java.time.Duration.between(po.getCreatedAt(), Instant.now()).toDays())
+            List<String> roleNames = actor.getRoles().stream().map(Role::name).toList();
+            List<ApprovalStep> pendingSteps = approvalStepRepository != null
+                    ? approvalStepRepository.findPendingStepsForUser(orgId, actor.getId(), roleNames)
+                    : List.of();
+            summary.put("pendingReviewsCount", pendingSteps.size());
+
+            OptionalDouble avgAgingDays = pendingSteps.stream()
+                    .filter(step -> step.getCreatedAt() != null)
+                    .mapToDouble(step -> java.time.Duration.between(step.getCreatedAt(), Instant.now()).toHours() / 24.0)
                     .average();
             summary.put("averageQueueAgingDays", avgAgingDays.isPresent() ? Math.round(avgAgingDays.getAsDouble() * 10.0) / 10.0 : null);
-            summary.put("decidedThisMonth", null); // FR-RPT-004: requires approval decision repository query
 
-            for (PurchaseOrder po : pendingPos.stream().limit(5).toList()) {
+            Instant monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+            long decidedThisMonth = approvalDecisionRepository != null
+                    ? approvalDecisionRepository.countDecisionsByActorInOrgSince(orgId, actor.getId(), monthStart)
+                    : 0L;
+            summary.put("decidedThisMonth", decidedThisMonth);
+
+            for (ApprovalStep step : pendingSteps.stream().limit(3).toList()) {
+                Requisition req = step.getInstance() != null
+                        ? requisitionRepository.findById(step.getInstance().getRequisitionId()).orElse(null)
+                        : null;
+                String reqLabel = req != null ? req.getRequisitionNumber() + " — " + req.getTitle() : step.getStepName();
                 activities.add(new ActivityDto(
                         "APPROVAL_REQUIRED",
-                        "Purchase Order " + po.getPoNumber() + " awaiting internal authorization (" + po.getTotalAmount() + " " + po.getCurrency() + ")",
-                        po.getCreatedAt().toString(),
-                        "PENDING_APPROVAL"
+                        "Pending step (" + step.getStepName() + "): " + reqLabel,
+                        step.getCreatedAt() != null ? step.getCreatedAt().toString() : Instant.now().toString(),
+                        step.getStatus()
                 ));
+            }
+            if (approvalDecisionRepository != null && activities.size() < 5) {
+                List<ApprovalDecision> recentDecisions = approvalDecisionRepository.findRecentDecisionsByActorInOrg(
+                        orgId, actor.getId(), PageRequest.of(0, 5 - activities.size()));
+                for (ApprovalDecision d : recentDecisions) {
+                    activities.add(new ActivityDto(
+                            "APPROVAL_DECISION",
+                            "Recorded decision " + d.getDecision() + " on approval step",
+                            d.getDecidedAt().toString(),
+                            d.getDecision()
+                    ));
+                }
             }
 
         } else if ("VENDOR_USER".equals(primaryRole)) {

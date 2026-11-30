@@ -66,12 +66,20 @@ class BackendSecurityHardeningUnitTest {
         RequisitionRepository reqRepo = Mockito.mock(RequisitionRepository.class);
         VendorUserRepository vuRepo = Mockito.mock(VendorUserRepository.class);
         AuditService auditService = Mockito.mock(AuditService.class);
+        com.procurex.approval.repository.ApprovalStepRepository stepRepo =
+                Mockito.mock(com.procurex.approval.repository.ApprovalStepRepository.class);
+        com.procurex.approval.repository.ApprovalDecisionRepository decisionRepo =
+                Mockito.mock(com.procurex.approval.repository.ApprovalDecisionRepository.class);
 
         ReportingService reportingService = new ReportingService(
-                exportRepo, poRepo, reqRepo, vuRepo, auditService, new ObjectMapper());
+                exportRepo, poRepo, reqRepo, vuRepo, auditService, new ObjectMapper(), stepRepo, decisionRepo);
 
         when(poRepo.findByOrgIdOrderByCreatedAtDesc(orgId)).thenReturn(Collections.emptyList());
-        when(poRepo.findByOrgIdAndStatusOrderByCreatedAtDesc(orgId, PoStatus.PENDING_APPROVAL))
+        when(stepRepo.findPendingStepsForUser(Mockito.eq(orgId), Mockito.any(), Mockito.anyList()))
+                .thenReturn(Collections.emptyList());
+        when(decisionRepo.countDecisionsByActorInOrgSince(Mockito.eq(orgId), Mockito.any(), Mockito.any()))
+                .thenReturn(0L);
+        when(decisionRepo.findRecentDecisionsByActorInOrg(Mockito.eq(orgId), Mockito.any(), Mockito.any()))
                 .thenReturn(Collections.emptyList());
 
         User admin = new User(orgId, "admin@procurex.io", "h", "Ada", "Admin");
@@ -87,16 +95,17 @@ class BackendSecurityHardeningUnitTest {
 
         DashboardMetricsResponse emptyApproverMetrics = reportingService.getDashboardMetrics(approver);
         assertThat(emptyApproverMetrics.summaryCounters().get("averageQueueAgingDays")).isNull();
-        assertThat(emptyApproverMetrics.summaryCounters().get("decidedThisMonth")).isNull();
+        assertThat(emptyApproverMetrics.summaryCounters().get("decidedThisMonth")).isEqualTo(0L);
 
-        // With real pending PO created 4 days ago, aging is dynamically calculated
-        PurchaseOrder po = Mockito.mock(PurchaseOrder.class);
-        when(po.getCreatedAt()).thenReturn(Instant.now().minus(4, ChronoUnit.DAYS).minus(1, ChronoUnit.HOURS));
-        when(po.getPoNumber()).thenReturn("PO-2026-0001");
-        when(po.getTotalAmount()).thenReturn(new BigDecimal("1000.00"));
-        when(po.getCurrency()).thenReturn("USD");
-        when(poRepo.findByOrgIdAndStatusOrderByCreatedAtDesc(orgId, PoStatus.PENDING_APPROVAL))
-                .thenReturn(List.of(po));
+        // With real pending approval step created 4 days ago, aging is dynamically calculated
+        com.procurex.approval.domain.ApprovalInstance instance = Mockito.mock(com.procurex.approval.domain.ApprovalInstance.class);
+        when(instance.getRequisitionId()).thenReturn(UUID.randomUUID());
+        com.procurex.approval.domain.ApprovalStep step = Mockito.mock(com.procurex.approval.domain.ApprovalStep.class);
+        when(step.getCreatedAt()).thenReturn(Instant.now().minus(4, ChronoUnit.DAYS).minus(1, ChronoUnit.HOURS));
+        when(step.getStepName()).thenReturn("Finance Review");
+        when(step.getInstance()).thenReturn(instance);
+        when(stepRepo.findPendingStepsForUser(Mockito.eq(orgId), Mockito.eq(approver.getId()), Mockito.anyList()))
+                .thenReturn(List.of(step));
 
         DashboardMetricsResponse populatedApproverMetrics = reportingService.getDashboardMetrics(approver);
         assertThat((Double) populatedApproverMetrics.summaryCounters().get("averageQueueAgingDays"))

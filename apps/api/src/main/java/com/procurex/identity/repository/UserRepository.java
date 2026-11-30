@@ -19,6 +19,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     List<User> findByOrganizationIdOrderByFirstNameAscLastNameAsc(UUID organizationId);
     Page<User> findByOrganizationId(UUID organizationId, Pageable pageable);
     long countByOrganizationIdAndRolesContainingAndStatus(UUID organizationId, com.procurex.identity.domain.Role role, String status);
+    List<User> findByOrganizationIdAndRolesContainingAndStatus(UUID organizationId, com.procurex.identity.domain.Role role, String status);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE u.id = :id")

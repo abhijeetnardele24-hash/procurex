@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { vendorApi } from '../../api/vendorApi';
 import { Vendor, VendorComplianceDoc } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -19,6 +20,8 @@ import {
 export const VendorDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole('ADMINISTRATOR');
 
   const [vendor, setVendor] = useState<Vendor | null>(null);
   const [complianceDocs, setComplianceDocs] = useState<VendorComplianceDoc[]>([]);
@@ -147,7 +150,7 @@ export const VendorDetailView: React.FC = () => {
             >
               <ArrowLeft size={14} className="me-1" /> Directory
             </button>
-            {vendor.status === 'ACTIVE' ? (
+            {isAdmin && (vendor.status === 'ACTIVE' ? (
               <button
                 className="btn-px btn-px-danger btn-px-sm"
                 onClick={() => {
@@ -169,7 +172,7 @@ export const VendorDetailView: React.FC = () => {
               >
                 Activate vendor
               </button>
-            )}
+            ))}
           </div>
         }
       />
@@ -298,7 +301,7 @@ export const VendorDetailView: React.FC = () => {
               )}
             </div>
 
-            {vendor.bankDetails && (
+            {isAdmin && vendor.bankDetails && (
               <button
                 className="btn-px btn-px-secondary w-100 mt-3"
                 onClick={handleRevealBankDetails}
@@ -367,24 +370,28 @@ export const VendorDetailView: React.FC = () => {
                         <StatusBadge status={doc.verificationStatus} />
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <div className="d-inline-flex gap-1">
-                          {doc.verificationStatus !== 'VERIFIED' && (
-                            <button
-                              className="btn-px btn-px-sm btn-px-ghost text-success"
-                              onClick={() => handleVerifyDoc(doc.id, 'VERIFIED')}
-                            >
-                              Verify
-                            </button>
-                          )}
-                          {doc.verificationStatus !== 'REJECTED' && (
-                            <button
-                              className="btn-px btn-px-sm btn-px-ghost text-danger"
-                              onClick={() => handleVerifyDoc(doc.id, 'REJECTED')}
-                            >
-                              Reject
-                            </button>
-                          )}
-                        </div>
+                        {isAdmin ? (
+                          <div className="d-inline-flex gap-1">
+                            {doc.verificationStatus !== 'VERIFIED' && (
+                              <button
+                                className="btn-px btn-px-sm btn-px-ghost text-success"
+                                onClick={() => handleVerifyDoc(doc.id, 'VERIFIED')}
+                              >
+                                Verify
+                              </button>
+                            )}
+                            {doc.verificationStatus !== 'REJECTED' && (
+                              <button
+                                className="btn-px btn-px-sm btn-px-ghost text-danger"
+                                onClick={() => handleVerifyDoc(doc.id, 'REJECTED')}
+                              >
+                                Reject
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-muted small">Read-only</span>
+                        )}
                       </td>
                     </tr>
                   ))}

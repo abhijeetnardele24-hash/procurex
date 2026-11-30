@@ -23,7 +23,7 @@ import {
 
 export const RequisitionDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
 
   const [requisition, setRequisition] = useState<Requisition | null>(null);
   const [timeline, setTimeline] = useState<ApprovalTimelineType | null>(null);
@@ -165,8 +165,9 @@ export const RequisitionDetailView: React.FC = () => {
   }
 
   const isRequester = user?.id === requisition.requesterId;
-  const canEdit = (requisition.status === 'DRAFT' || requisition.status === 'RETURNED_FOR_CORRECTION') && isRequester;
-  const canCancel = (requisition.status === 'DRAFT' || requisition.status === 'RETURNED_FOR_CORRECTION' || requisition.status === 'SUBMITTED');
+  const isAdmin = hasRole('ADMINISTRATOR');
+  const canEdit = (requisition.status === 'DRAFT' || requisition.status === 'RETURNED_FOR_CORRECTION') && (isRequester || isAdmin);
+  const canCancel = (requisition.status === 'DRAFT' || requisition.status === 'RETURNED_FOR_CORRECTION' || requisition.status === 'SUBMITTED') && (isRequester || isAdmin);
   const hasPendingApprovalTask = pendingTasks.length > 0;
 
   return (

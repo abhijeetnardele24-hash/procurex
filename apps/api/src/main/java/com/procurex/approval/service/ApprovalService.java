@@ -42,7 +42,29 @@ public class ApprovalService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final com.procurex.organization.service.DelegationService delegationService;
+    private final com.procurex.notification.service.NotificationService notificationService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ApprovalService(ApprovalRuleRepository ruleRepository,
+                           ApprovalInstanceRepository instanceRepository,
+                           ApprovalStepRepository stepRepository,
+                           ApprovalDecisionRepository decisionRepository,
+                           RequisitionRepository requisitionRepository,
+                           UserRepository userRepository,
+                           AuditService auditService,
+                           com.procurex.organization.service.DelegationService delegationService,
+                           com.procurex.notification.service.NotificationService notificationService) {
+        this.ruleRepository = ruleRepository;
+        this.instanceRepository = instanceRepository;
+        this.stepRepository = stepRepository;
+        this.decisionRepository = decisionRepository;
+        this.requisitionRepository = requisitionRepository;
+        this.userRepository = userRepository;
+        this.auditService = auditService;
+        this.delegationService = delegationService;
+        this.notificationService = notificationService;
+    }
 
     public ApprovalService(ApprovalRuleRepository ruleRepository,
                            ApprovalInstanceRepository instanceRepository,
@@ -52,14 +74,7 @@ public class ApprovalService {
                            UserRepository userRepository,
                            AuditService auditService,
                            com.procurex.organization.service.DelegationService delegationService) {
-        this.ruleRepository = ruleRepository;
-        this.instanceRepository = instanceRepository;
-        this.stepRepository = stepRepository;
-        this.decisionRepository = decisionRepository;
-        this.requisitionRepository = requisitionRepository;
-        this.userRepository = userRepository;
-        this.auditService = auditService;
-        this.delegationService = delegationService;
+        this(ruleRepository, instanceRepository, stepRepository, decisionRepository, requisitionRepository, userRepository, auditService, delegationService, null);
     }
 
     private UUID getTenantId() {
@@ -182,6 +197,19 @@ public class ApprovalService {
         requisitionRepository.save(requisition);
 
         ApprovalInstance saved = instanceRepository.save(instance);
+
+        if (notificationService != null) {
+            saved.getSteps().stream()
+                    .filter(s -> "IN_PROGRESS".equals(s.getStatus()))
+                    .findFirst()
+                    .ifPresent(firstStep -> notifyAssignedApprovers(
+                            orgId,
+                            firstStep,
+                            requisition.getRequesterId(),
+                            "Approval Required: " + requisition.getRequisitionNumber(),
+                            "Requisition " + requisition.getRequisitionNumber() + " (" + requisition.getTitle() + ") requires your approval decision."
+                    ));
+        }
 
         auditService.logEvent(
                 orgId,
@@ -357,6 +385,51 @@ public class ApprovalService {
         instanceRepository.save(instance);
         ApprovalStep savedStep = stepRepository.save(step);
 
+        if (notificationService != null) {
+            if ("APPROVE".equalsIgnoreCase(request.decision())) {
+                if ("APPROVED".equals(instance.getStatus())) {
+                    notificationService.sendInAppNotificationIdempotent(
+                            orgId,
+                            requisition.getRequesterId(),
+                            "Requisition Approved: " + requisition.getRequisitionNumber(),
+                            "Your requisition " + requisition.getRequisitionNumber() + " has received final approval.",
+                            "REQUISITION_APPROVED",
+                            "REQUISITION",
+                            requisition.getId().toString()
+                    );
+                } else {
+                    stepRepository.findByInstanceIdAndStepOrder(instance.getId(), instance.getCurrentStepOrder())
+                            .ifPresent(nextStep -> notifyAssignedApprovers(
+                                    orgId,
+                                    nextStep,
+                                    actor.getId(),
+                                    "Approval Required: " + requisition.getRequisitionNumber(),
+                                    "Requisition " + requisition.getRequisitionNumber() + " has advanced to step " + nextStep.getStepName() + " for your review."
+                            ));
+                }
+            } else if ("REJECT".equalsIgnoreCase(request.decision())) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId,
+                        requisition.getRequesterId(),
+                        "Requisition Rejected: " + requisition.getRequisitionNumber(),
+                        "Your requisition " + requisition.getRequisitionNumber() + " was rejected during approval review.",
+                        "REQUISITION_REJECTED",
+                        "REQUISITION",
+                        requisition.getId().toString()
+                );
+            } else if ("RETURN".equalsIgnoreCase(request.decision())) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId,
+                        requisition.getRequesterId(),
+                        "Requisition Returned: " + requisition.getRequisitionNumber(),
+                        "Your requisition " + requisition.getRequisitionNumber() + " was returned for correction.",
+                        "REQUISITION_RETURNED",
+                        "REQUISITION",
+                        requisition.getId().toString()
+                );
+            }
+        }
+
         auditService.logEvent(
                 orgId,
                 actor.getEmail(),
@@ -368,6 +441,39 @@ public class ApprovalService {
         );
 
         return mapStep(savedStep);
+    }
+
+    private void notifyAssignedApprovers(UUID orgId, ApprovalStep step, UUID excludeUserId, String title, String message) {
+        if (notificationService == null || step == null) {
+            return;
+        }
+        String refId = step.getId() != null ? step.getId().toString() : null;
+        if (step.getAssignedUserId() != null) {
+            if (!step.getAssignedUserId().equals(excludeUserId)) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId, step.getAssignedUserId(), title, message,
+                        "APPROVAL_TASK_ASSIGNED", "APPROVAL_STEP", refId
+                );
+            }
+            return;
+        }
+        Role targetRole = Role.APPROVER;
+        if (step.getApproverRole() != null) {
+            try {
+                targetRole = Role.valueOf(step.getApproverRole().trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {
+                targetRole = Role.APPROVER;
+            }
+        }
+        List<User> recipients = userRepository.findByOrganizationIdAndRolesContainingAndStatus(orgId, targetRole, "ACTIVE");
+        for (User recipient : recipients) {
+            if (!recipient.getId().equals(excludeUserId)) {
+                notificationService.sendInAppNotificationIdempotent(
+                        orgId, recipient.getId(), title, message,
+                        "APPROVAL_TASK_ASSIGNED", "APPROVAL_STEP", refId
+                );
+            }
+        }
     }
 
     // --- Material Change Re-approval Invalidation (FR-APR-008) ---

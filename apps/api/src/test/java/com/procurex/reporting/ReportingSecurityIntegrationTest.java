@@ -1,7 +1,13 @@
 package com.procurex.reporting;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.procurex.approval.domain.ApprovalInstance;
+import com.procurex.approval.domain.ApprovalStep;
+import com.procurex.approval.repository.ApprovalInstanceRepository;
+import com.procurex.approval.repository.ApprovalStepRepository;
 import com.procurex.audit.repository.AuditEventRepository;
+import com.procurex.requisition.domain.Requisition;
+import com.procurex.requisition.repository.RequisitionRepository;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
 import com.procurex.identity.domain.UserSession;
@@ -88,6 +94,15 @@ public class ReportingSecurityIntegrationTest {
     @Autowired
     private AuditEventRepository auditEventRepository;
 
+    @Autowired
+    private RequisitionRepository requisitionRepository;
+
+    @Autowired
+    private ApprovalInstanceRepository approvalInstanceRepository;
+
+    @Autowired
+    private ApprovalStepRepository approvalStepRepository;
+
     private Organization org;
     private Department dept;
     private User adminUser;
@@ -133,6 +148,26 @@ public class ReportingSecurityIntegrationTest {
         po2.setStatus(PoStatus.PENDING_APPROVAL);
         po2.setTotalAmount(new BigDecimal("2500.00"));
         poRepository.save(po2);
+
+        // Seed 1 pending approval task for approverUser
+        Requisition req = new Requisition();
+        req.setOrgId(org.getId());
+        req.setRequisitionNumber("REQ-RPT-" + suffix);
+        req.setTitle("Reporting Approval Requisition");
+        req.setRequesterId(requesterUser.getId());
+        req.setDepartmentId(dept.getId());
+        req.setRequiredByDate(java.time.LocalDate.now().plusDays(10));
+        req.setJustification("Reporting test");
+        req.setCurrency("USD");
+        req.setTotalAmount(new BigDecimal("2500.00"));
+        req.setStatus("UNDER_APPROVAL");
+        req = requisitionRepository.save(req);
+
+        ApprovalInstance instance = new ApprovalInstance(org.getId(), req.getId(), 1, 1);
+        ApprovalStep step = new ApprovalStep(1, "Finance Review", "APPROVER", approverUser.getId(), new BigDecimal("50000.00"), Instant.now().plus(2, ChronoUnit.DAYS));
+        step.setStatus("IN_PROGRESS");
+        instance.addStep(step);
+        approvalInstanceRepository.save(instance);
     }
 
     private User createUser(String email, Set<Role> roles) {

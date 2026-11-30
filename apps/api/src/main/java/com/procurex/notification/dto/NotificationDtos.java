@@ -14,6 +14,7 @@ public class NotificationDtos {
             String eventType,
             String referenceType,
             String referenceId,
+            String link,
             boolean isRead,
             Instant readAt,
             Instant createdAt

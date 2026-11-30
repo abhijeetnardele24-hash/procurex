@@ -38,6 +38,29 @@ public class EvaluationService {
     private final SourcingAwardRepository awardRepository;
     private final CurrencyExchangeRateRepository exchangeRateRepository;
     private final AuditService auditService;
+    private final com.procurex.vendor.repository.VendorUserRepository vendorUserRepository;
+    private final com.procurex.notification.service.NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public EvaluationService(
+            RfqRepository rfqRepository,
+            QuotationRepository quotationRepository,
+            QuotationEvaluationRepository evaluationRepository,
+            SourcingAwardRepository awardRepository,
+            CurrencyExchangeRateRepository exchangeRateRepository,
+            AuditService auditService,
+            com.procurex.vendor.repository.VendorUserRepository vendorUserRepository,
+            com.procurex.notification.service.NotificationService notificationService
+    ) {
+        this.rfqRepository = rfqRepository;
+        this.quotationRepository = quotationRepository;
+        this.evaluationRepository = evaluationRepository;
+        this.awardRepository = awardRepository;
+        this.exchangeRateRepository = exchangeRateRepository;
+        this.auditService = auditService;
+        this.vendorUserRepository = vendorUserRepository;
+        this.notificationService = notificationService;
+    }
 
     public EvaluationService(
             RfqRepository rfqRepository,
@@ -47,12 +70,8 @@ public class EvaluationService {
             CurrencyExchangeRateRepository exchangeRateRepository,
             AuditService auditService
     ) {
-        this.rfqRepository = rfqRepository;
-        this.quotationRepository = quotationRepository;
-        this.evaluationRepository = evaluationRepository;
-        this.awardRepository = awardRepository;
-        this.exchangeRateRepository = exchangeRateRepository;
-        this.auditService = auditService;
+        this(rfqRepository, quotationRepository, evaluationRepository, awardRepository,
+                exchangeRateRepository, auditService, null, null);
     }
 
     public record CurrencyRateSnapshot(BigDecimal rate, String source, java.time.LocalDate effectiveDate) {}
@@ -425,6 +444,20 @@ public class EvaluationService {
         award.setExchangeRateDate(awardRateSnap.effectiveDate());
 
         SourcingAward saved = awardRepository.save(award);
+
+        if (notificationService != null && vendorUserRepository != null && winningQuote.getVendor() != null) {
+            for (com.procurex.vendor.domain.VendorUser vu : vendorUserRepository.findByVendorId(winningQuote.getVendor().getId())) {
+                notificationService.sendInAppNotificationIdempotent(
+                        rfq.getOrgId(),
+                        vu.getUserId(),
+                        "Sourcing Award Issued: " + rfq.getRfqNumber(),
+                        "Your quotation " + winningQuote.getQuotationNumber() + " has been awarded for RFQ " + rfq.getRfqNumber() + ".",
+                        "RFQ_AWARDED",
+                        "RFQ",
+                        rfq.getId().toString()
+                );
+            }
+        }
 
         auditService.recordEvent(
                 rfq.getOrgId(),

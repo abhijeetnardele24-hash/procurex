@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { vendorApi } from '../../api/vendorApi';
 import { Vendor } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -15,6 +16,12 @@ import {
 
 export const VendorDirectoryView: React.FC = () => {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const isAdmin = auth
+    ? typeof auth.hasRole === 'function'
+      ? auth.hasRole('ADMINISTRATOR')
+      : Boolean(auth.user?.roles?.includes('ADMINISTRATOR'))
+    : true;
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -81,18 +88,20 @@ export const VendorDirectoryView: React.FC = () => {
         breadcrumbs={['ProcureX', 'Vendors', 'Directory']}
         title="Vendor Directory & Onboarding"
         actions={
-          <button
-            className="btn-px btn-px-primary"
-            onClick={() => {
-              setInviteResult(null);
-              setInviteLegalName('');
-              setInviteEmail('');
-              setShowInviteModal(true);
-            }}
-            id="btn-invite-vendor"
-          >
-            <UserPlus size={16} /> Invite new vendor
-          </button>
+          isAdmin ? (
+            <button
+              className="btn-px btn-px-primary"
+              onClick={() => {
+                setInviteResult(null);
+                setInviteLegalName('');
+                setInviteEmail('');
+                setShowInviteModal(true);
+              }}
+              id="btn-invite-vendor"
+            >
+              <UserPlus size={16} /> Invite new vendor
+            </button>
+          ) : undefined
         }
       />
 
@@ -153,12 +162,14 @@ export const VendorDirectoryView: React.FC = () => {
               ? 'No suppliers match the current search or status filter.'
               : 'Begin by inviting commercial suppliers to self-onboard and submit credentials.'}
           </p>
-          <button
-            className="btn-px btn-px-primary"
-            onClick={() => setShowInviteModal(true)}
-          >
-            <UserPlus size={16} /> Invite supplier
-          </button>
+          {isAdmin && (
+            <button
+              className="btn-px btn-px-primary"
+              onClick={() => setShowInviteModal(true)}
+            >
+              <UserPlus size={16} /> Invite supplier
+            </button>
+          )}
         </div>
       ) : (
         <div className="table-enterprise-container">
