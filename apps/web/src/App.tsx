@@ -35,6 +35,7 @@ const ApprovalRulesView = React.lazy(() => import('./views/approvals/ApprovalRul
 // Vendor Views
 const VendorDirectoryView = React.lazy(() => import('./views/vendors/VendorDirectoryView').then((m) => ({ default: m.VendorDirectoryView })));
 const VendorDetailView = React.lazy(() => import('./views/vendors/VendorDetailView').then((m) => ({ default: m.VendorDetailView })));
+const VendorSelfServiceView = React.lazy(() => import('./views/vendors/VendorSelfServiceView').then((m) => ({ default: m.VendorSelfServiceView })));
 const VendorRegistrationView = React.lazy(() => import('./views/vendors/VendorRegistrationView').then((m) => ({ default: m.VendorRegistrationView })));
 const VendorScorecardView = React.lazy(() => import('./views/vendors/VendorScorecardView').then((m) => ({ default: m.VendorScorecardView })));
 
@@ -279,6 +280,22 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
+                  path="vendors/me"
+                  element={
+                    <ProtectedRoute allowedRoles={['VENDOR_USER']}>
+                      <VendorSelfServiceView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="vendors/my-scorecard"
+                  element={
+                    <ProtectedRoute allowedRoles={['VENDOR_USER', 'ADMINISTRATOR']}>
+                      <VendorScorecardView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="vendors/:id"
                   element={
                     <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER']}>
@@ -290,14 +307,6 @@ export const App: React.FC = () => {
                   path="vendors/:id/scorecard"
                   element={
                     <ProtectedRoute allowedRoles={['ADMINISTRATOR', 'APPROVER', 'REQUESTER']}>
-                      <VendorScorecardView />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="vendors/my-scorecard"
-                  element={
-                    <ProtectedRoute allowedRoles={['VENDOR_USER', 'ADMINISTRATOR']}>
                       <VendorScorecardView />
                     </ProtectedRoute>
                   }

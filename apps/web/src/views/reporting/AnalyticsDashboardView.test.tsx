@@ -56,5 +56,6 @@ describe('AnalyticsDashboardView Metric Honesty', () => {
     expect(await screen.findByText('Average Queue Aging')).toBeDefined();
     expect(screen.queryByText(/1\.4/)).toBeNull();
     expect(screen.getByText('—')).toBeDefined();
+    expect(screen.queryByText(/FR-RPT-/)).toBeNull();
   });
 });

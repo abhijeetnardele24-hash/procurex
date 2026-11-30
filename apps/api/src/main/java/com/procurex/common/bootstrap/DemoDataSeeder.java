@@ -79,6 +79,48 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final VendorRepository vendorRepository;
     private final VendorUserRepository vendorUserRepository;
     private final RequisitionRepository requisitionRepository;
+    private final DemoLifecycleSeeder demoLifecycleSeeder;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DemoDataSeeder(
+            org.springframework.core.env.Environment environment,
+            OrganizationRepository organizationRepository,
+            DepartmentRepository departmentRepository,
+            LocationRepository locationRepository,
+            NumberingSequenceRepository numberingSequenceRepository,
+            UserRepository userRepository,
+            PasswordHistoryRepository passwordHistoryRepository,
+            UserSessionRepository userSessionRepository,
+            PasswordService passwordService,
+            CategoryRepository categoryRepository,
+            UnitOfMeasureRepository uomRepository,
+            ApprovalRuleRepository approvalRuleRepository,
+            ApprovalInstanceRepository approvalInstanceRepository,
+            ApprovalStepRepository approvalStepRepository,
+            VendorRepository vendorRepository,
+            VendorUserRepository vendorUserRepository,
+            RequisitionRepository requisitionRepository,
+            DemoLifecycleSeeder demoLifecycleSeeder
+    ) {
+        this.environment = environment;
+        this.organizationRepository = organizationRepository;
+        this.departmentRepository = departmentRepository;
+        this.locationRepository = locationRepository;
+        this.numberingSequenceRepository = numberingSequenceRepository;
+        this.userRepository = userRepository;
+        this.passwordHistoryRepository = passwordHistoryRepository;
+        this.userSessionRepository = userSessionRepository;
+        this.passwordService = passwordService;
+        this.categoryRepository = categoryRepository;
+        this.uomRepository = uomRepository;
+        this.approvalRuleRepository = approvalRuleRepository;
+        this.approvalInstanceRepository = approvalInstanceRepository;
+        this.approvalStepRepository = approvalStepRepository;
+        this.vendorRepository = vendorRepository;
+        this.vendorUserRepository = vendorUserRepository;
+        this.requisitionRepository = requisitionRepository;
+        this.demoLifecycleSeeder = demoLifecycleSeeder;
+    }
 
     public DemoDataSeeder(
             org.springframework.core.env.Environment environment,
@@ -99,36 +141,27 @@ public class DemoDataSeeder implements ApplicationRunner {
             VendorUserRepository vendorUserRepository,
             RequisitionRepository requisitionRepository
     ) {
-        this.environment = environment;
-        this.organizationRepository = organizationRepository;
-        this.departmentRepository = departmentRepository;
-        this.locationRepository = locationRepository;
-        this.numberingSequenceRepository = numberingSequenceRepository;
-        this.userRepository = userRepository;
-        this.passwordHistoryRepository = passwordHistoryRepository;
-        this.userSessionRepository = userSessionRepository;
-        this.passwordService = passwordService;
-        this.categoryRepository = categoryRepository;
-        this.uomRepository = uomRepository;
-        this.approvalRuleRepository = approvalRuleRepository;
-        this.approvalInstanceRepository = approvalInstanceRepository;
-        this.approvalStepRepository = approvalStepRepository;
-        this.vendorRepository = vendorRepository;
-        this.vendorUserRepository = vendorUserRepository;
-        this.requisitionRepository = requisitionRepository;
+        this(environment, organizationRepository, departmentRepository, locationRepository,
+                numberingSequenceRepository, userRepository, passwordHistoryRepository,
+                userSessionRepository, passwordService, categoryRepository, uomRepository,
+                approvalRuleRepository, approvalInstanceRepository, approvalStepRepository,
+                vendorRepository, vendorUserRepository, requisitionRepository, null);
     }
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
         if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod"))) {
             log.error("CRITICAL SECURITY VIOLATION: DemoDataSeeder attempted to run in production profile!");
             throw new IllegalStateException("DemoDataSeeder is strictly forbidden from executing in prod profile.");
         }
 
-        if (userRepository.findByNormalizedEmail("admin@procurex.io").isPresent()) {
+        Optional<User> existingAdmin = userRepository.findByNormalizedEmail("admin@procurex.io");
+        if (existingAdmin.isPresent()) {
             cleanupAndNormalizeLegacyDemoUsers();
-            log.info("Demo data already present. Cleaned up and normalized to 4 canonical demo personas.");
+            if (demoLifecycleSeeder != null) {
+                demoLifecycleSeeder.seedLifecycleIfMissing(existingAdmin.get().getOrganizationId());
+            }
+            log.info("Demo data already present. Cleaned up and verified canonical personas and lifecycle data.");
             return;
         }
 
@@ -401,10 +434,14 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
 
         cleanupAndNormalizeLegacyDemoUsers();
-        log.info("Demo data seeding completed successfully! Exactly 4 canonical demo accounts seeded.");
+        if (demoLifecycleSeeder != null) {
+            demoLifecycleSeeder.seedLifecycleIfMissing(orgId);
+        }
+        log.info("Demo data seeding completed successfully! Exactly 4 canonical demo accounts and lifecycle dataset seeded.");
     }
 
-    private void cleanupAndNormalizeLegacyDemoUsers() {
+    @Transactional
+    protected void cleanupAndNormalizeLegacyDemoUsers() {
         String demoPasswordHash = passwordService.hashPassword("Demo@ProcureX2026!");
         Optional<User> optApprover = userRepository.findByNormalizedEmail("approver@procurex.io");
         Optional<User> optAdmin = userRepository.findByNormalizedEmail("admin@procurex.io");

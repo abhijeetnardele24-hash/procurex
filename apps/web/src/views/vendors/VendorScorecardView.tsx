@@ -150,13 +150,13 @@ export const VendorScorecardView: React.FC = () => {
   return (
     <div className="container-fluid py-4">
       {/* Header */}
-      <div className="d-flex align-items-center justify-content-between mb-4">
-        <div className="d-flex align-items-center gap-3">
+      <div className="d-flex flex-wrap align-items-start align-items-md-center justify-content-between gap-3 mb-4">
+        <div className="d-flex flex-wrap align-items-center gap-3">
           <Link
-            to={isVendor ? '/vendors' : id ? `/vendors/${id}` : '/vendors'}
+            to={isVendor ? '/vendors/me' : id ? `/vendors/${id}` : '/vendors'}
             className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
           >
-            <ArrowLeft size={16} /> Back to Vendor
+            <ArrowLeft size={16} /> {isVendor ? 'Back to Vendor Profile' : 'Back to Vendor'}
           </Link>
           <div>
             <div className="d-flex align-items-center gap-2">
@@ -222,26 +222,30 @@ export const VendorScorecardView: React.FC = () => {
             </h5>
             <div className="row g-3">
               {[
-                { label: 'Delivery Timeliness (25%)', val: latestCard?.timelinessScore || 0 },
-                { label: 'Quality & Defect Rate (25%)', val: latestCard?.qualityScore || 0 },
-                { label: 'Commercial Competitiveness (20%)', val: latestCard?.commercialScore || 0 },
-                { label: 'SLA & Customer Support (15%)', val: latestCard?.supportScore || 0 },
-                { label: 'Regulatory & ESG Compliance (15%)', val: latestCard?.complianceScore || 0 },
-              ].map((crit, idx) => (
-                <div key={idx} className="col-md-6">
-                  <div className="d-flex justify-content-between small fw-semibold mb-1">
-                    <span>{crit.label}</span>
-                    <span className="text-primary">{crit.val} / 100</span>
+                { label: 'Delivery Timeliness (25%)', val: latestCard?.timelinessScore },
+                { label: 'Quality & Defect Rate (25%)', val: latestCard?.qualityScore },
+                { label: 'Commercial Competitiveness (20%)', val: latestCard?.commercialScore },
+                { label: 'SLA & Customer Support (15%)', val: latestCard?.supportScore },
+                { label: 'Regulatory & ESG Compliance (15%)', val: latestCard?.complianceScore },
+              ].map((crit, idx) => {
+                const hasValue = crit.val !== undefined && crit.val !== null;
+                const numericVal = hasValue ? Number(crit.val) : 0;
+                return (
+                  <div key={idx} className="col-md-6">
+                    <div className="d-flex justify-content-between small fw-semibold mb-1">
+                      <span>{crit.label}</span>
+                      <span className="text-primary">{hasValue ? `${crit.val} / 100` : 'N/A'}</span>
+                    </div>
+                    <div className="progress" style={{ height: '8px' }}>
+                      <div
+                        className="progress-bar bg-primary"
+                        role="progressbar"
+                        style={{ width: `${numericVal}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="progress" style={{ height: '8px' }}>
-                    <div
-                      className="progress-bar bg-primary"
-                      role="progressbar"
-                      style={{ width: `${crit.val}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

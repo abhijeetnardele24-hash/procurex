@@ -86,6 +86,15 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.getMyVendorProfile(user));
     }
 
+    @PutMapping("/api/v1/vendors/me")
+    @PreAuthorize("hasRole('VENDOR_USER')")
+    public ResponseEntity<VendorDetailDto> updateMyVendorProfile(
+        @AuthenticationPrincipal User user,
+        @Valid @RequestBody UpdateVendorProfileRequest req
+    ) {
+        return ResponseEntity.ok(vendorService.updateMyVendorProfile(user, req));
+    }
+
     // Get Vendor Details
     @GetMapping("/api/v1/vendors/{id}")
     public ResponseEntity<VendorDetailDto> getVendorDetails(

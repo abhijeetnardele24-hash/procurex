@@ -62,6 +62,18 @@ public class VendorDtos {
         Integer paymentTermsDays
     ) {}
 
+    public record UpdateVendorProfileRequest(
+        @NotBlank String primaryContactName,
+        @NotBlank @Email String primaryContactEmail,
+        String primaryContactPhone,
+        String addressLine1,
+        String addressLine2,
+        String city,
+        String state,
+        String postalCode,
+        String country
+    ) {}
+
     public record VendorSummaryDto(
         UUID id,
         String vendorCode,

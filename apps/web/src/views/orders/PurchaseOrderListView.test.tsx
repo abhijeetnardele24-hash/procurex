@@ -121,4 +121,26 @@ describe('PurchaseOrderListView Direct PO Creation', () => {
     const submitButtons = screen.getAllByRole('button', { name: 'Create Purchase Order' });
     expect((submitButtons[1] as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('shows only vendor-visible PO status filters for VENDOR_USER', async () => {
+    vi.mocked(AuthContextModule.useAuth).mockReturnValue({
+      hasRole: (role: string) => role === 'VENDOR_USER',
+    } as any);
+
+    render(
+      <MemoryRouter>
+        <PurchaseOrderListView />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Issued' })).toBeDefined();
+    });
+    expect(screen.getByRole('button', { name: 'Acknowledged' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Partially Received' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Completed' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Cancelled' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Pending Approval' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approved' })).toBeNull();
+  });
 });

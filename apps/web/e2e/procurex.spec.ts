@@ -579,7 +579,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await expect(page.locator('main')).not.toContainText('99.2%');
 
     const exportRespPromise = page.waitForResponse((r) => r.url().includes('/api/v1/reports/export/csv') && r.request().method() === 'POST');
-    await page.locator('button:has-text("Export Safe CSV")').click();
+    await page.locator('button:has-text("Export CSV Report")').click();
     const exportMeta = await (await exportRespPromise).json();
     expect(exportMeta.downloadUrl).toContain('/api/v1/reports/export/download/');
 
@@ -749,5 +749,44 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
       (v) => v.impact === 'critical' || v.impact === 'serious'
     );
     expect(errorViolations).toEqual([]);
+  });
+
+  test('TC-VEN-SELF-01: Vendor self-service profile, scorecard navigation, PO filters, and analytics UI', async ({ page }) => {
+    await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard**');
+
+    // Separate navigation links for Vendor Profile and Performance Scorecard
+    await expect(page.locator('.nav-rail a[href="/vendors/me"]')).toBeVisible();
+    await expect(page.locator('.nav-rail a[href="/vendors/my-scorecard"]')).toBeVisible();
+
+    // Vendor Profile (/vendors/me)
+    await page.locator('.nav-rail a[href="/vendors/me"]').click();
+    await page.waitForURL('**/vendors/me');
+    await expect(page.getByText('VND-000101')).toBeVisible();
+    await expect(page.getByText('****9904')).toBeVisible();
+    await expect(page.getByText('apex-supplies-w9-2026.pdf')).toBeVisible();
+
+    // Scorecard (/vendors/my-scorecard) Back to Vendor Profile link
+    await page.locator('.nav-rail a[href="/vendors/my-scorecard"]').click();
+    await page.waitForURL('**/vendors/my-scorecard');
+    const backBtn = page.getByRole('link', { name: /Back to Vendor Profile/i });
+    await expect(backBtn).toBeVisible();
+    await expect(backBtn).toHaveAttribute('href', '/vendors/me');
+
+    // Purchase Orders vendor-visible filters only
+    await page.locator('.nav-rail a[href="/orders"]').click();
+    await page.waitForURL('**/orders');
+    await expect(page.getByRole('button', { name: 'Issued' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Acknowledged' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Partially Received' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pending Approval' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Approved' })).toHaveCount(0);
+
+    // Analytics has no internal FR-RPT codes
+    await page.locator('.nav-rail a[href="/reports"]').click();
+    await page.waitForURL('**/reports');
+    await expect(page.getByText(/Procurement Analytics/i)).toBeVisible();
+    await expect(page.getByText(/FR-RPT-/)).toHaveCount(0);
+
+    await logout(page);
   });
 });

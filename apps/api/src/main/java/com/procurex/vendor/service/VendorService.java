@@ -305,6 +305,45 @@ public class VendorService {
         return getVendorDetails(currentUser.getOrganizationId(), mapping.getVendorId(), currentUser);
     }
 
+    @Transactional
+    public VendorDetailDto updateMyVendorProfile(User currentUser, UpdateVendorProfileRequest req) {
+        if (currentUser == null || !currentUser.getRoles().contains(Role.VENDOR_USER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Only vendor users may update their own vendor profile");
+        }
+
+        VendorUser mapping = vendorUserRepository.findFirstByUserId(currentUser.getId())
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "VENDOR_NOT_FOUND", "No vendor profile linked to current user"));
+
+        Vendor vendor = vendorRepository.findByIdAndOrganizationId(mapping.getVendorId(), currentUser.getOrganizationId())
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "VENDOR_NOT_FOUND", "Vendor profile not found"));
+
+        vendor.setPrimaryContactName(req.primaryContactName().trim());
+        vendor.setPrimaryContactEmail(req.primaryContactEmail().trim());
+        vendor.setPrimaryContactPhone(req.primaryContactPhone() != null ? req.primaryContactPhone().trim() : null);
+        vendor.setAddressLine1(req.addressLine1() != null ? req.addressLine1().trim() : null);
+        vendor.setAddressLine2(req.addressLine2() != null ? req.addressLine2().trim() : null);
+        vendor.setCity(req.city() != null ? req.city().trim() : null);
+        vendor.setState(req.state() != null ? req.state().trim() : null);
+        vendor.setPostalCode(req.postalCode() != null ? req.postalCode().trim() : null);
+        if (req.country() != null && !req.country().isBlank()) {
+            vendor.setCountry(req.country().trim());
+        }
+
+        Vendor saved = vendorRepository.save(vendor);
+
+        auditService.logEvent(
+            currentUser.getOrganizationId(),
+            currentUser.getId().toString(),
+            "VENDOR_SELF_PROFILE_UPDATED",
+            "VENDOR",
+            saved.getId().toString(),
+            "SUCCESS",
+            Map.of("vendorCode", saved.getVendorCode(), "primaryContactEmail", saved.getPrimaryContactEmail())
+        );
+
+        return getVendorDetails(currentUser.getOrganizationId(), saved.getId(), currentUser);
+    }
+
     public VendorDetailDto updateVendorMaster(UUID organizationId, UUID vendorId, UpdateVendorMasterRequest req, UUID actorUserId) {
         Vendor vendor = vendorRepository.findByIdAndOrganizationId(vendorId, organizationId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found"));

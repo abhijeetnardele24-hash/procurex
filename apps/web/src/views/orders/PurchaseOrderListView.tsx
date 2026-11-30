@@ -189,15 +189,26 @@ export const PurchaseOrderListView: React.FC = () => {
             </div>
 
             <div className="col-md-7 d-flex flex-wrap gap-2 justify-content-md-end">
-              {[
-                { label: 'All', val: 'ALL' },
-                { label: 'Pending Approval', val: 'PENDING_APPROVAL' },
-                { label: 'Approved', val: 'APPROVED' },
-                { label: 'Issued', val: 'ISSUED' },
-                { label: 'Acknowledged', val: 'ACKNOWLEDGED' },
-                { label: 'Completed', val: 'COMPLETED' },
-                { label: 'Cancelled', val: 'CANCELLED' },
-              ].map((tab) => (
+              {(isVendor
+                ? [
+                    { label: 'All', val: 'ALL' },
+                    { label: 'Issued', val: 'ISSUED' },
+                    { label: 'Acknowledged', val: 'ACKNOWLEDGED' },
+                    { label: 'Partially Received', val: 'PARTIALLY_RECEIVED' },
+                    { label: 'Completed', val: 'COMPLETED' },
+                    { label: 'Cancelled', val: 'CANCELLED' },
+                  ]
+                : [
+                    { label: 'All', val: 'ALL' },
+                    { label: 'Pending Approval', val: 'PENDING_APPROVAL' },
+                    { label: 'Approved', val: 'APPROVED' },
+                    { label: 'Issued', val: 'ISSUED' },
+                    { label: 'Acknowledged', val: 'ACKNOWLEDGED' },
+                    { label: 'Partially Received', val: 'PARTIALLY_RECEIVED' },
+                    { label: 'Completed', val: 'COMPLETED' },
+                    { label: 'Cancelled', val: 'CANCELLED' },
+                  ]
+              ).map((tab) => (
                 <button
                   key={tab.val}
                   type="button"

@@ -402,4 +402,58 @@ class VendorGovernanceIntegrationTest {
             .andExpect(jsonPath("$[0].fileName").value("gst_certificate_2026.pdf"))
             .andExpect(jsonPath("$[0].expiringSoon").value(true));
     }
+
+    @Test
+    @DisplayName("Vendor self-service profile update permits contact/address fields only and never exposes decrypted bank details")
+    void testVendorSelfServiceProfileUpdateAndIsolation() throws Exception {
+        Vendor vendor = vendorRepository.save(new Vendor(testOrg.getId(), "VEN-00007", "SelfServe Co", "SelfServe Co LLC", "GSTIN29SELF1234A1Z1", "Sam", "sam@selfserve.com"));
+        vendor.setStatus("APPROVED");
+        vendor = vendorRepository.save(vendor);
+
+        User vendorUser = new User(testOrg.getId(), "sam@selfserve.com", passwordService.hashPassword("SelfServe2026!#"), "Sam", "Vendor");
+        vendorUser.setRoles(Set.of(Role.VENDOR_USER));
+        vendorUser.setStatus("ACTIVE");
+        vendorUser = userRepository.save(vendorUser);
+        vendorUserRepository.save(new VendorUser(vendorUser.getId(), vendor.getId()));
+
+        String vendorSession = UUID.randomUUID().toString();
+        sessionRepository.save(new UserSession(vendorSession, vendorUser.getId(), testOrg.getId(), "127.0.0.1", "Mozilla", Instant.now().plus(30, ChronoUnit.MINUTES)));
+
+        UpdateVendorProfileRequest updateReq = new UpdateVendorProfileRequest(
+            "Sam Updated",
+            "sam.updated@selfserve.com",
+            "+1-415-555-0144",
+            "500 Market St",
+            "Suite 400",
+            "San Francisco",
+            "CA",
+            "94105",
+            "USA"
+        );
+
+        mockMvc.perform(put("/api/v1/vendors/me")
+                .with(csrf())
+                .cookie(new Cookie("px_session", vendorSession))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updateReq)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.primaryContactName").value("Sam Updated"))
+            .andExpect(jsonPath("$.primaryContactEmail").value("sam.updated@selfserve.com"))
+            .andExpect(jsonPath("$.primaryContactPhone").value("+1-415-555-0144"))
+            .andExpect(jsonPath("$.city").value("San Francisco"))
+            .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // Vendor cannot access decrypted bank details
+        mockMvc.perform(get("/api/v1/vendors/" + vendor.getId() + "/bank-details/decrypted")
+                .cookie(new Cookie("px_session", vendorSession)))
+            .andExpect(status().isForbidden());
+
+        // Internal staff cannot call /vendors/me
+        mockMvc.perform(put("/api/v1/vendors/me")
+                .with(csrf())
+                .cookie(new Cookie("px_session", pmSessionToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updateReq)))
+            .andExpect(status().isForbidden());
+    }
 }

@@ -1,11 +1,104 @@
 import { apiFetch } from './client';
 import { Vendor, VendorComplianceDoc } from '../types';
 
+export interface VendorSelfProfile {
+  id: string;
+  organizationId: string;
+  vendorCode: string;
+  name: string;
+  legalName: string;
+  taxId: string;
+  registrationNumber?: string;
+  businessType?: string;
+  primaryContactName: string;
+  primaryContactEmail: string;
+  primaryContactPhone?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  paymentTermsDays: number;
+  status: string;
+  statusReason?: string;
+  createdAt: string;
+  updatedAt: string;
+  bankDetails?: {
+    id: string;
+    vendorId: string;
+    bankName: string;
+    accountNumberMask: string;
+    routingCode: string;
+    branchName?: string;
+    accountType?: string;
+  } | null;
+  documents: VendorComplianceDoc[];
+}
+
+export interface UpdateMyVendorProfilePayload {
+  primaryContactName: string;
+  primaryContactEmail: string;
+  primaryContactPhone?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+}
+
+function mapVendorSelfProfile(res: Omit<VendorSelfProfile, 'documents'> & {
+  documents?: Array<{
+    id: string;
+    vendorId: string;
+    documentType: string;
+    fileName?: string;
+    documentName?: string;
+    issueDate?: string;
+    issuedDate?: string;
+    expirationDate?: string;
+    expiryDate?: string;
+    verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    expired?: boolean;
+    isExpired?: boolean;
+    createdAt: string;
+  }>;
+}): VendorSelfProfile {
+  return {
+    ...res,
+    documents: (res.documents ?? []).map((d) => ({
+      id: d.id,
+      vendorId: d.vendorId,
+      documentType: d.documentType,
+      documentName: d.fileName ?? d.documentName ?? 'Compliance Document',
+      issuedDate: d.issueDate ?? d.issuedDate,
+      expiryDate: d.expirationDate ?? d.expiryDate,
+      verificationStatus: d.verificationStatus,
+      isExpired: Boolean(d.expired ?? d.isExpired),
+      createdAt: d.createdAt,
+    })),
+  };
+}
+
 export const vendorApi = {
   listVendors: (status?: string) =>
     apiFetch<Vendor[]>(status ? `/api/v1/vendors?status=${encodeURIComponent(status)}` : '/api/v1/vendors'),
 
   getVendor: (id: string) => apiFetch<Vendor>(`/api/v1/vendors/${id}`),
+
+  getMyProfile: async (): Promise<VendorSelfProfile> => {
+    const res = await apiFetch<VendorSelfProfile>('/api/v1/vendors/me');
+    return mapVendorSelfProfile(res);
+  },
+
+  updateMyProfile: async (payload: UpdateMyVendorProfilePayload): Promise<VendorSelfProfile> => {
+    const res = await apiFetch<VendorSelfProfile>('/api/v1/vendors/me', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return mapVendorSelfProfile(res);
+  },
 
   inviteVendor: async (legalName: string, contactEmail: string) => {
     const res = await apiFetch<{ invitation?: { id: string }; invitationToken?: string; invitationId?: string; token?: string; status?: string }>(

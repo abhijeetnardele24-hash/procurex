@@ -60,7 +60,7 @@ export const AnalyticsDashboardView: React.FC = () => {
 
       // Trigger safe browser download
       window.open(res.downloadUrl, '_blank');
-      setExportSuccess(`Report exported successfully! Downloaded ${res.rowCount} records with formula injection protection (FR-RPT-004).`);
+      setExportSuccess(`Report exported successfully! Downloaded ${res.rowCount} records with spreadsheet formula protection.`);
     } catch (err: any) {
       setError(err?.message || 'Failed to export CSV report');
     } finally {
@@ -82,24 +82,24 @@ export const AnalyticsDashboardView: React.FC = () => {
   return (
     <div className="container-fluid py-4">
       {/* Header */}
-      <div className="d-flex align-items-center justify-content-between mb-4">
-        <div>
+      <div className="d-flex flex-wrap align-items-start align-items-md-center justify-content-between gap-3 mb-4">
+        <div className="flex-grow-1" style={{ minWidth: '240px' }}>
           <h2 className="mb-0 fw-bold d-flex align-items-center gap-2">
-            <TrendingUp size={24} className="text-primary" /> Procurement Analytics & Intelligence
+            <TrendingUp size={24} className="text-primary flex-shrink-0" /> Procurement Analytics & Intelligence
           </h2>
           <p className="text-muted small mb-0 mt-1">
-            Real-time role-scoped KPI dashboards, side-channel aggregate protection, and safe CSV exports (FR-RPT-001..007)
+            Real-time role-scoped KPI dashboards, privacy-protected supplier aggregations, and CSV exports
           </p>
         </div>
 
         <button
           type="button"
-          className="btn btn-outline-success d-flex align-items-center gap-2"
+          className="btn btn-outline-success d-inline-flex align-items-center gap-2 flex-shrink-0"
           onClick={handleExportCsv}
           disabled={exporting}
         >
           <Download size={16} />
-          {exporting ? 'Generating Export...' : 'Export Safe CSV (FR-RPT-004)'}
+          {exporting ? 'Generating Export...' : 'Export CSV Report'}
         </button>
       </div>
 
@@ -353,7 +353,7 @@ export const AnalyticsDashboardView: React.FC = () => {
                   Spend by Supplier Breakdown
                 </h5>
                 <span className="text-muted small" style={{ fontSize: '0.75rem' }}>
-                  Suppliers with &lt; 3 orders grouped into Protected Group (FR-RPT-007)
+                  Suppliers with &lt; 3 orders are grouped for privacy protection
                 </span>
               </div>
               <div className="card-body p-0">

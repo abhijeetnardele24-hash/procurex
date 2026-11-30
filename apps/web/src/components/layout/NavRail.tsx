@@ -130,11 +130,26 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
             </li>
           )}
 
-          {(hasRole('ADMINISTRATOR') || hasRole('APPROVER') || hasRole('REQUESTER') || isVendor) && (
+          {isVendor ? (
+            <>
+              <li className="nav-item">
+                <NavLink to="/vendors/me" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <Building2 size={18} />
+                  <span>Vendor Profile</span>
+                </NavLink>
+              </li>
+              <li className="nav-item">
+                <NavLink to="/vendors/my-scorecard" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <TrendingUp size={18} />
+                  <span>Performance Scorecard</span>
+                </NavLink>
+              </li>
+            </>
+          ) : (hasRole('ADMINISTRATOR') || hasRole('APPROVER') || hasRole('REQUESTER')) && (
             <li className="nav-item">
-              <NavLink to={isVendor ? '/vendors/my-scorecard' : '/vendors'} onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <Building2 size={18} />
-                <span>{isVendor ? 'Vendor Profile' : 'Vendors'}</span>
+                <span>Vendors</span>
               </NavLink>
             </li>
           )}
