@@ -79,7 +79,7 @@ class AdminDataControllerUnitTest {
         DataCenterSummaryResponse summary = controller.getSummary().getBody();
         assertThat(summary).isNotNull();
         assertThat(summary.entities()).extracting(EntitySummary::entity)
-                .containsExactly("USERS", "VENDORS", "REQUISITIONS", "RFQS", "PURCHASE_ORDERS", "DOCUMENTS", "AUDIT_EVENTS");
+                .containsExactly("USERS", "VENDORS", "REQUISITIONS", "RFQS", "PURCHASE_ORDERS", "DOCUMENTS", "NOTIFICATION_OUTBOX", "AUDIT_EVENTS");
         assertThat(summary.entities()).allSatisfy(e -> assertThat(e.totalCount()).isEqualTo(3L));
     }
 

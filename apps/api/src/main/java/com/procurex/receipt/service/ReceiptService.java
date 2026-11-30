@@ -40,6 +40,9 @@ public class ReceiptService {
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.procurex.notification.service.NotificationService notificationService;
+
     public ReceiptService(
             ReceiptRepository receiptRepository,
             ReceiptLineRepository receiptLineRepository,
@@ -158,6 +161,20 @@ public class ReceiptService {
                 "Receipt " + saved.getReceiptNumber() + " recorded against PO " + po.getPoNumber(),
                 "{\"poNumber\":\"" + po.getPoNumber() + "\",\"linesReceived\":" + saved.getLines().size() + ",\"status\":\"" + po.getStatus() + "\"}"
         );
+
+        if (notificationService != null && po.getVendor() != null) {
+            vendorUserRepository.findByVendorId(po.getVendor().getId()).forEach(vu ->
+                    notificationService.sendInAppNotification(
+                            orgId,
+                            vu.getUserId(),
+                            "Goods Receipt Recorded",
+                            "Receipt " + saved.getReceiptNumber() + " recorded against PO " + po.getPoNumber() + " (" + po.getStatus() + ").",
+                            "RECEIPT_RECORDED",
+                            "RECEIPT",
+                            saved.getId().toString()
+                    )
+            );
+        }
 
         return toDetailResponse(saved);
     }

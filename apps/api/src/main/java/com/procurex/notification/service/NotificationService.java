@@ -32,6 +32,9 @@ public class NotificationService {
     private final AuditService auditService;
     private final TransactionTemplate transactionTemplate;
 
+    @Autowired(required = false)
+    private com.procurex.identity.repository.UserRepository userRepository;
+
     @Autowired
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationOutboxRepository outboxRepository,
@@ -260,8 +263,45 @@ public class NotificationService {
                     "Delivery attempt failed: " + errorMessage,
                     "{}"
             );
+            if ("FAILED_PERMANENT".equals(item.getStatus()) && userRepository != null) {
+                userRepository.findByOrganizationIdOrderByFirstNameAscLastNameAsc(item.getOrgId()).stream()
+                        .filter(u -> u.getRoles().contains(com.procurex.identity.domain.Role.ADMINISTRATOR))
+                        .forEach(admin -> sendInAppNotification(
+                                item.getOrgId(),
+                                admin.getId(),
+                                "Email Delivery Exhausted",
+                                "Email delivery to " + item.getRecipientEmail() + " (" + item.getEventType() + ") exhausted max retries.",
+                                "EMAIL_EXHAUSTED",
+                                "NOTIFICATION_OUTBOX",
+                                item.getId().toString()
+                        ));
+            }
             return true;
         }).orElse(false);
+    }
+
+    @Transactional
+    public NotificationOutboxResponse retryOutboxItem(UUID outboxId, User actor) {
+        UUID orgId = getTenantId();
+        NotificationOutbox item = outboxRepository.findById(outboxId)
+                .filter(o -> orgId.equals(o.getOrgId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Outbox item not found"));
+        item.resetForManualRetry();
+        NotificationOutbox saved = outboxRepository.save(item);
+        auditService.recordEvent(
+                orgId,
+                "NOTIFICATION_RETRY_REQUESTED",
+                actor != null ? actor.getId() : null,
+                actor != null ? actor.getEmail() : "SYSTEM",
+                "ADMINISTRATOR",
+                "NOTIFICATION",
+                saved.getId().toString(),
+                "RETRY",
+                "SUCCESS",
+                "Manual retry queued for outbox item " + saved.getId(),
+                "{}"
+        );
+        return mapOutbox(saved);
     }
 
     private String sanitizeError(String msg) {

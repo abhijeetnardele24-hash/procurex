@@ -53,11 +53,12 @@ import java.util.UUID;
 
 /**
  * Development & Demo data seeder for ProcureX.
- * Seeds exactly the five canonical demo personas and core baseline configuration.
+ * Seeds exactly the five canonical demo personas and core baseline
+ * configuration.
  * Development-only credentials: Password "Demo@ProcureX2026!".
  */
 @Component
-@Profile({"dev", "demo"})
+@Profile({ "dev", "demo" })
 public class DemoDataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
@@ -81,6 +82,9 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final RequisitionRepository requisitionRepository;
     private final DemoLifecycleSeeder demoLifecycleSeeder;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DemoCleanupService demoCleanupService;
+
     @org.springframework.beans.factory.annotation.Autowired
     public DemoDataSeeder(
             org.springframework.core.env.Environment environment,
@@ -100,8 +104,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             VendorRepository vendorRepository,
             VendorUserRepository vendorUserRepository,
             RequisitionRepository requisitionRepository,
-            DemoLifecycleSeeder demoLifecycleSeeder
-    ) {
+            DemoLifecycleSeeder demoLifecycleSeeder) {
         this.environment = environment;
         this.organizationRepository = organizationRepository;
         this.departmentRepository = departmentRepository;
@@ -139,8 +142,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             ApprovalStepRepository approvalStepRepository,
             VendorRepository vendorRepository,
             VendorUserRepository vendorUserRepository,
-            RequisitionRepository requisitionRepository
-    ) {
+            RequisitionRepository requisitionRepository) {
         this(environment, organizationRepository, departmentRepository, locationRepository,
                 numberingSequenceRepository, userRepository, passwordHistoryRepository,
                 userSessionRepository, passwordService, categoryRepository, uomRepository,
@@ -157,6 +159,12 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         Optional<User> existingAdmin = userRepository.findByNormalizedEmail("admin@procurex.io");
         if (existingAdmin.isPresent()) {
+            if (demoCleanupService != null) {
+                demoCleanupService.cleanupE2eArtifacts();
+                demoCleanupService.normalizeDemoBaseline(
+                        existingAdmin.get().getOrganizationId(),
+                        existingAdmin.get().getId());
+            }
             cleanupAndNormalizeLegacyDemoUsers();
             if (demoLifecycleSeeder != null) {
                 demoLifecycleSeeder.seedLifecycleIfMissing(existingAdmin.get().getOrganizationId());
@@ -182,13 +190,13 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         // 2. Numbering Sequences
         if (numberingSequenceRepository.findByOrganizationIdAndSequenceType(orgId, "REQUISITION").isEmpty()) {
-            createSequence(orgId, "REQUISITION", "REQ", 5, 1);
+            createSequence(orgId, "REQUISITION", "REQ-", 5, 1);
         }
         if (numberingSequenceRepository.findByOrganizationIdAndSequenceType(orgId, "PURCHASE_ORDER").isEmpty()) {
-            createSequence(orgId, "PURCHASE_ORDER", "PO", 5, 1);
+            createSequence(orgId, "PURCHASE_ORDER", "PO-", 5, 1);
         }
         if (numberingSequenceRepository.findByOrganizationIdAndSequenceType(orgId, "VENDOR").isEmpty()) {
-            createSequence(orgId, "VENDOR", "VND", 6, 100);
+            createSequence(orgId, "VENDOR", "VND-", 6, 100);
         }
 
         // 3. Departments
@@ -199,7 +207,8 @@ public class DemoDataSeeder implements ApplicationRunner {
                 .orElseGet(() -> departmentRepository.save(new Department(orgId, "DEPT-FIN", "Finance & Accounting")));
 
         Department procDept = departmentRepository.findByOrganizationIdAndCode(orgId, "DEPT-PROC")
-                .orElseGet(() -> departmentRepository.save(new Department(orgId, "DEPT-PROC", "Global Procurement Operations")));
+                .orElseGet(() -> departmentRepository
+                        .save(new Department(orgId, "DEPT-PROC", "Global Procurement Operations")));
 
         // 4. Locations
         Location hq = locationRepository.findByOrganizationIdAndCode(orgId, "HQ-SFO").orElseGet(() -> {
@@ -223,10 +232,12 @@ public class DemoDataSeeder implements ApplicationRunner {
         // 5. Users (Exactly the 4 Permanent Demo Accounts)
         String demoPasswordHash = passwordService.hashPassword("Demo@ProcureX2026!");
 
-        User admin = createUser(orgId, "admin@procurex.io", demoPasswordHash, "Procurement", "Administrator", procDept.getId(),
+        User admin = createUser(orgId, "admin@procurex.io", demoPasswordHash, "Procurement", "Administrator",
+                procDept.getId(),
                 Set.of(Role.ADMINISTRATOR));
 
-        User requester = createUser(orgId, "requester@procurex.io", demoPasswordHash, "Rachel", "Requester", itDept.getId(),
+        User requester = createUser(orgId, "requester@procurex.io", demoPasswordHash, "Rachel", "Requester",
+                itDept.getId(),
                 Set.of(Role.REQUESTER));
 
         User approver = createUser(orgId, "approver@procurex.io", demoPasswordHash, "Alex", "Approver", itDept.getId(),
@@ -298,18 +309,20 @@ public class DemoDataSeeder implements ApplicationRunner {
             uom.setOrgId(orgId);
             uom.setCode("KG");
             uom.setName("Kilogram");
+            uom.setAllowFractions(true);
             uom.setStatus("ACTIVE");
             return uomRepository.save(uom);
         });
 
-        // 8. Approval Rules Matrix (Using permanent APPROVER role)
+        // 8. Approval Rules Matrix (Using permanent APPROVER role, cumulative
+        // thresholds)
         if (approvalRuleRepository.findByOrgIdOrderByStepOrderAsc(orgId).isEmpty()) {
             ApprovalRule deptRule = new ApprovalRule();
             deptRule.setOrgId(orgId);
-            deptRule.setName("Department Operational Review");
-            deptRule.setDescription("Department level operational review for spend under $1,000");
+            deptRule.setName("Department Review");
+            deptRule.setDescription("Department-level operational review for all requisitions ($0 upward)");
             deptRule.setMinAmount(BigDecimal.ZERO);
-            deptRule.setMaxAmount(new BigDecimal("999.99"));
+            deptRule.setMaxAmount(null);
             deptRule.setStepOrder(1);
             deptRule.setApproverRole("APPROVER");
             deptRule.setDueDays(2);
@@ -318,10 +331,10 @@ public class DemoDataSeeder implements ApplicationRunner {
 
             ApprovalRule financeRule = new ApprovalRule();
             financeRule.setOrgId(orgId);
-            financeRule.setName("Finance Threshold Review");
-            financeRule.setDescription("Finance expenditure review for spend >= $1,000");
+            financeRule.setName("Finance Review");
+            financeRule.setDescription("Finance expenditure review added for amounts >= $1,000");
             financeRule.setMinAmount(new BigDecimal("1000.00"));
-            financeRule.setMaxAmount(new BigDecimal("9999.99"));
+            financeRule.setMaxAmount(null);
             financeRule.setStepOrder(2);
             financeRule.setApproverRole("APPROVER");
             financeRule.setDueDays(3);
@@ -330,9 +343,10 @@ public class DemoDataSeeder implements ApplicationRunner {
 
             ApprovalRule execRule = new ApprovalRule();
             execRule.setOrgId(orgId);
-            execRule.setName("Executive Strategic Review");
-            execRule.setDescription("Executive sign-off for strategic spend >= $10,000");
+            execRule.setName("Executive Review");
+            execRule.setDescription("Executive sign-off added for strategic spend >= $10,000");
             execRule.setMinAmount(new BigDecimal("10000.00"));
+            execRule.setMaxAmount(null);
             execRule.setStepOrder(3);
             execRule.setApproverRole("APPROVER");
             execRule.setDueDays(5);
@@ -349,8 +363,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                     "Apex Supplies Global Inc.",
                     "US-EIN-98-7654321",
                     "Victor Vendor",
-                    "vendor@apexsupplies.com"
-            );
+                    "vendor@apexsupplies.com");
             v.setCity("San Jose");
             v.setState("CA");
             v.setCountry("USA");
@@ -422,22 +435,29 @@ public class DemoDataSeeder implements ApplicationRunner {
             req2.setLines(List.of(line2));
             req2 = requisitionRepository.save(req2);
 
-            // Approval workflow instance and step for req2 (immediately accessible to approver@procurex.io)
+            // Approval workflow instance and step for req2 (immediately accessible to
+            // approver@procurex.io)
             ApprovalInstance instance2 = new ApprovalInstance(orgId, req2.getId(), req2.getVersion(), 2);
-            ApprovalStep step1 = new ApprovalStep(1, "Department Operational Review", "APPROVER", approver.getId(), new BigDecimal("50000.00"), Instant.now().plus(3, ChronoUnit.DAYS));
+            ApprovalStep step1 = new ApprovalStep(1, "Department Operational Review", "APPROVER", approver.getId(),
+                    new BigDecimal("50000.00"), Instant.now().plus(3, ChronoUnit.DAYS));
             step1.setStatus("IN_PROGRESS");
             instance2.addStep(step1);
-            ApprovalStep step2 = new ApprovalStep(2, "Executive Capital Review", "APPROVER", null, null, Instant.now().plus(5, ChronoUnit.DAYS));
+            ApprovalStep step2 = new ApprovalStep(2, "Executive Capital Review", "APPROVER", null, null,
+                    Instant.now().plus(5, ChronoUnit.DAYS));
             step2.setStatus("PENDING");
             instance2.addStep(step2);
             approvalInstanceRepository.save(instance2);
         }
 
         cleanupAndNormalizeLegacyDemoUsers();
+        if (demoCleanupService != null) {
+            demoCleanupService.normalizeDemoBaseline(orgId, admin.getId());
+        }
         if (demoLifecycleSeeder != null) {
             demoLifecycleSeeder.seedLifecycleIfMissing(orgId);
         }
-        log.info("Demo data seeding completed successfully! Exactly 4 canonical demo accounts and lifecycle dataset seeded.");
+        log.info(
+                "Demo data seeding completed successfully! Exactly 4 canonical demo accounts and lifecycle dataset seeded.");
     }
 
     @Transactional
@@ -484,14 +504,17 @@ public class DemoDataSeeder implements ApplicationRunner {
             userRepository.save(u);
         });
 
-        // Reassign and remove legacy accounts: manager@procurex.io, finance@procurex.io, officer@procurex.io, auditor@procurex.io
-        List<String> deprecatedEmails = List.of("manager@procurex.io", "officer@procurex.io", "finance@procurex.io", "auditor@procurex.io");
+        // Reassign and remove legacy accounts: manager@procurex.io,
+        // finance@procurex.io, officer@procurex.io, auditor@procurex.io
+        List<String> deprecatedEmails = List.of("manager@procurex.io", "officer@procurex.io", "finance@procurex.io",
+                "auditor@procurex.io");
         for (String email : deprecatedEmails) {
             Optional<User> optLegacy = userRepository.findByNormalizedEmail(email);
             if (optLegacy.isPresent()) {
                 User legacy = optLegacy.get();
                 // Reassign tasks
-                if (("finance@procurex.io".equals(email) || "manager@procurex.io".equals(email)) && optApprover.isPresent()) {
+                if (("finance@procurex.io".equals(email) || "manager@procurex.io".equals(email))
+                        && optApprover.isPresent()) {
                     reassignUserTasks(legacy.getId(), optApprover.get().getId());
                 } else if ("officer@procurex.io".equals(email) && optAdmin.isPresent()) {
                     reassignUserTasks(legacy.getId(), optAdmin.get().getId());
@@ -527,7 +550,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
     }
 
-    private User createUser(UUID orgId, String email, String passwordHash, String first, String last, UUID deptId, Set<Role> roles) {
+    private User createUser(UUID orgId, String email, String passwordHash, String first, String last, UUID deptId,
+            Set<Role> roles) {
         User u = new User(orgId, email, passwordHash, first, last);
         u.setDepartmentId(deptId);
         u.setRoles(new HashSet<>(roles));

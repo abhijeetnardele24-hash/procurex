@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("!test")
-@ConditionalOnExpression("'${procurex.email.adapter:mailpit}' != 'resend'")
+@ConditionalOnExpression("'${procurex.email.adapter:mailpit}' == 'mailpit' or '${procurex.email.adapter:mailpit}' == 'smtp'")
 public class SmtpNotificationDeliveryAdapter implements NotificationDeliveryPort {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpNotificationDeliveryAdapter.class);

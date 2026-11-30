@@ -62,6 +62,12 @@ public class EvaluationService {
         this.notificationService = notificationService;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.procurex.notification.service.NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.procurex.vendor.repository.VendorUserRepository vendorUserRepository;
+
     public EvaluationService(
             RfqRepository rfqRepository,
             QuotationRepository quotationRepository,
@@ -472,6 +478,20 @@ public class EvaluationService {
                 "RFQ " + rfq.getRfqNumber() + " awarded to " + winningQuote.getVendor().getLegalName() + " (" + winningQuote.getQuotationNumber() + ")",
                 "{\"quotationId\":\"" + winningQuote.getId() + "\",\"awardedAmount\":" + winningQuote.getTotalAmount() + ",\"isLowestPrice\":" + isLowestPrice + "}"
         );
+
+        if (notificationService != null && vendorUserRepository != null) {
+            vendorUserRepository.findByVendorId(winningQuote.getVendor().getId()).forEach(vu ->
+                    notificationService.sendInAppNotification(
+                            rfq.getOrgId(),
+                            vu.getUserId(),
+                            "RFQ Award Notification",
+                            "Your quotation " + winningQuote.getQuotationNumber() + " for " + rfq.getRfqNumber() + " was awarded.",
+                            "RFQ_AWARDED",
+                            "RFQ",
+                            rfq.getId().toString()
+                    )
+            );
+        }
 
         return toAwardResponse(saved);
     }

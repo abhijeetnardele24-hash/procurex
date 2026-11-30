@@ -130,6 +130,15 @@ public class NotificationOutbox {
         }
     }
 
+    public void resetForManualRetry() {
+        this.status = "PENDING";
+        this.attempts = 0;
+        this.nextRetryAt = Instant.now();
+        this.lastError = null;
+        this.leaseWorkerId = null;
+        this.leaseExpiresAt = null;
+    }
+
     public UUID getId() { return id; }
     public UUID getOrgId() { return orgId; }
     public String getRecipientEmail() { return recipientEmail; }

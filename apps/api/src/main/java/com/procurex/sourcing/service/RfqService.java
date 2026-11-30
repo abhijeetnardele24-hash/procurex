@@ -68,6 +68,12 @@ public class RfqService {
         this.notificationService = notificationService;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.procurex.notification.service.NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.procurex.vendor.repository.VendorUserRepository vendorUserRepository;
+
     public RfqService(
             RfqRepository rfqRepository,
             RfqLineRepository rfqLineRepository,
@@ -207,6 +213,9 @@ public class RfqService {
         }
 
         inviteVendorsInternal(rfq, vendorIds, actorId);
+        if (rfq.getStatus() == RfqStatus.OPEN) {
+            notifyInvitedVendors(orgId, rfq, vendorIds);
+        }
         return toDetailDto(rfq);
     }
 
@@ -281,7 +290,31 @@ public class RfqService {
                 null
         );
 
+        List<UUID> invitedVendorIds = rfq.getInvitations().stream()
+                .map(RfqVendorInvitation::getVendorId)
+                .toList();
+        notifyInvitedVendors(orgId, rfq, invitedVendorIds);
+
         return toDetailDto(rfq);
+    }
+
+    private void notifyInvitedVendors(UUID orgId, Rfq rfq, List<UUID> vendorIds) {
+        if (notificationService == null || vendorUserRepository == null || vendorIds == null) {
+            return;
+        }
+        for (UUID vendorId : vendorIds) {
+            vendorUserRepository.findByVendorId(vendorId).forEach(vu ->
+                    notificationService.sendInAppNotification(
+                            orgId,
+                            vu.getUserId(),
+                            "RFQ Invitation Received",
+                            "You have been invited to quote on " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ").",
+                            "RFQ_INVITED",
+                            "RFQ",
+                            rfq.getId().toString()
+                    )
+            );
+        }
     }
 
     @Transactional

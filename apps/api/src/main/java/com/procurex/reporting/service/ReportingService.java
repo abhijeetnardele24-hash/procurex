@@ -101,7 +101,10 @@ public class ReportingService {
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             long pendingApprovals = pos.stream().filter(p -> p.getStatus() == PoStatus.PENDING_APPROVAL).count();
-            long issuedOrders = pos.stream().filter(p -> p.getStatus() == PoStatus.ISSUED || p.getStatus() == PoStatus.ACKNOWLEDGED).count();
+            long issuedOrders = pos.stream().filter(p ->
+                    p.getStatus() == PoStatus.ISSUED
+                            || p.getStatus() == PoStatus.ACKNOWLEDGED
+                            || p.getStatus() == PoStatus.PARTIALLY_RECEIVED).count();
             long completedOrders = pos.stream().filter(p -> p.getStatus() == PoStatus.COMPLETED || p.getStatus() == PoStatus.CLOSED).count();
 
             summary.put("totalSpend", totalSpend);

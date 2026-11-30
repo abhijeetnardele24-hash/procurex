@@ -41,9 +41,11 @@ public class SessionController {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated.");
         }
         String currentToken = sessionService.extractSessionToken(request);
+        java.time.Instant now = java.time.Instant.now();
         List<UserSession> sessions = sessionService.listUserSessions(currentUser.getId());
 
         List<SessionDto> dtos = sessions.stream()
+                .filter(s -> s.getExpiresAt() != null && s.getExpiresAt().isAfter(now))
                 .map(s -> new SessionDto(
                         s.getId(),
                         s.getIpAddress(),
@@ -95,5 +97,27 @@ public class SessionController {
                 "SUCCESS", "User revoked all active sessions", null);
 
         return ResponseEntity.ok(Map.of("message", "All active sessions revoked. Please log in again."));
+    }
+
+    @PostMapping("/revoke-others")
+    public ResponseEntity<Map<String, String>> revokeOtherSessions(@AuthenticationPrincipal User currentUser,
+                                                                   HttpServletRequest request) {
+        if (currentUser == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Not authenticated.");
+        }
+        String currentToken = sessionService.extractSessionToken(request);
+        List<UserSession> sessions = sessionService.listUserSessions(currentUser.getId());
+        int revoked = 0;
+        for (UserSession s : sessions) {
+            if (currentToken == null || !currentToken.equals(s.getSessionToken())) {
+                sessionRepository.delete(s);
+                revoked++;
+            }
+        }
+        auditService.recordEvent(currentUser.getOrganizationId(), "OTHER_SESSIONS_REVOKED", currentUser.getId(),
+                currentUser.getEmail(), null, "USER", currentUser.getId().toString(), "REVOKE_OTHER_SESSIONS",
+                "SUCCESS", "User revoked " + revoked + " other sessions", null);
+
+        return ResponseEntity.ok(Map.of("message", "Other active sessions revoked."));
     }
 }

@@ -7,6 +7,7 @@ import com.procurex.common.error.ApiException;
 import com.procurex.document.domain.Document;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
+import com.procurex.notification.domain.NotificationOutbox;
 import com.procurex.order.domain.PurchaseOrder;
 import com.procurex.requisition.domain.Requisition;
 import com.procurex.sourcing.domain.Rfq;
@@ -33,6 +34,7 @@ public class AdminDataCenterService {
         RFQS("RFQs"),
         PURCHASE_ORDERS("Purchase Orders"),
         DOCUMENTS("Documents"),
+        NOTIFICATION_OUTBOX("Email Outbox"),
         AUDIT_EVENTS("Audit Events");
 
         private final String label;
@@ -82,6 +84,7 @@ public class AdminDataCenterService {
                 new EntitySummary("RFQS", EntityType.RFQS.label(), countByOrg("Rfq", "orgId", orgId)),
                 new EntitySummary("PURCHASE_ORDERS", EntityType.PURCHASE_ORDERS.label(), countByOrg("PurchaseOrder", "orgId", orgId)),
                 new EntitySummary("DOCUMENTS", EntityType.DOCUMENTS.label(), countByOrg("Document", "organizationId", orgId)),
+                new EntitySummary("NOTIFICATION_OUTBOX", EntityType.NOTIFICATION_OUTBOX.label(), countByOrg("NotificationOutbox", "orgId", orgId)),
                 new EntitySummary("AUDIT_EVENTS", EntityType.AUDIT_EVENTS.label(), countByOrg("AuditEvent", "organizationId", orgId))
         );
         return new DataCenterSummaryResponse(summaries);
@@ -104,6 +107,7 @@ public class AdminDataCenterService {
             case RFQS -> queryRfqs(orgId, pattern, safePage, safeSize);
             case PURCHASE_ORDERS -> queryPurchaseOrders(orgId, pattern, safePage, safeSize);
             case DOCUMENTS -> queryDocuments(orgId, pattern, safePage, safeSize);
+            case NOTIFICATION_OUTBOX -> queryNotificationOutbox(orgId, pattern, safePage, safeSize);
             case AUDIT_EVENTS -> queryAuditEvents(orgId, pattern, safePage, safeSize);
         };
     }
@@ -239,6 +243,30 @@ public class AdminDataCenterService {
                 ))
                 .toList();
         return pageResult("DOCUMENTS", page, size, total, rows);
+    }
+
+    private AdminDataPageResponse queryNotificationOutbox(UUID orgId, String pattern, int page, int size) {
+        String filter = pattern == null ? "" :
+                " AND (LOWER(o.recipientEmail) LIKE :q OR LOWER(o.eventType) LIKE :q OR LOWER(o.subject) LIKE :q OR LOWER(o.status) LIKE :q)";
+        long total = countFiltered("SELECT COUNT(o) FROM NotificationOutbox o WHERE o.orgId = :orgId" + filter, orgId, pattern);
+        TypedQuery<NotificationOutbox> q = entityManager.createQuery(
+                "SELECT o FROM NotificationOutbox o WHERE o.orgId = :orgId" + filter + " ORDER BY o.createdAt DESC", NotificationOutbox.class);
+        bind(q, orgId, pattern, page, size);
+        List<AdminDataRecord> rows = q.getResultList().stream()
+                .map(o -> new AdminDataRecord(
+                        o.getId().toString(),
+                        o.getEventType(),
+                        o.getSubject(),
+                        o.getRecipientEmail() + " (attempts: " + o.getAttempts() + "/" + o.getMaxAttempts() + ")",
+                        o.getStatus(),
+                        o.getCreatedAt(),
+                        Map.of(
+                                "channel", o.getChannel(),
+                                "lastError", o.getLastError() != null ? o.getLastError() : ""
+                        )
+                ))
+                .toList();
+        return pageResult("NOTIFICATION_OUTBOX", page, size, total, rows);
     }
 
     private AdminDataPageResponse queryAuditEvents(UUID orgId, String pattern, int page, int size) {

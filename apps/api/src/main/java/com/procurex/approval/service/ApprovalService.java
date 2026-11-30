@@ -221,7 +221,56 @@ public class ApprovalService {
                 Map.of("requisitionId", requisition.getId(), "totalSteps", saved.getTotalSteps())
         );
 
+        if (notificationService != null) {
+            notificationService.sendInAppNotification(
+                    orgId,
+                    requisition.getRequesterId(),
+                    "Requisition Submitted",
+                    "Requisition " + requisition.getRequisitionNumber() + " was submitted for approval (" + saved.getTotalSteps() + " step(s)).",
+                    "REQUISITION_SUBMITTED",
+                    "REQUISITION",
+                    requisition.getId().toString()
+            );
+            saved.getSteps().stream()
+                    .filter(s -> "IN_PROGRESS".equals(s.getStatus()))
+                    .findFirst()
+                    .ifPresent(firstStep -> notifyAssignedApprovers(orgId, requisition, firstStep));
+        }
+
         return saved;
+    }
+
+    private void notifyAssignedApprovers(UUID orgId, Requisition requisition, ApprovalStep step) {
+        if (notificationService == null) {
+            return;
+        }
+        if (step.getAssignedUserId() != null) {
+            if (!step.getAssignedUserId().equals(requisition.getRequesterId())) {
+                notificationService.sendInAppNotification(
+                        orgId,
+                        step.getAssignedUserId(),
+                        "Approval Task Assigned",
+                        "Requisition " + requisition.getRequisitionNumber() + " requires your " + step.getStepName() + " approval.",
+                        "APPROVAL_TASK_ASSIGNED",
+                        "REQUISITION",
+                        requisition.getId().toString()
+                );
+            }
+            return;
+        }
+        userRepository.findByOrganizationIdOrderByFirstNameAscLastNameAsc(orgId).stream()
+                .filter(u -> "ACTIVE".equalsIgnoreCase(u.getStatus())
+                        && !u.getId().equals(requisition.getRequesterId())
+                        && u.getRoles().stream().anyMatch(r -> r.name().equalsIgnoreCase(step.getApproverRole())))
+                .forEach(approver -> notificationService.sendInAppNotification(
+                        orgId,
+                        approver.getId(),
+                        "Approval Task Assigned",
+                        "Requisition " + requisition.getRequisitionNumber() + " requires " + step.getStepName() + " approval.",
+                        "APPROVAL_TASK_ASSIGNED",
+                        "REQUISITION",
+                        requisition.getId().toString()
+                ));
     }
 
     // --- Decision Execution (FR-APR-003, FR-APR-004, FR-APR-005, FR-APR-006, FR-APR-007) ---
@@ -356,7 +405,10 @@ public class ApprovalService {
                 // Advance to next sequential step (FR-APR-002)
                 instance.setCurrentStepOrder(instance.getCurrentStepOrder() + 1);
                 stepRepository.findByInstanceIdAndStepOrder(instance.getId(), instance.getCurrentStepOrder())
-                        .ifPresent(nextStep -> nextStep.setStatus("IN_PROGRESS"));
+                        .ifPresent(nextStep -> {
+                            nextStep.setStatus("IN_PROGRESS");
+                            notifyAssignedApprovers(orgId, requisition, nextStep);
+                        });
             } else {
                 // Final step approved -> Requisition is fully approved
                 instance.setStatus("APPROVED");
@@ -364,6 +416,17 @@ public class ApprovalService {
                 requisition.setStatus("APPROVED");
                 requisition.setApprovedDate(Instant.now());
                 requisitionRepository.save(requisition);
+                if (notificationService != null) {
+                    notificationService.sendInAppNotification(
+                            orgId,
+                            requisition.getRequesterId(),
+                            "Requisition Approved",
+                            "Requisition " + requisition.getRequisitionNumber() + " has been fully approved.",
+                            "REQUISITION_APPROVED",
+                            "REQUISITION",
+                            requisition.getId().toString()
+                    );
+                }
             }
         } else if ("REJECT".equalsIgnoreCase(request.decision())) {
             // FR-APR-007: Terminal state REJECTED, cannot proceed to sourcing
@@ -372,6 +435,17 @@ public class ApprovalService {
             instance.setCompletedAt(Instant.now());
             requisition.setStatus("REJECTED");
             requisitionRepository.save(requisition);
+            if (notificationService != null) {
+                notificationService.sendInAppNotification(
+                        orgId,
+                        requisition.getRequesterId(),
+                        "Requisition Rejected",
+                        "Requisition " + requisition.getRequisitionNumber() + " was rejected: " + (request.comment() != null ? request.comment() : ""),
+                        "REQUISITION_REJECTED",
+                        "REQUISITION",
+                        requisition.getId().toString()
+                );
+            }
         } else if ("RETURN".equalsIgnoreCase(request.decision())) {
             step.setStatus("RETURNED");
             instance.setStatus("RETURNED");
@@ -380,6 +454,17 @@ public class ApprovalService {
             requisition.setReturnComment(request.comment());
             requisition.setVersion(requisition.getVersion() + 1);
             requisitionRepository.save(requisition);
+            if (notificationService != null) {
+                notificationService.sendInAppNotification(
+                        orgId,
+                        requisition.getRequesterId(),
+                        "Requisition Returned for Correction",
+                        "Requisition " + requisition.getRequisitionNumber() + " was returned: " + (request.comment() != null ? request.comment() : ""),
+                        "REQUISITION_RETURNED",
+                        "REQUISITION",
+                        requisition.getId().toString()
+                );
+            }
         }
 
         instanceRepository.save(instance);

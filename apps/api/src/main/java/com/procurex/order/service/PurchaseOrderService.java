@@ -85,6 +85,9 @@ public class PurchaseOrderService {
         this.notificationService = notificationService;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.procurex.notification.service.NotificationService notificationService;
+
     public PurchaseOrderService(
             PurchaseOrderRepository poRepository,
             PurchaseOrderLineRepository poLineRepository,
@@ -428,6 +431,20 @@ public class PurchaseOrderService {
                 "Purchase order " + saved.getPoNumber() + " issued to vendor " + saved.getVendor().getLegalName(),
                 "{\"issuedTo\":\"" + saved.getVendor().getPrimaryContactEmail() + "\"}"
         );
+
+        if (notificationService != null && saved.getVendor() != null) {
+            vendorUserRepository.findByVendorId(saved.getVendor().getId()).forEach(vu ->
+                    notificationService.sendInAppNotification(
+                            orgId,
+                            vu.getUserId(),
+                            "Purchase Order Issued",
+                            "Purchase order " + saved.getPoNumber() + " has been issued for acknowledgement.",
+                            "PO_ISSUED",
+                            "PURCHASE_ORDER",
+                            saved.getId().toString()
+                    )
+            );
+        }
 
         return toDetailResponse(saved);
     }

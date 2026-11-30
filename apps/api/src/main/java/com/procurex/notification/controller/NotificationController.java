@@ -72,4 +72,13 @@ public class NotificationController {
     ) {
         return ResponseEntity.ok(notificationService.processOutbox(batchSize));
     }
+
+    @PostMapping("/outbox/{id}/retry")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ResponseEntity<NotificationOutboxResponse> retryOutboxItem(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(notificationService.retryOutboxItem(id, currentUser));
+    }
 }
