@@ -793,11 +793,17 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
   test('TC-APPROVER-HARDEN-01: Approver RBAC UI, 403 route guard, inbox-dashboard sync, and notifications', async ({ page }) => {
     await loginAs(page, '#btn-demo-approver', '**/requisitions**');
 
-    // Inbox count
-    await page.locator('.nav-rail a[href="/approvals"]').click();
+    // Inbox count (wait for live API response so loading skeleton rows are never counted)
+    const [pendingRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/approval-tasks/pending') && res.status() === 200),
+      page.locator('.nav-rail a[href="/approvals"]').click(),
+    ]);
     await page.waitForURL('**/approvals**');
-    await page.waitForSelector('table tbody tr, .empty-state', { timeout: 10000 }).catch(() => {});
-    const inboxRows = await page.locator('table tbody tr').count();
+    const pendingTasks = await pendingRes.json();
+    const inboxRows = Array.isArray(pendingTasks) ? pendingTasks.length : 0;
+    if (inboxRows > 0) {
+      await expect(page.locator('table tbody tr')).toHaveCount(inboxRows);
+    }
 
     // Dashboard pendingReviewsCount must equal inbox count
     await page.locator('.nav-rail a[href="/reports"]').click();
