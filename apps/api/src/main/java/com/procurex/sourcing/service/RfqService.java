@@ -339,6 +339,36 @@ public class RfqService {
                 null
         );
 
+        if ((newStatus == RfqStatus.CLOSED || newStatus == RfqStatus.CANCELLED || newStatus == RfqStatus.NO_AWARD)
+                && notificationService != null && vendorUserRepository != null && rfq.getInvitations() != null) {
+            String eventType = "RFQ_" + newStatus.name();
+            String title = switch (newStatus) {
+                case CLOSED -> "RFQ Closed: " + rfq.getRfqNumber();
+                case CANCELLED -> "RFQ Cancelled: " + rfq.getRfqNumber();
+                case NO_AWARD -> "RFQ Closed Without Award: " + rfq.getRfqNumber();
+                default -> "RFQ Updated: " + rfq.getRfqNumber();
+            };
+            String message = switch (newStatus) {
+                case CLOSED -> "Sourcing event " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ") has closed and entered bid review.";
+                case CANCELLED -> "Sourcing event " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ") has been cancelled.";
+                case NO_AWARD -> "Sourcing event " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ") has concluded with no award.";
+                default -> "Sourcing event " + rfq.getRfqNumber() + " status changed to " + newStatus + ".";
+            };
+            for (RfqVendorInvitation inv : rfq.getInvitations()) {
+                vendorUserRepository.findByVendorId(inv.getVendorId()).forEach(vu ->
+                        notificationService.sendInAppNotificationIdempotent(
+                                orgId,
+                                vu.getUserId(),
+                                title,
+                                message,
+                                eventType,
+                                "RFQ",
+                                rfq.getId().toString()
+                        )
+                );
+            }
+        }
+
         return toDetailDto(rfq);
     }
 
