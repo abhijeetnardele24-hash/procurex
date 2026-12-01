@@ -833,6 +833,49 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await logout(page);
   });
 
+  test('TC-NOTIFICATION-OVERLAY-01: shared notification flyout stays above page content at desktop and narrow widths', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await loginAs(page, '#btn-demo-approver', '**/requisitions**');
+
+    for (const viewport of [
+      { width: 1280, height: 720 },
+      { width: 768, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport);
+
+      const bellButton = page.getByRole('button', { name: /Notifications/i });
+      await bellButton.click();
+
+      const flyout = page.getByRole('region', { name: 'Procurement Notifications' });
+      await expect(flyout).toBeVisible();
+
+      const box = await flyout.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+
+      const flyoutOwnsVisibleLayer = await flyout.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const samplePoints = [
+          { x: rect.left + 20, y: rect.top + 20 },
+          { x: rect.left + rect.width / 2, y: rect.top + Math.min(100, rect.height / 2) },
+          { x: rect.left + rect.width / 2, y: rect.top + Math.min(220, rect.height - 20) },
+        ];
+
+        return samplePoints.every(({ x, y }) => {
+          const topmostElement = document.elementFromPoint(x, y);
+          return topmostElement !== null && element.contains(topmostElement);
+        });
+      });
+
+      expect(flyoutOwnsVisibleLayer).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(flyout).toBeHidden();
+    }
+
+    await logout(page);
+  });
+
   test('Journey28_AdminDataExplorerAndSidebar: Admin inspects Data Explorer tabs and collapsible navigation', async ({ page }) => {
     await loginAs(page, '#btn-demo-admin', '**/requisitions**');
 
