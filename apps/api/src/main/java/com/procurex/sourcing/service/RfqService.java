@@ -354,6 +354,7 @@ public class RfqService {
                 case NO_AWARD -> "Sourcing event " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ") has concluded with no award.";
                 default -> "Sourcing event " + rfq.getRfqNumber() + " status changed to " + newStatus + ".";
             };
+            final String rfqIdStr = rfq.getId().toString();
             for (RfqVendorInvitation inv : rfq.getInvitations()) {
                 vendorUserRepository.findByVendorId(inv.getVendorId()).forEach(vu ->
                         notificationService.sendInAppNotificationIdempotent(
@@ -363,7 +364,7 @@ public class RfqService {
                                 message,
                                 eventType,
                                 "RFQ",
-                                rfq.getId().toString()
+                                rfqIdStr
                         )
                 );
             }
