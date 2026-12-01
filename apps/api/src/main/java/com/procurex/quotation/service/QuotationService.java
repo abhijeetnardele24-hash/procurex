@@ -5,6 +5,8 @@ import com.procurex.audit.service.AuditService;
 import com.procurex.common.error.ApiException;
 import com.procurex.identity.domain.Role;
 import com.procurex.identity.domain.User;
+import com.procurex.identity.repository.UserRepository;
+import com.procurex.notification.service.NotificationService;
 import com.procurex.organization.service.NumberingSequenceService;
 import com.procurex.quotation.domain.*;
 import com.procurex.quotation.dto.QuotationDtos.*;
@@ -43,6 +45,39 @@ public class QuotationService {
     private final NumberingSequenceService numberingSequenceService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final UserRepository userRepository;
+    private final NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public QuotationService(
+            QuotationRepository quotationRepository,
+            QuotationLineRepository quotationLineRepository,
+            QuotationVersionRepository quotationVersionRepository,
+            RfqRepository rfqRepository,
+            RfqLineRepository rfqLineRepository,
+            RfqVendorInvitationRepository invitationRepository,
+            VendorRepository vendorRepository,
+            VendorUserRepository vendorUserRepository,
+            NumberingSequenceService numberingSequenceService,
+            AuditService auditService,
+            ObjectMapper objectMapper,
+            UserRepository userRepository,
+            NotificationService notificationService
+    ) {
+        this.quotationRepository = quotationRepository;
+        this.quotationLineRepository = quotationLineRepository;
+        this.quotationVersionRepository = quotationVersionRepository;
+        this.rfqRepository = rfqRepository;
+        this.rfqLineRepository = rfqLineRepository;
+        this.invitationRepository = invitationRepository;
+        this.vendorRepository = vendorRepository;
+        this.vendorUserRepository = vendorUserRepository;
+        this.numberingSequenceService = numberingSequenceService;
+        this.auditService = auditService;
+        this.objectMapper = objectMapper;
+        this.userRepository = userRepository;
+        this.notificationService = notificationService;
+    }
 
     public QuotationService(
             QuotationRepository quotationRepository,
@@ -57,17 +92,10 @@ public class QuotationService {
             AuditService auditService,
             ObjectMapper objectMapper
     ) {
-        this.quotationRepository = quotationRepository;
-        this.quotationLineRepository = quotationLineRepository;
-        this.quotationVersionRepository = quotationVersionRepository;
-        this.rfqRepository = rfqRepository;
-        this.rfqLineRepository = rfqLineRepository;
-        this.invitationRepository = invitationRepository;
-        this.vendorRepository = vendorRepository;
-        this.vendorUserRepository = vendorUserRepository;
-        this.numberingSequenceService = numberingSequenceService;
-        this.auditService = auditService;
-        this.objectMapper = objectMapper;
+        this(quotationRepository, quotationLineRepository, quotationVersionRepository,
+                rfqRepository, rfqLineRepository, invitationRepository, vendorRepository,
+                vendorUserRepository, numberingSequenceService, auditService, objectMapper,
+                null, null);
     }
 
     // FR-QUO-001 & FR-QUO-008: Create Draft Quotation (Vendor Users Only)
@@ -261,6 +289,23 @@ public class QuotationService {
                 "Quotation " + saved.getQuotationNumber() + " submitted" + (isLate ? " (LATE SUBMISSION)" : ""),
                 "{\"isLate\":" + isLate + ",\"totalAmount\":" + saved.getTotalAmount() + "}"
         );
+
+        if (notificationService != null && userRepository != null) {
+            String vendorName = saved.getVendor() != null ? saved.getVendor().getLegalName() : "Vendor";
+            List<User> admins = userRepository.findByOrganizationIdAndRolesContainingAndStatus(
+                    rfq.getOrgId(), Role.ADMINISTRATOR, "ACTIVE");
+            for (User admin : admins) {
+                notificationService.sendInAppNotificationIdempotent(
+                        rfq.getOrgId(),
+                        admin.getId(),
+                        "Quotation Submitted: " + saved.getQuotationNumber(),
+                        vendorName + " submitted a quotation for " + rfq.getRfqNumber() + " (" + rfq.getTitle() + ").",
+                        "QUOTATION_SUBMITTED",
+                        "RFQ",
+                        rfq.getId().toString()
+                );
+            }
+        }
 
         return toFullResponse(saved);
     }
