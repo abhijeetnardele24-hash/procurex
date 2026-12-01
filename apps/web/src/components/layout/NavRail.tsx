@@ -154,20 +154,12 @@ export const NavRail: React.FC<NavRailProps> = ({ mobileOpen = false, onClose })
           {openGroups.suppliers && (
             <ul id="nav-group-suppliers" className="list-unstyled mb-2">
               {isVendor ? (
-                <>
-                  <li className="nav-item">
-                    <NavLink to="/vendors/me" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                      <Building2 size={18} />
-                      <span>Vendor Profile</span>
-                    </NavLink>
-                  </li>
-                  <li className="nav-item">
-                    <NavLink to="/vendors/my-scorecard" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                      <TrendingUp size={18} />
-                      <span>Performance Scorecard</span>
-                    </NavLink>
-                  </li>
-                </>
+                <li className="nav-item">
+                  <NavLink to="/vendors/me" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <Building2 size={18} />
+                    <span>Vendor Profile</span>
+                  </NavLink>
+                </li>
               ) : (hasRole('ADMINISTRATOR') || hasRole('APPROVER') || hasRole('REQUESTER')) && (
                 <li className="nav-item">
                   <NavLink to="/vendors" onClick={handleLinkClick} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>

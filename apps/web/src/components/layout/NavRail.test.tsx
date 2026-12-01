@@ -88,8 +88,7 @@ describe('NavRail (4-Role Navigation Permissions)', () => {
     expect(screen.getByText('Vendor User')).toBeDefined();
     const vendorProfileLink = screen.getByText('Vendor Profile').closest('a');
     expect(vendorProfileLink?.getAttribute('href')).toBe('/vendors/me');
-    const scorecardLink = screen.getByText('Performance Scorecard').closest('a');
-    expect(scorecardLink?.getAttribute('href')).toBe('/vendors/my-scorecard');
+    expect(screen.queryByText('Performance Scorecard')).toBeNull();
 
     expect(screen.queryByText('Requisitions')).toBeNull();
     expect(screen.queryByText('Approval Inbox')).toBeNull();

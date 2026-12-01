@@ -754,9 +754,9 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
   test('TC-VEN-SELF-01: Vendor self-service profile, scorecard navigation, PO filters, and analytics UI', async ({ page }) => {
     await loginAs(page, '#btn-demo-vendor', '**/vendors/my-scorecard**');
 
-    // Separate navigation links for Vendor Profile and Performance Scorecard
+    // Separate navigation link for Vendor Profile; Performance Scorecard hidden from sidebar
     await expect(page.locator('.nav-rail a[href="/vendors/me"]')).toBeVisible();
-    await expect(page.locator('.nav-rail a[href="/vendors/my-scorecard"]')).toBeVisible();
+    await expect(page.locator('.nav-rail a[href="/vendors/my-scorecard"]')).toHaveCount(0);
 
     // Vendor Profile (/vendors/me)
     await page.locator('.nav-rail a[href="/vendors/me"]').click();
@@ -766,7 +766,7 @@ test.describe('ProcureX 100% SRS Lifecycle Journeys & 4-Role Verification', () =
     await expect(page.getByText('apex-supplies-w9-2026.pdf')).toBeVisible();
 
     // Scorecard (/vendors/my-scorecard) Back to Vendor Profile link
-    await page.locator('.nav-rail a[href="/vendors/my-scorecard"]').click();
+    await page.goto(`${BASE_URL}/vendors/my-scorecard`);
     await page.waitForURL('**/vendors/my-scorecard');
     const backBtn = page.getByRole('link', { name: /Back to Vendor Profile/i });
     await expect(backBtn).toBeVisible();
