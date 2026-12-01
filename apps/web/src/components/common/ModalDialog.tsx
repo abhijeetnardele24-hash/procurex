@@ -34,6 +34,10 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
   const titleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
+  onCloseRef.current = onClose;
+  closeDisabledRef.current = closeDisabled;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,9 +56,9 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
     }, 0);
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !closeDisabled) {
+      if (e.key === 'Escape' && !closeDisabledRef.current) {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -87,7 +91,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
         previousFocusRef.current.focus();
       }
     };
-  }, [isOpen, onClose, closeDisabled]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
